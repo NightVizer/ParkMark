@@ -1,5 +1,16 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { ChangePasswordPage } from '@/pages/ChangePasswordPage/ChangePasswordPage'
 import { LoginPage } from '@/pages/LoginPage/LoginPage'
 
 export default function App() {
-  return <LoginPage />
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<LoginPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/profile/password" element={<ChangePasswordPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  )
 }
