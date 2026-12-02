@@ -1,0 +1,49 @@
+.card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 12px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.unread {
+  border-color: #ffdd2d;
+}
+
+.date {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.summary {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.openButton {
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--color-control);
+  font-size: 14px;
+
+  &:hover:not(:disabled) {
+    background: #e8e9eb;
+  }
+
+  &:active:not(:disabled) {
+    background: #dddee1;
+  }
+}

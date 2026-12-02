@@ -1,0 +1,42 @@
+import { useLocation, useNavigate } from 'react-router'
+import { NotificationCard } from '@/components/NotificationCard/NotificationCard'
+import { notifications } from '@/components/NotificationCard/notifications'
+import { PageHeader } from '@/components/PageHeader/PageHeader'
+import styles from './NotificationsPage.module.scss'
+
+export function NotificationsPage() {
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  function handleBack() {
+    if (location.key === 'default') {
+      void navigate('/login', { replace: true })
+    } else {
+      void navigate(-1)
+    }
+  }
+
+  return (
+    <main className={styles.page}>
+      <PageHeader title="Уведомления" onBack={handleBack} />
+      {notifications.length > 0 ? (
+        <section className={styles.list} aria-label="Список уведомлений">
+          {notifications.map((notification) => (
+            <NotificationCard
+              key={notification.id}
+              notification={notification}
+              onOpen={() => void navigate(`/notifications/${notification.id}`)}
+            />
+          ))}
+        </section>
+      ) : (
+        <section className={styles.empty}>
+          <h2 className={styles.emptyTitle}>Уведомлений пока нет</h2>
+          <p className={styles.emptyText}>
+            Важные сообщения о брони и назначенном месте появятся здесь.
+          </p>
+        </section>
+      )}
+    </main>
+  )
+}
