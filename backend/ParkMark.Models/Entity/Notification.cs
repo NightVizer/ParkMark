@@ -1,32 +1,32 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class Notification
 {
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private Guid UserId { get; set; }
+    public Guid UserId { get; private set; }
 
-    private Guid? HistoryId { get; set; }
+    public Guid? HistoryId { get; private set; }
 
-    private NotificationType Type { get; set; }
+    public NotificationType Type { get; private set; }
 
-    private NotificationStatus Status { get; set; }
+    public NotificationStatus Status { get; private set; }
 
-    private string Title { get; set; }
+    public string Title { get; private set; }
 
-    private string Body { get; set; }
+    public string Body { get; private set; }
 
-    private string? Reason { get; set; }
+    public string? Reason { get; private set; }
 
-    private string DedupKey { get; set; }
+    public string DedupKey { get; private set; }
 
-    private DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; private set; }
 
-    private DateTimeOffset? SentAt { get; set; }
+    public DateTimeOffset? SentAt { get; private set; }
 
-    private DateTimeOffset? ReadAt { get; set; }
+    public DateTimeOffset? ReadAt { get; private set; }
 
-    private int DeliveryAttempt { get; set; }
+    public int DeliveryAttempt { get; private set; }
 
     /// <summary>Создаёт ожидающее отправки уведомление с получателем, содержимым и ключом устранения дублей.</summary>
     public Notification(

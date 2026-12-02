@@ -1,20 +1,20 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class OccupancyEventHistoryDetails
 {
-    private Guid HistoryId { get; set; }
+    public Guid HistoryId { get; private set; }
 
-    private HistoryDetailKind DetailKind { get; set; }
+    public HistoryDetailKind DetailKind { get; private set; }
 
-    private Guid? OccupancyEventId { get; set; }
+    public Guid? OccupancyEventId { get; private set; }
 
-    private Guid SpotId { get; set; }
+    public Guid SpotId { get; private set; }
 
-    private SpotStatus PreviousSpotStatus { get; set; }
+    public SpotStatus PreviousSpotStatus { get; private set; }
 
-    private SpotStatus NewSpotStatus { get; set; }
+    public SpotStatus NewSpotStatus { get; private set; }
 
-    private Guid? ResolvesHistoryId { get; set; }
+    public Guid? ResolvesHistoryId { get; private set; }
 
     /// <summary>Создаёт детали истории события занятия со статусами места и возможной ссылкой на исходный конфликт.</summary>
     public OccupancyEventHistoryDetails(

@@ -1,26 +1,29 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class ParkingSpot
 {
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private Guid FloorId { get; set; }
+    public Guid FloorId { get; private set; }
 
-    private string Number { get; set; }
+    public string Number { get; private set; }
 
-    private bool IsActive { get; set; }
+    public bool IsActive { get; private set; }
 
-    private HashSet<SpotTag> SpotTags { get; set; }
+    private readonly List<SpotTag> _spotTags;
 
-    private SpotStatus Status { get; set; }
+    /// <summary>Предоставляет метки парковочного места для чтения.</summary>
+    public IReadOnlyCollection<SpotTag> SpotTags => _spotTags.AsReadOnly();
 
-    private Guid? OccupantUserId { get; set; }
+    public SpotStatus Status { get; private set; }
 
-    private DateTimeOffset? OccupiedAt { get; set; }
+    public Guid? OccupantUserId { get; private set; }
 
-    private DateTimeOffset? QuestionedAt { get; set; }
+    public DateTimeOffset? OccupiedAt { get; private set; }
 
-    private DateTimeOffset? NightConfirmedAt { get; set; }
+    public DateTimeOffset? QuestionedAt { get; private set; }
+
+    public DateTimeOffset? NightConfirmedAt { get; private set; }
 
     /// <summary>Создаёт парковочное место с номером, набором меток и допустимым начальным статусом.</summary>
     public ParkingSpot(
@@ -32,8 +35,8 @@ public class ParkingSpot
         if (initialStatus is not (SpotStatus.Free or SpotStatus.Unavailable or SpotStatus.Mutal))
             throw new ArgumentOutOfRangeException(nameof(initialStatus), "Нельзя создать место в занятом состоянии.");
 
-        SpotTags = spotTags is null ? new HashSet<SpotTag>() : new HashSet<SpotTag>(spotTags);
-        if (SpotTags.Any(tag => !Enum.IsDefined(tag)))
+        _spotTags = spotTags?.Distinct().ToList() ?? [];
+        if (_spotTags.Any(tag => !Enum.IsDefined(tag)))
             throw new ArgumentException("Набор содержит неизвестный тег места.", nameof(spotTags));
 
         Id = Guid.NewGuid();
@@ -43,16 +46,16 @@ public class ParkingSpot
     }
 
     /// <summary>Проверяет, активно ли место, свободно ли оно и допускают ли метки пользователя его занятие.</summary>
-    public bool IsAvailableFor(HashSet<UserTag> userTags)
+    public bool IsAvailableFor(IReadOnlyCollection<UserTag> userTags)
     {
         ArgumentNullException.ThrowIfNull(userTags);
 
         return IsActive && Status == SpotStatus.Free
-            && (!SpotTags.Contains(SpotTag.Invalid) || userTags.Contains(UserTag.Disability));
+            && (!_spotTags.Contains(SpotTag.Invalid) || userTags.Contains(UserTag.Disability));
     }
 
     /// <summary>Проверяет доступность, затем записывает пользователя и время занятия места.</summary>
-    public void Occupy(Guid userId, DateTimeOffset at, HashSet<UserTag> userTags)
+    public void Occupy(Guid userId, DateTimeOffset at, IReadOnlyCollection<UserTag> userTags)
     {
         if (userId == Guid.Empty)
             throw new ArgumentException("Нужен идентификатор пользователя.", nameof(userId));
@@ -121,11 +124,12 @@ public class ParkingSpot
         if (!Enum.IsDefined(tag))
             throw new ArgumentOutOfRangeException(nameof(tag));
 
-        SpotTags.Add(tag);
+        if (!_spotTags.Contains(tag))
+            _spotTags.Add(tag);
     }
 
     /// <summary>Удаляет указанную метку парковочного места.</summary>
-    public void RemoveTag(SpotTag tag) => SpotTags.Remove(tag);
+    public void RemoveTag(SpotTag tag) => _spotTags.Remove(tag);
 
     /// <summary>Проверяет, что действие произошло не раньше занятия, и возвращает время занятия места.</summary>
     private DateTimeOffset EnsureAtOrAfterOccupancy(DateTimeOffset at)

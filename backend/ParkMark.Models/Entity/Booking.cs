@@ -1,33 +1,33 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class Booking
 {
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private Guid? UserId { get; set; }
+    public Guid? UserId { get; private set; }
 
-    private Guid ParkingId { get; set; }
+    public Guid ParkingId { get; private set; }
 
-    private Guid? HeldSpotId { get; set; }
+    public Guid? HeldSpotId { get; private set; }
 
-    private Guid? AssignedSpotId { get; set; }
+    public Guid? AssignedSpotId { get; private set; }
 
-    private BookingStatus Status { get; set; }
+    public BookingStatus Status { get; private set; }
 
-    private DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; private set; }
 
-    private DateTimeOffset? AssignedAt { get; set; }
+    public DateTimeOffset? AssignedAt { get; private set; }
 
-    private DateTimeOffset? ExitAt { get; set; }
+    public DateTimeOffset? ExitAt { get; private set; }
 
-    private bool WasExtended { get; set; }
+    public bool WasExtended { get; private set; }
 
-    private BookingEndReason? EndReason { get; set; }
+    public BookingEndReason? EndReason { get; private set; }
 
-    private DateTimeOffset? EndedAt { get; set; }
+    public DateTimeOffset? EndedAt { get; private set; }
 
     /// <summary>Создаёт активную бронь для пользователя на указанной парковке.</summary>
-    public Booking(Guid userId, Guid parkingId, DateTimeOffset createdAt)
+    public Booking(Guid userId, Guid parkingId)
     {
         if (userId == Guid.Empty)
             throw new ArgumentException("Нужен идентификатор пользователя.", nameof(userId));
@@ -37,7 +37,7 @@ public class Booking
         Id = Guid.NewGuid();
         UserId = userId;
         ParkingId = parkingId;
-        CreatedAt = createdAt;
+        CreatedAt = DateTime.UtcNow;
         Status = BookingStatus.Active;
     }
 
@@ -140,7 +140,7 @@ public class Booking
         Status = BookingStatus.Expired;
     }
 
-    private bool IsPendingArrival => Status is BookingStatus.Active or BookingStatus.ExtensionOffered;
+    public bool IsPendingArrival => Status is BookingStatus.Active or BookingStatus.ExtensionOffered;
 
     /// <summary>Отклоняет пустой идентификатор парковочного места.</summary>
     private static void EnsureSpotId(Guid spotId)

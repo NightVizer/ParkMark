@@ -1,16 +1,16 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class AdminAction
 {
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private Guid AdminId { get; set; }
+    public Guid AdminId { get; private set; }
 
-    private Guid SpotId { get; set; }
+    public Guid SpotId { get; private set; }
 
-    private AdminActionKind Action { get; set; }
+    public AdminActionKind Action { get; private set; }
 
-    private string? Reason { get; set; }
+    public string? Reason { get; private set; }
 
     /// <summary>Создаёт административное действие, сохраняет его тип, причину и идентификаторы администратора и места.</summary>
     private AdminAction(Guid adminId, Guid spotId, AdminActionKind action, string reason)

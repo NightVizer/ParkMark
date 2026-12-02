@@ -1,20 +1,20 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class PushSubscription
 {
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private Guid? UserId { get; set; }
+    public Guid? UserId { get; private set; }
 
-    private string? Endpoint { get; set; }
+    public string? Endpoint { get; private set; }
 
-    private string? P256dh { get; set; }
+    public string? P256dh { get; private set; }
 
-    private string? Auth { get; set; }
+    public string? Auth { get; private set; }
 
-    private DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; private set; }
 
-    private DateTimeOffset? RevokedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; private set; }
 
     /// <summary>Создаёт push-подписку пользователя с адресом доставки и ключами устройства.</summary>
     public PushSubscription(Guid userId, string endpoint, string p256dh, string auth, DateTimeOffset createdAt)

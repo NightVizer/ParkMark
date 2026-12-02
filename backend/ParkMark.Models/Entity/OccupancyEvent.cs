@@ -1,26 +1,26 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class OccupancyEvent
 {
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private Guid? UserId { get; set; }
+    public Guid? UserId { get; private set; }
 
-    private Guid SpotId { get; set; }
+    public Guid SpotId { get; private set; }
 
-    private OccupancyStatus Status { get; set; }
+    public OccupancyStatus Status { get; private set; }
 
-    private OccupancySource Source { get; set; }
+    public OccupancySource Source { get; private set; }
 
-    private SyncResult? SyncResult { get; set; }
+    public SyncResult? SyncResult { get; private set; }
 
-    private Guid ClientEventId { get; set; }
+    public Guid ClientEventId { get; private set; }
 
-    private DateTimeOffset DeviceCreatedAt { get; set; }
+    public DateTimeOffset DeviceCreatedAt { get; private set; }
 
-    private DateTimeOffset ServerReceivedAt { get; set; }
+    public DateTimeOffset ServerReceivedAt { get; private set; }
 
-    private DateTimeOffset? ResultRecordedAt { get; set; }
+    public DateTimeOffset? ResultRecordedAt { get; private set; }
 
     /// <summary>Создаёт событие занятия или освобождения места со временем на устройстве и сервере.</summary>
     public OccupancyEvent(

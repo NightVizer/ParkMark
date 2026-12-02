@@ -1,18 +1,18 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class BookingHistoryDetails
 {
-    private Guid HistoryId { get; set; }
+    public Guid HistoryId { get; private set; }
 
-    private HistoryDetailKind DetailKind { get; set; }
+    public HistoryDetailKind DetailKind { get; private set; }
 
-    private Guid? BookingId { get; set; }
+    public Guid? BookingId { get; private set; }
 
-    private BookingStatus? PreviousStatus { get; set; }
+    public BookingStatus? PreviousStatus { get; private set; }
 
-    private BookingStatus? NewStatus { get; set; }
+    public BookingStatus? NewStatus { get; private set; }
 
-    private string? RefusalReasonCode { get; set; }
+    public string? RefusalReasonCode { get; private set; }
 
     /// <summary>Создаёт детали истории брони с её статусами и возможной причиной отказа.</summary>
     public BookingHistoryDetails(

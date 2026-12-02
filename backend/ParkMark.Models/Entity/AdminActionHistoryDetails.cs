@@ -1,20 +1,20 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class AdminActionHistoryDetails
 {
-    private Guid HistoryId { get; set; }
+    public Guid HistoryId { get; private set; }
 
-    private HistoryDetailKind DetailKind { get; set; }
+    public HistoryDetailKind DetailKind { get; private set; }
 
-    private Guid SpotId { get; set; }
+    public Guid SpotId { get; private set; }
 
-    private Guid? AffectedUserId { get; set; }
+    public Guid? AffectedUserId { get; private set; }
 
-    private SpotStatus PreviousSpotStatus { get; set; }
+    public SpotStatus PreviousSpotStatus { get; private set; }
 
-    private SpotStatus NewSpotStatus { get; set; }
+    public SpotStatus NewSpotStatus { get; private set; }
 
-    private string? Reason { get; set; }
+    public string? Reason { get; private set; }
 
     /// <summary>Создаёт детали истории административного действия со статусами места до и после него.</summary>
     public AdminActionHistoryDetails(

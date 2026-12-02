@@ -1,31 +1,34 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Identity;
 
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class User
 {
     private static readonly PasswordHasher<User> Hasher = new();
 
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private string EmployeeId { get; }
+    public string EmployeeId { get; }
 
-    private string Login { get; set; }
+    public string Login { get; private set; }
 
-    private string PasswordHash { get; set; }
+    public string PasswordHash { get; private set; }
 
-    private string FirstName { get; set; }
+    public string FirstName { get; private set; }
 
-    private string LastName { get; set; }
+    public string LastName { get; private set; }
 
-    private string? MiddleName { get; set; }
+    public string? MiddleName { get; private set; }
 
-    private UserRole Role { get; set; }
+    public UserRole Role { get; private set; }
 
-    private HashSet<UserTag> Tags { get; }
+    private readonly List<UserTag> _tags = [];
 
-    private DateTimeOffset CreatedAt { get; }
+    /// <summary>Предоставляет метки пользователя для чтения.</summary>
+    public IReadOnlyCollection<UserTag> Tags => _tags.AsReadOnly();
+
+    public DateTimeOffset CreatedAt { get; }
 
     /// <summary>Предоставляет конструктор без параметров для материализации пользователя.</summary>
     private User() { }
@@ -50,20 +53,22 @@ public class User
         LastName = lastName;
         MiddleName = middleName;
         Role = role;
-        Tags = tags is null ? new HashSet<UserTag>() : new HashSet<UserTag>(tags);
+        if (tags is not null)
+            _tags.AddRange(tags.Distinct());
         CreatedAt = DateTimeOffset.UtcNow;
     }
 
     /// <summary>Проверяет, есть ли у пользователя указанная метка.</summary>
     public bool HasTag(UserTag tag)
     {
-        return Tags.Contains(tag);
+        return _tags.Contains(tag);
     }
     
     /// <summary>Добавляет указанную метку пользователю.</summary>
     public void GrantTag(UserTag tag)
     {
-        Tags.Add(tag);
+        if (!_tags.Contains(tag))
+            _tags.Add(tag);
     }
     /// <summary>Проверяет, совпадает ли роль пользователя с указанной ролью.</summary>
     public bool HasAccess(UserRole role) => Role == role;
@@ -71,7 +76,7 @@ public class User
     /// <summary>Удаляет указанную метку пользователя.</summary>
     public void RevokeTag(UserTag tag)
     {
-        Tags.Remove(tag);
+        _tags.Remove(tag);
     }
     /// <summary>Меняет логин после проверки минимальной длины и наличия буквы и цифры.</summary>
     public void ChangeLogin(string login)

@@ -1,16 +1,16 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class ScheduledTrigger
 {
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private SchedulerJobType JobType { get; set; }
+    public SchedulerJobType JobType { get; private set; }
 
-    private DateTimeOffset RunAt { get; set; }
+    public DateTimeOffset RunAt { get; private set; }
 
-    private SchedulerStatus Status { get; set; }
+    public SchedulerStatus Status { get; private set; }
 
-    private Guid TargetId { get; set; }
+    public Guid TargetId { get; private set; }
 
     /// <summary>Создаёт ожидающее задание для указанной цели и сохраняет срок запуска в UTC.</summary>
     private ScheduledTrigger(SchedulerJobType jobType, Guid targetId, DateTimeOffset runAt)

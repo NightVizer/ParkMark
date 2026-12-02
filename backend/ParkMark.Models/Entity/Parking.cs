@@ -1,26 +1,29 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class Parking
 {
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private string Name { get; set; }
+    public string Name { get; private set; }
 
-    private string TimeZoneId { get; set; }
+    public string TimeZoneId { get; private set; }
 
-    private string AlternativeAddress { get; set; }
+    public string AlternativeAddress { get; private set; }
 
-    private HashSet<Floor> Floors { get; }
+    private readonly List<Floor> _floors;
+
+    /// <summary>Предоставляет этажи парковки для чтения.</summary>
+    public IReadOnlyCollection<Floor> Floors => _floors.AsReadOnly();
 
     /// <summary>Создаёт парковку, проверяет её данные и принадлежность переданных этажей.</summary>
     public Parking(
         string name,
         string timeZoneId,
         string alternativeAddress,
-        HashSet<Floor>? floors = null,
+        IEnumerable<Floor>? floors = null,
         Guid? id = null)
     {
         if (id == Guid.Empty)
@@ -30,8 +33,8 @@ public class Parking
         ChangeTimeZone(timeZoneId);
         ChangeAlternativeAddress(alternativeAddress);
         Id = id ?? Guid.NewGuid();
-        Floors = floors is null ? [] : new HashSet<Floor>(floors);
-        if (Floors.Any(floor => floor is null || !floor.BelongsToParking(Id)))
+        _floors = floors?.Distinct().ToList() ?? [];
+        if (_floors.Any(floor => floor is null || !floor.BelongsToParking(Id)))
             throw new ArgumentException("Все этажи должны принадлежать этой парковке.", nameof(floors));
     }
 
@@ -39,7 +42,7 @@ public class Parking
     public Guid GetId() => Id;
 
     /// <summary>Возвращает снимок набора этажей парковки.</summary>
-    public IReadOnlyCollection<Floor> GetFloors() => Floors.ToImmutableHashSet();
+    public IReadOnlyCollection<Floor> GetFloors() => _floors.ToImmutableHashSet();
 
     /// <summary>Добавляет в набор этаж, принадлежащий этой парковке.</summary>
     public void AddFloor(Floor floor)
@@ -48,7 +51,8 @@ public class Parking
         if (!floor.BelongsToParking(Id))
             throw new ArgumentException("Этаж принадлежит другой парковке.", nameof(floor));
 
-        Floors.Add(floor);
+        if (!_floors.Contains(floor))
+            _floors.Add(floor);
     }
 
     /// <summary>Возвращает календарную дату указанного момента в часовом поясе парковки.</summary>

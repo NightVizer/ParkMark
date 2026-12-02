@@ -1,17 +1,20 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class Floor
 {
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private Guid ParkingId { get; }
+    public Guid ParkingId { get; }
 
-    private string Number { get; set; }
+    public string Number { get; private set; }
 
-    private HashSet<ParkingSpot> Spots { get; }
+    private readonly List<ParkingSpot> _spots;
+
+    /// <summary>Предоставляет парковочные места этажа для чтения.</summary>
+    public IReadOnlyCollection<ParkingSpot> Spots => _spots.AsReadOnly();
 
     /// <summary>Создаёт этаж указанной парковки и привязывает переданные места к этому этажу.</summary>
     public Floor(Guid parkingId, string number, IEnumerable<ParkingSpot>? spots = null)
@@ -22,11 +25,11 @@ public class Floor
         Id = Guid.NewGuid();
         ParkingId = parkingId;
         Rename(number);
-        Spots = spots is null ? new HashSet<ParkingSpot>() : new HashSet<ParkingSpot>(spots);
-        if (Spots.Any(spot => spot is null || !spot.CanBelongToFloor(Id)))
+        _spots = spots?.Distinct().ToList() ?? [];
+        if (_spots.Any(spot => spot is null || !spot.CanBelongToFloor(Id)))
             throw new ArgumentException("Набор должен содержать места, доступные для этого этажа.", nameof(spots));
 
-        foreach (var spot in Spots)
+        foreach (var spot in _spots)
             spot.AssignToFloor(Id);
     }
 
@@ -44,6 +47,6 @@ public class Floor
     /// <summary>Возвращает снимок набора парковочных мест этажа.</summary>
     public IEnumerable<ParkingSpot> GetSpots()
     {
-        return Spots.ToImmutableHashSet<ParkingSpot>();
+        return _spots.ToImmutableHashSet();
     }
 }

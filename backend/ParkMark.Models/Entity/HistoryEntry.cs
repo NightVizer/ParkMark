@@ -1,24 +1,24 @@
-namespace ParkMark.Models;
+namespace ParkMark.Models.Entity;
 
 public class HistoryEntry
 {
-    private Guid Id { get; }
+    public Guid Id { get; }
 
-    private HistoryActionType ActionType { get; set; }
+    public HistoryActionType ActionType { get; private set; }
 
-    private HistoryDetailKind DetailKind { get; set; }
+    public HistoryDetailKind DetailKind { get; private set; }
 
-    private Guid? InitiatorUserId { get; set; }
+    public Guid? InitiatorUserId { get; private set; }
 
-    private HistoryStatus Status { get; set; }
+    public HistoryStatus Status { get; private set; }
 
-    private DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; private set; }
 
-    private BookingHistoryDetails? BookingDetails { get; set; }
+    public BookingHistoryDetails? BookingDetails { get; private set; }
 
-    private OccupancyEventHistoryDetails? OccupancyDetails { get; set; }
+    public OccupancyEventHistoryDetails? OccupancyDetails { get; private set; }
 
-    private AdminActionHistoryDetails? AdminDetails { get; set; }
+    public AdminActionHistoryDetails? AdminDetails { get; private set; }
 
     /// <summary>Создаёт запись истории с одним блоком деталей, проверяя его идентификатор и соответствие типу действия.</summary>
     public HistoryEntry(
