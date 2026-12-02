@@ -8,6 +8,7 @@ namespace ParkMark.Input.Api.Controllers;
 [Route("api/v1/auth")]
 public sealed class AuthController : ControllerBase
 {
+    /// <summary>Заглушка проверки ID сотрудника перед регистрацией. Возвращает <c>501</c>.</summary>
     [ApiAccess(ApiAccessLevel.Anonymous)]
     [HttpPost("identify")]
     [EndpointSummary("Проверить ID сотрудника")]
@@ -20,6 +21,7 @@ public sealed class AuthController : ControllerBase
     public IActionResult Identify([FromBody] IdentifyRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка регистрации сотрудника и выдачи профиля с парой токенов. Возвращает <c>501</c>.</summary>
     [ApiAccess(ApiAccessLevel.Anonymous)]
     [HttpPost("register")]
     [EndpointSummary("Зарегистрировать сотрудника")]
@@ -32,6 +34,7 @@ public sealed class AuthController : ControllerBase
     public IActionResult Register([FromBody] RegisterRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка входа по логину и паролю. Возвращает <c>501</c>.</summary>
     [ApiAccess(ApiAccessLevel.Anonymous)]
     [HttpPost("login")]
     [EndpointSummary("Войти")]
@@ -44,6 +47,7 @@ public sealed class AuthController : ControllerBase
     public IActionResult Login([FromBody] LoginRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка обновления пары токенов по refresh-токену. Возвращает <c>501</c>.</summary>
     [ApiAccess(ApiAccessLevel.Anonymous)]
     [HttpPost("refresh")]
     [EndpointSummary("Обновить пару токенов")]
@@ -55,6 +59,7 @@ public sealed class AuthController : ControllerBase
     public IActionResult Refresh([FromBody] RefreshRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка завершения сессии и отзыва push-подписки устройства. Возвращает <c>501</c>.</summary>
     [HttpPost("logout")]
     [EndpointSummary("Завершить сессию")]
     [EndpointDescription("Refresh-токен отзывается, push-подписка этого устройства отзывается в той же операции.")]

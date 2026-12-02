@@ -9,6 +9,7 @@ namespace ParkMark.Input.Api.Controllers;
 [ApiAccess(ApiAccessLevel.Administrator)]
 public sealed class AdminHistoryController : ControllerBase
 {
+    /// <summary>Заглушка поиска записей истории по переданным фильтрам. Возвращает <c>501</c>.</summary>
     [HttpPost("search")]
     [EndpointSummary("Найти записи в истории")]
     [EndpointDescription("Если записей нет, items пуст.")]
@@ -18,6 +19,7 @@ public sealed class AdminHistoryController : ControllerBase
     public IActionResult Search([FromBody] HistorySearchRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка получения подробностей записи истории по её идентификатору. Возвращает <c>501</c>.</summary>
     [HttpGet("{historyId}")]
     [EndpointSummary("Получить детали записи истории")]
     [EndpointDescription("После обезличивания anonymized имеет значение true, а поля с личностью пусты.")]

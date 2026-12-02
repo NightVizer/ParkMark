@@ -8,6 +8,7 @@ namespace ParkMark.Input.Api.Controllers;
 [Route("api/v1/push")]
 public sealed class PushSubscriptionsController : ControllerBase
 {
+    /// <summary>Заглушка получения открытого ключа VAPID из конфигурации. Возвращает <c>501</c>.</summary>
     [HttpGet("public-key")]
     [EndpointSummary("Получить открытый ключ VAPID")]
     [EndpointDescription("Открытый ключ берётся из конфигурации.")]
@@ -16,6 +17,7 @@ public sealed class PushSubscriptionsController : ControllerBase
     public IActionResult GetPublicKey() =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка сохранения push-подписки устройства. Возвращает <c>501</c>.</summary>
     [HttpPut("subscription")]
     [EndpointSummary("Сохранить push-подписку")]
     [EndpointDescription("Подписка устройства. Повтор с тем же endpoint не создаёт дубль.")]
@@ -25,6 +27,7 @@ public sealed class PushSubscriptionsController : ControllerBase
     public IActionResult Subscribe([FromBody] PushSubscribeRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка отзыва push-подписки по адресу доставки. Возвращает <c>501</c>.</summary>
     [HttpPost("subscription/revoke")]
     [EndpointSummary("Отозвать push-подписку")]
     [EndpointDescription("Пользователь отключил push. При выходе подписку отзывает Logout.")]

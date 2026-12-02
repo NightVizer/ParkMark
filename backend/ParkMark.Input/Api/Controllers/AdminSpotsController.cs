@@ -9,6 +9,7 @@ namespace ParkMark.Input.Api.Controllers;
 [ApiAccess(ApiAccessLevel.Administrator)]
 public sealed class AdminSpotsController : ControllerBase
 {
+    /// <summary>Заглушка закрытия парковочного места администратором. Возвращает <c>501</c>.</summary>
     [HttpPost("spots/{spotId}/close")]
     [EndpointSummary("Закрыть место")]
     [EndpointDescription("Причина обязательна (FR-34): без неё 400 validation_failed.")]
@@ -22,6 +23,7 @@ public sealed class AdminSpotsController : ControllerBase
         [FromBody] CloseSpotRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка повторного открытия парковочного места. Возвращает <c>501</c>.</summary>
     [HttpPost("spots/{spotId}/reopen")]
     [EndpointSummary("Открыть место")]
     [EndpointDescription("Возвращает место в работу. Причина обязательна (FR-34): без неё 400 validation_failed.")]
@@ -35,6 +37,7 @@ public sealed class AdminSpotsController : ControllerBase
         [FromBody] ReopenSpotRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка освобождения занятого места администратором с возможностью отправить владельцу вопрос. Возвращает <c>501</c>.</summary>
     [HttpPost("spots/{spotId}/release")]
     [EndpointSummary("Освободить место администратором")]
     [EndpointDescription("По умолчанию владельцу уходит вопрос, уберёт ли он машину. Значение true в doNotAskOwner означает освобождение без вопроса (место на карте занято, а физически пустое). Пока владелец не ответил, место остаётся занятым, ответ приходит администратору уведомлением. Причина обязательна (FR-34): без неё 400 validation_failed.")]
@@ -48,6 +51,7 @@ public sealed class AdminSpotsController : ControllerBase
         [FromBody] AdminReleaseSpotRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка назначения места сотруднику или самому администратору. Возвращает <c>501</c>.</summary>
     [HttpPost("spots/{spotId}/assign")]
     [EndpointSummary("Назначить место")]
     [EndpointDescription("Назначает место себе или сотруднику. При отсутствии targetUserId администратор назначает место себе. Причина обязательна (FR-34): без неё 400 validation_failed.")]
@@ -61,6 +65,7 @@ public sealed class AdminSpotsController : ControllerBase
         [FromBody] AssignSpotRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка освобождения всех занятых мест на парковке. Возвращает <c>501</c>.</summary>
     [HttpPost("parking/release-all")]
     [EndpointSummary("Освободить все места")]
     [EndpointDescription("Освобождает все занятые места парковки. Тем, кто их занимал, отправляется уведомление, брони не сбрасываются. Причина обязательна: без неё 400 validation_failed.")]

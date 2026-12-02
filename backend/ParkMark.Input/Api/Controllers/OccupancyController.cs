@@ -8,6 +8,7 @@ namespace ParkMark.Input.Api.Controllers;
 [Route("api/v1/spots/{spotId}")]
 public sealed class OccupancyController : ControllerBase
 {
+    /// <summary>Заглушка ручного занятия указанного парковочного места. Возвращает <c>501</c>.</summary>
     [HttpPost("occupy")]
     [EndpointSummary("Занять место")]
     [EndpointDescription("Повтор с тем же clientEventId возвращает первый результат.")]
@@ -21,6 +22,7 @@ public sealed class OccupancyController : ControllerBase
         [FromBody] ManualActionRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка ручного освобождения указанного парковочного места. Возвращает <c>501</c>.</summary>
     [HttpPost("release")]
     [EndpointSummary("Освободить место")]
     [EndpointDescription("Повтор с тем же clientEventId возвращает первый результат.")]
@@ -34,6 +36,7 @@ public sealed class OccupancyController : ControllerBase
         [FromBody] ManualActionRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка обработки ответа пользователя на ночной запрос о сохранении места. Возвращает <c>501</c>.</summary>
     [HttpPost("night-check")]
     [EndpointSummary("Ответить на ночной запрос")]
     [EndpointDescription("Значение true в keepSpot («да») продлевает занятие на следующий день, false («нет») освобождает место.")]
@@ -47,6 +50,7 @@ public sealed class OccupancyController : ControllerBase
         [FromBody] NightCheckAnswerRequest request) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка обработки ответа пользователя на просьбу администратора освободить место. Возвращает <c>501</c>.</summary>
     [HttpPost("move-answer")]
     [EndpointSummary("Ответить на вопрос об освобождении места")]
     [EndpointDescription("Ответ на вопрос администратора «уберёте машину?». Значение true в willMove («уберу») сразу освобождает место, false («нет») оставляет его занятым. Ответ уходит администратору.")]

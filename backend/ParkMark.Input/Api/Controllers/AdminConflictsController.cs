@@ -9,6 +9,7 @@ namespace ParkMark.Input.Api.Controllers;
 [ApiAccess(ApiAccessLevel.Administrator)]
 public sealed class AdminConflictsController : ControllerBase
 {
+    /// <summary>Заглушка получения списка конфликтов с фильтрацией по состоянию. Возвращает <c>501</c>.</summary>
     [HttpGet]
     [EndpointSummary("Получить список конфликтов")]
     [EndpointDescription("Фильтр state принимает open и resolved.")]
@@ -17,6 +18,7 @@ public sealed class AdminConflictsController : ControllerBase
     public IActionResult List([FromQuery] ConflictListQuery query) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка разрешения конфликта с возможностью исправить состояние места. Возвращает <c>501</c>.</summary>
     [HttpPost("{historyId}/resolve")]
     [EndpointSummary("Разрешить конфликт")]
     [EndpointDescription("correction позволяет исправить состояние места в той же операции. При автоматическом разрешении resolvedBy отсутствует или имеет значение null.")]

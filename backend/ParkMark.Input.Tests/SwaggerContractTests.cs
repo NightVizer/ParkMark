@@ -6,9 +6,11 @@ using Xunit;
 
 namespace ParkMark.Input.Tests;
 
+/// <summary>Использует фабрику тестового приложения для проверок Swagger и HTTP-контракта.</summary>
 public sealed class SwaggerContractTests(WebApplicationFactory<Program> application)
     : IClassFixture<WebApplicationFactory<Program>>
 {
+    /// <summary>Проверяет доступность Swagger UI и наличие 40 операций в документе OpenAPI.</summary>
     [Fact]
     public async Task SwaggerUiAndOpenApiAreAvailable()
     {
@@ -22,6 +24,7 @@ public sealed class SwaggerContractTests(WebApplicationFactory<Program> applicat
         Assert.Equal(40, operationCount);
     }
 
+    /// <summary>Проверяет, что срок брони можно опустить или передать как <c>null</c> в схеме ответа.</summary>
     [Fact]
     public async Task BookingDeadlineMayBeOmittedOrNull()
     {
@@ -37,6 +40,7 @@ public sealed class SwaggerContractTests(WebApplicationFactory<Program> applicat
         Assert.Equal("date-time", deadline.GetProperty("format").GetString());
     }
 
+    /// <summary>Проверяет публичность операции идентификации, её схему запроса и ответ заглушки <c>501</c>.</summary>
     [Fact]
     public async Task IdentificationIsPublicAndItsStubReturnsNotImplemented()
     {
@@ -55,6 +59,7 @@ public sealed class SwaggerContractTests(WebApplicationFactory<Program> applicat
         Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
     }
 
+    /// <summary>Проверяет коды конфликтов при создании брони и ссылку на общую схему ошибки.</summary>
     [Fact]
     public async Task BookingConflictsExposeEveryReasonAndTheSameProblemSchema()
     {
@@ -74,6 +79,7 @@ public sealed class SwaggerContractTests(WebApplicationFactory<Program> applicat
         Assert.Equal("#/components/schemas/ApiProblem", schema.GetProperty("$ref").GetString());
     }
 
+    /// <summary>Проверяет, что операции обновления токенов и смены пароля документируют ответ с новой парой токенов.</summary>
     [Theory]
     [InlineData("/api/v1/auth/refresh", "post")]
     [InlineData("/api/v1/me/password", "put")]
@@ -88,6 +94,7 @@ public sealed class SwaggerContractTests(WebApplicationFactory<Program> applicat
         Assert.Equal("#/components/schemas/TokenPairResponse", schema.GetProperty("$ref").GetString());
     }
 
+    /// <summary>Проверяет строковые значения фильтра конфликтов и требование роли администратора в OpenAPI.</summary>
     [Fact]
     public async Task AdminConflictFilterUsesTheDocumentedStringsAndRequiresAdministratorRole()
     {
@@ -107,6 +114,7 @@ public sealed class SwaggerContractTests(WebApplicationFactory<Program> applicat
         Assert.Equal(["open", "resolved"], schema.GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
     }
 
+    /// <summary>Запрашивает документ OpenAPI у тестового приложения и разбирает его как JSON.</summary>
     private static async Task<JsonDocument> GetOpenApiAsync(HttpClient client) =>
         JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
 }

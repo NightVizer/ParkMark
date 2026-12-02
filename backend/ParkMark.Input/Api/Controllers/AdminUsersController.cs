@@ -9,6 +9,7 @@ namespace ParkMark.Input.Api.Controllers;
 [ApiAccess(ApiAccessLevel.Administrator)]
 public sealed class AdminUsersController : ControllerBase
 {
+    /// <summary>Заглушка поиска сотрудников по ФИО или идентификатору сотрудника. Возвращает <c>501</c>.</summary>
     [HttpPost("search")]
     [EndpointSummary("Найти сотрудников")]
     [EndpointDescription("search — поиск по ФИО или ID сотрудника для действия «Назначить место». Строка поиска передаётся в теле, а не в URL.")]

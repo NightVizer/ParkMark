@@ -11,6 +11,7 @@ internal static class HttpContractDocumentation
     private const string JsonMediaType = "application/json";
     private const string ProblemMediaType = "application/problem+json";
 
+    /// <summary>Добавляет сведения об API, схему авторизации и общие схемы в документ OpenAPI.</summary>
     public static async Task AddDocumentMetadata(
         OpenApiDocument document,
         OpenApiDocumentTransformerContext context,
@@ -38,6 +39,7 @@ internal static class HttpContractDocumentation
         DescribeStringEnum(document, nameof(AdminActionKind));
     }
 
+    /// <summary>Дополняет описание операции требованиями к доступу, форматом запроса и ответами об ошибках.</summary>
     public static Task AddOperationMetadata(
         OpenApiOperation operation,
         OpenApiOperationTransformerContext context,
@@ -102,6 +104,7 @@ internal static class HttpContractDocumentation
         return Task.CompletedTask;
     }
 
+    /// <summary>Добавляет код ошибки в множество кодов для указанного HTTP-статуса.</summary>
     private static void AddError(Dictionary<int, HashSet<string>> errors, int statusCode, string code)
     {
         if (!errors.TryGetValue(statusCode, out var codes))
@@ -113,6 +116,7 @@ internal static class HttpContractDocumentation
         codes.Add(code);
     }
 
+    /// <summary>Описывает компонент перечисления как набор строковых значений без <c>null</c>.</summary>
     private static void DescribeStringEnum(OpenApiDocument document, string name)
     {
         if (document.Components?.Schemas?.TryGetValue(name, out var component) == true &&

@@ -8,6 +8,7 @@ namespace ParkMark.Input.Api.Controllers;
 [Route("api/v1/offline-sync")]
 public sealed class OfflineSyncController : ControllerBase
 {
+    /// <summary>Заглушка приёма пакета офлайн-событий и выдачи результата для каждого события. Возвращает <c>501</c>.</summary>
     [HttpPost]
     [EndpointSummary("Отправить пакет офлайн-событий")]
     [EndpointDescription("Исход определяется по каждому событию: принято, отклонено или конфликт. События передаются координации в порядке sequence. Повтор с тем же clientEventId возвращает первый результат.")]

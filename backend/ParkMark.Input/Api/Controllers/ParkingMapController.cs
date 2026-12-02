@@ -8,6 +8,7 @@ namespace ParkMark.Input.Api.Controllers;
 [Route("api/v1/parking")]
 public sealed class ParkingMapController : ControllerBase
 {
+    /// <summary>Заглушка получения карты парковки и состояния текущего пользователя. Возвращает <c>501</c>.</summary>
     [HttpGet("map")]
     [EndpointSummary("Получить карту парковки")]
     [EndpointDescription("availableForMe — подходящая пользователю вместимость N. Поле occupant заполняется только для администратора.")]

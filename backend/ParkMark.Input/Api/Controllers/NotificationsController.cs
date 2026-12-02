@@ -8,6 +8,7 @@ namespace ParkMark.Input.Api.Controllers;
 [Route("api/v1/notifications")]
 public sealed class NotificationsController : ControllerBase
 {
+    /// <summary>Заглушка получения списка уведомлений текущего пользователя. Возвращает <c>501</c>.</summary>
     [HttpGet]
     [EndpointSummary("Получить уведомления текущего пользователя")]
     [EndpointDescription("Возвращаются только уведомления текущего пользователя.")]
@@ -16,6 +17,7 @@ public sealed class NotificationsController : ControllerBase
     public IActionResult List([FromQuery] PageQuery query) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка получения количества непрочитанных уведомлений. Возвращает <c>501</c>.</summary>
     [HttpGet("unread-count")]
     [EndpointSummary("Получить число непрочитанных уведомлений")]
     [EndpointDescription("Число непрочитанных уведомлений для индикатора на колокольчике.")]
@@ -24,6 +26,7 @@ public sealed class NotificationsController : ControllerBase
     public IActionResult GetUnreadCount() =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка получения уведомления по его идентификатору. Возвращает <c>501</c>.</summary>
     [HttpGet("{notificationId}")]
     [EndpointSummary("Получить уведомление")]
     [ProducesResponseType<NotificationResponse>(StatusCodes.Status200OK, "application/json")]
@@ -32,6 +35,7 @@ public sealed class NotificationsController : ControllerBase
     public IActionResult Get([FromRoute] Guid notificationId) =>
         StatusCode(StatusCodes.Status501NotImplemented);
 
+    /// <summary>Заглушка отметки уведомления как прочитанного. Возвращает <c>501</c>.</summary>
     [HttpPost("{notificationId}/read")]
     [EndpointSummary("Отметить уведомление прочитанным")]
     [EndpointDescription("Повтор безопасен.")]
