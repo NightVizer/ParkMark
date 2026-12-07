@@ -39,7 +39,10 @@ public sealed class TagChangeDecision
     /// <summary>Метка, о которой принято решение.</summary>
     public UserTag Tag { get; }
 
-    /// <summary>Запрошенное состояние метки; координация сохраняет его как устанавливаемое значение.</summary>
+    /// <summary>
+    /// Запрошенное состояние метки: для <see cref="TagChangeOutcome.Change"/> координация устанавливает его,
+    /// для <see cref="TagChangeOutcome.NoChange"/> метка уже в нём, для <see cref="TagChangeOutcome.Denied"/> оно не применяется.
+    /// </summary>
     public bool Enabled { get; }
 
     /// <summary>Причина отказа; задана только для <see cref="TagChangeOutcome.Denied"/>.</summary>

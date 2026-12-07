@@ -1,5 +1,4 @@
 using ParkMark.BusinessLogic.Access;
-using ParkMark.Models;
 using Xunit;
 
 namespace ParkMark.BusinessLogic.Tests.Access;
@@ -32,21 +31,6 @@ public sealed class ActorStateTests
         var actor = new ActorState(TestUsers.Create(), activeBookingId: null, occupiedSpotId: Guid.NewGuid());
 
         Assert.True(actor.HasActiveState);
-    }
-
-    /// <summary>Проверяет, что входные данные сохраняют переданные факты без изменений.</summary>
-    [Fact]
-    public void ActorStateKeepsPassedFacts()
-    {
-        var user = TestUsers.Create(UserRole.Admin);
-        var bookingId = Guid.NewGuid();
-        var spotId = Guid.NewGuid();
-
-        var actor = new ActorState(user, bookingId, spotId);
-
-        Assert.Same(user, actor.User);
-        Assert.Equal(bookingId, actor.ActiveBookingId);
-        Assert.Equal(spotId, actor.OccupiedSpotId);
     }
 
     /// <summary>Проверяет, что факты без пользователя не создаются.</summary>

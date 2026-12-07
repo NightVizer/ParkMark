@@ -11,7 +11,7 @@ public sealed class UserAccessRulesTests
 
     /// <summary>Проверяет, что пользователь с разрешённой ролью получает допуск без причины отказа.</summary>
     [Fact]
-    public void AllowedRoleIsAllowed()
+    public void AdminIsAllowedWhenAdminRoleIsAllowed()
     {
         var admin = TestUsers.Create(UserRole.Admin);
 

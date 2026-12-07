@@ -5,14 +5,13 @@ namespace ParkMark.BusinessLogic.Tests;
 /// <summary>Получает публичные контракты бизнес-логики только через точку регистрации слоя.</summary>
 internal static class BusinessLogicServices
 {
-    /// <summary>Регистрирует слой в новом контейнере и возвращает реализацию указанного контракта.</summary>
+    /// <summary>Контейнер со слоем бизнес-логики; живёт всё время прогона, поэтому выданные правила не переживают его освобождения.</summary>
+    private static readonly ServiceProvider Provider = new ServiceCollection().AddBusinessLogic().BuildServiceProvider();
+
+    /// <summary>Возвращает реализацию указанного контракта из контейнера слоя.</summary>
     public static TContract Get<TContract>()
         where TContract : notnull
     {
-        var services = new ServiceCollection();
-        services.AddBusinessLogic();
-        using var provider = services.BuildServiceProvider();
-
-        return provider.GetRequiredService<TContract>();
+        return Provider.GetRequiredService<TContract>();
     }
 }

@@ -61,6 +61,7 @@ public sealed class UserTagRulesTests
         Assert.Equal(TagChangeOutcome.Denied, decision.Outcome);
         Assert.Equal(TagChangeDenial.ActiveState, decision.Denial);
         Assert.Equal(UserTag.Disability, decision.Tag);
+        Assert.True(decision.Enabled);
     }
 
     /// <summary>Проверяет, что при занятом месте метку сменить нельзя: отказ «активное состояние».</summary>
@@ -75,6 +76,7 @@ public sealed class UserTagRulesTests
         Assert.Equal(TagChangeOutcome.Denied, decision.Outcome);
         Assert.Equal(TagChangeDenial.ActiveState, decision.Denial);
         Assert.Equal(UserTag.Disability, decision.Tag);
+        Assert.False(decision.Enabled);
     }
 
     /// <summary>Проверяет, что уже поставленная метка даёт «менять не нужно» даже при активном состоянии.</summary>

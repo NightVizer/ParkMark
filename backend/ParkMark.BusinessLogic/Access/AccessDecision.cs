@@ -3,7 +3,10 @@ namespace ParkMark.BusinessLogic.Access;
 /// <summary>Исход проверки доступа.</summary>
 public enum AccessOutcome
 {
+    /// <summary>Пользователь допущен к операции.</summary>
     Allowed,
+
+    /// <summary>Пользователю отказано; причина указана в решении.</summary>
     Denied
 }
 
