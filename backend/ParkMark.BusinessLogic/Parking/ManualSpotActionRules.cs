@@ -18,9 +18,10 @@ internal sealed class ManualSpotActionRules(SpotEligibilityRules eligibility) : 
 
         var spotId = spot.Spot.Id;
         var holdsThisSpot = actor.ActiveBookingId is { } bookingId && spot.HeldBookingId == bookingId;
+        var onlyHoldsThisSpot = holdsThisSpot && actor.OccupiedSpotId is null;
 
-        if (actor.OccupiedSpotId is not null || (actor.ActiveBookingId is not null && !holdsThisSpot))
-            return SpotDecision.Denied(spotId, SpotRuleDenial.AlreadyActive);
+        if (actor.HasActiveState && !onlyHoldsThisSpot)
+            return SpotDecision.Denied(spotId, SpotRuleDenial.ActiveState);
 
         if (!eligibility.IsFreeCapacity(spot.Spot.Status, spot.Spot.IsActive))
             return SpotDecision.Denied(spotId, SpotRuleDenial.Unavailable);

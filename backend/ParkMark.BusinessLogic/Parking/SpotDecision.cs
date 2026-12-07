@@ -23,7 +23,7 @@ public enum SpotRuleDenial
     MissingTag,
 
     /// <summary>У сотрудника уже есть занятое место или действующая бронь на другое место.</summary>
-    AlreadyActive,
+    ActiveState,
 
     /// <summary>Место занято не этим пользователем или не занято вовсе.</summary>
     NotOwner

@@ -2,6 +2,7 @@ using ParkMark.BusinessLogic.Access;
 using ParkMark.BusinessLogic.Parking;
 using ParkMark.BusinessLogic.Tests.Access;
 using ParkMark.Models;
+using ParkMark.Models.Entity;
 using Xunit;
 
 namespace ParkMark.BusinessLogic.Tests.Parking;
@@ -109,7 +110,7 @@ public sealed class ManualSpotRulesTests
         var decision = _rules.EvaluateOccupy(actor, TestSpots.Free());
 
         Assert.Equal(SpotRuleOutcome.Denied, decision.Outcome);
-        Assert.Equal(SpotRuleDenial.AlreadyActive, decision.Denial);
+        Assert.Equal(SpotRuleDenial.ActiveState, decision.Denial);
         Assert.False(decision.ReducesCapacity);
     }
 
@@ -122,7 +123,7 @@ public sealed class ManualSpotRulesTests
         var decision = _rules.EvaluateOccupy(actor, TestSpots.HeldBy(Guid.NewGuid()));
 
         Assert.Equal(SpotRuleOutcome.Denied, decision.Outcome);
-        Assert.Equal(SpotRuleDenial.AlreadyActive, decision.Denial);
+        Assert.Equal(SpotRuleDenial.ActiveState, decision.Denial);
     }
 
     /// <summary>Проверяет, что бронь без закрепления (в виртуальной очереди) не даёт занять свободное место.</summary>
@@ -134,7 +135,7 @@ public sealed class ManualSpotRulesTests
         var decision = _rules.EvaluateOccupy(actor, TestSpots.Free());
 
         Assert.Equal(SpotRuleOutcome.Denied, decision.Outcome);
-        Assert.Equal(SpotRuleDenial.AlreadyActive, decision.Denial);
+        Assert.Equal(SpotRuleDenial.ActiveState, decision.Denial);
     }
 
     /// <summary>
@@ -154,6 +155,19 @@ public sealed class ManualSpotRulesTests
         Assert.Equal(spot.Spot.Id, decision.SpotId);
         Assert.Null(decision.DisplacedBookingId);
         Assert.True(decision.ReducesCapacity);
+    }
+
+    /// <summary>Проверяет, что своё закрепление не позволяет занять второе место сотруднику, который уже занял другое.</summary>
+    [Fact]
+    public void OwnHeldSpotIsDeniedWhenOtherSpotIsOccupied()
+    {
+        var bookingId = Guid.NewGuid();
+        var actor = new ActorState(TestUsers.Create(), activeBookingId: bookingId, occupiedSpotId: Guid.NewGuid());
+
+        var decision = _rules.EvaluateOccupy(actor, TestSpots.HeldBy(bookingId));
+
+        Assert.Equal(SpotRuleOutcome.Denied, decision.Outcome);
+        Assert.Equal(SpotRuleDenial.ActiveState, decision.Denial);
     }
 
     /// <summary>Проверяет, что место, закреплённое за чужой бронью, можно занять, и решение называет вытесненную бронь.</summary>
@@ -184,13 +198,13 @@ public sealed class ManualSpotRulesTests
 
     /// <summary>Проверяет порядок причин: активное состояние сообщается раньше недоступности места.</summary>
     [Fact]
-    public void AlreadyActiveIsReportedBeforeUnavailable()
+    public void ActiveStateIsReportedBeforeUnavailable()
     {
         var actor = new ActorState(TestUsers.Create(), activeBookingId: null, occupiedSpotId: Guid.NewGuid());
 
         var decision = _rules.EvaluateOccupy(actor, TestSpots.Occupied());
 
-        Assert.Equal(SpotRuleDenial.AlreadyActive, decision.Denial);
+        Assert.Equal(SpotRuleDenial.ActiveState, decision.Denial);
     }
 
     /// <summary>Проверяет порядок причин: недоступность места сообщается раньше отсутствия метки.</summary>
@@ -199,7 +213,7 @@ public sealed class ManualSpotRulesTests
     {
         var spot = new SpotFacts(
             TestSpots.ParkingId,
-            new ParkMark.Models.Entity.ParkingSpot("A1", [SpotTag.Invalid], SpotStatus.Unavailable),
+            new ParkingSpot("A1", [SpotTag.Invalid], SpotStatus.Unavailable),
             heldBookingId: null);
 
         var decision = _rules.EvaluateOccupy(Idle(), spot);
