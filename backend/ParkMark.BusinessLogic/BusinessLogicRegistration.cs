@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ParkMark.BusinessLogic.Access;
+using ParkMark.BusinessLogic.History;
 using ParkMark.BusinessLogic.Parking;
 
 namespace ParkMark.BusinessLogic;
@@ -19,6 +20,8 @@ public static class BusinessLogicRegistration
         services.TryAddSingleton<SpotPriorityRules>();
         services.TryAddSingleton<ICapacityRules, CapacityRules>();
         services.TryAddSingleton<ISpotSelectionRules, SpotSelectionRules>();
+        services.TryAddSingleton<IHistoryRecordRules, HistoryRecordRules>();
+        services.TryAddSingleton<IHistoryRetentionRules, HistoryAnonymizationRules>();
 
         return services;
     }
