@@ -40,6 +40,7 @@ internal sealed class OfflineActionRules(IManualSpotRules spots, OfflineConflict
         OfflineConflictFacts conflict,
         ActorState actor,
         SpotFacts? current,
+        OccupancyQuestion? openQuestion,
         bool permitted,
         DateOnly today)
     {
@@ -50,11 +51,13 @@ internal sealed class OfflineActionRules(IManualSpotRules spots, OfflineConflict
         EnsureSameUserAndSpot(conflict.Action, actor, current);
         if (current is not null && current.ParkingId != conflict.ParkingId)
             throw new ArgumentException("Место относится к другой парковке.", nameof(current));
+        if (openQuestion is not null && openQuestion.SpotId != conflict.Action.SpotId)
+            throw new ArgumentException("Вопрос относится к другому месту.", nameof(openQuestion));
 
         var evaluate = conflicts.CanRetry(conflict, today)
             && permitted
             && current is not null
-            && !conflicts.AwaitsOwnerAnswer(current);
+            && !conflicts.AwaitsOwnerAnswer(current, openQuestion);
 
         var spot = evaluate ? Evaluate(conflict.Action, actor, current!) : null;
         return conflicts.DecideRecheck(conflict, permitted, spot);

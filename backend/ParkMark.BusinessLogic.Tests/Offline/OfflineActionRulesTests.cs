@@ -250,7 +250,7 @@ public sealed class OfflineActionRulesTests
         var spot = TestSpots.Free();
         var conflict = TestOffline.Conflict(actor.User.Id, spot.Spot.Id, OccupancyStatus.Occupy);
 
-        var decision = _rules.Recheck(conflict, actor, spot, permitted: true, TestOffline.Today);
+        var decision = _rules.Recheck(conflict, actor, spot, openQuestion: null, permitted: true, TestOffline.Today);
 
         Assert.Equal(OfflineRuleOutcome.ResolveAutomatically, decision.Outcome);
         Assert.Equal(conflict.ConflictHistoryId, decision.ConflictHistoryId);
@@ -270,7 +270,7 @@ public sealed class OfflineActionRulesTests
         var spot = TestSpots.OccupiedBy(actor.User.Id);
         var conflict = TestOffline.Conflict(actor.User.Id, spot.Spot.Id, OccupancyStatus.Release);
 
-        var decision = _rules.Recheck(conflict, actor, spot, permitted: true, TestOffline.Today);
+        var decision = _rules.Recheck(conflict, actor, spot, openQuestion: null, permitted: true, TestOffline.Today);
 
         Assert.Equal(OfflineRuleOutcome.ResolveAutomatically, decision.Outcome);
         Assert.Equal(SpotRuleOutcome.Release, decision.Spot?.Outcome);
@@ -285,7 +285,7 @@ public sealed class OfflineActionRulesTests
         var conflict = TestOffline.Conflict(
             actor.User.Id, spot.Spot.Id, OccupancyStatus.Occupy, registeredDay: TestOffline.Today.AddDays(-1));
 
-        var decision = _rules.Recheck(conflict, actor, spot, permitted: true, TestOffline.Today);
+        var decision = _rules.Recheck(conflict, actor, spot, openQuestion: null, permitted: true, TestOffline.Today);
 
         Assert.Equal(OfflineRuleOutcome.KeepOpen, decision.Outcome);
         Assert.Equal(conflict.ConflictHistoryId, decision.ConflictHistoryId);
@@ -301,7 +301,7 @@ public sealed class OfflineActionRulesTests
         var spot = TestSpots.Occupied();
         var conflict = TestOffline.Conflict(actor.User.Id, spot.Spot.Id, OccupancyStatus.Occupy);
 
-        var decision = _rules.Recheck(conflict, actor, spot, permitted: true, TestOffline.Today);
+        var decision = _rules.Recheck(conflict, actor, spot, openQuestion: null, permitted: true, TestOffline.Today);
 
         Assert.Equal(OfflineRuleOutcome.KeepOpen, decision.Outcome);
         Assert.Equal(conflict.ConflictHistoryId, decision.ConflictHistoryId);
@@ -316,7 +316,7 @@ public sealed class OfflineActionRulesTests
         var spot = TestSpots.Free();
         var conflict = TestOffline.Conflict(actor.User.Id, spot.Spot.Id, OccupancyStatus.Occupy);
 
-        var decision = _rules.Recheck(conflict, actor, spot, permitted: false, TestOffline.Today);
+        var decision = _rules.Recheck(conflict, actor, spot, openQuestion: null, permitted: false, TestOffline.Today);
 
         Assert.Equal(OfflineRuleOutcome.KeepOpen, decision.Outcome);
         Assert.Null(decision.Spot);
@@ -329,7 +329,7 @@ public sealed class OfflineActionRulesTests
         var actor = Idle();
         var conflict = TestOffline.Conflict(actor.User.Id, Guid.NewGuid(), OccupancyStatus.Occupy);
 
-        var decision = _rules.Recheck(conflict, actor, current: null, permitted: true, TestOffline.Today);
+        var decision = _rules.Recheck(conflict, actor, current: null, openQuestion: null, permitted: true, TestOffline.Today);
 
         Assert.Equal(OfflineRuleOutcome.KeepOpen, decision.Outcome);
         Assert.Null(decision.Spot);
@@ -346,11 +346,67 @@ public sealed class OfflineActionRulesTests
         var spot = TestSpots.QuestionedFor(actor.User.Id);
         var conflict = TestOffline.Conflict(actor.User.Id, spot.Spot.Id, OccupancyStatus.Release);
 
-        var decision = _rules.Recheck(conflict, actor, spot, permitted: true, TestOffline.Today);
+        var decision = _rules.Recheck(conflict, actor, spot, openQuestion: null, permitted: true, TestOffline.Today);
 
         Assert.Equal(OfflineRuleOutcome.KeepOpen, decision.Outcome);
         Assert.Equal(conflict.ConflictHistoryId, decision.ConflictHistoryId);
     }
+
+    /// <summary>
+    /// Проверяет, что открытый вопрос администратора о текущем занятии сотрудника оставляет конфликт «Освободить»
+    /// открытым: место остаётся занятым, а не «под вопросом», но владелец ещё не ответил (решение пользователя
+    /// 2026-12-07).
+    /// </summary>
+    [Fact]
+    public void ReleaseConflictStaysOpenWhileAdminQuestionIsAwaited()
+    {
+        var actor = Idle();
+        var spot = TestSpots.OccupiedBy(actor.User.Id);
+        var conflict = TestOffline.Conflict(actor.User.Id, spot.Spot.Id, OccupancyStatus.Release);
+        var question = AdminQuestion(spot, actor.User.Id, TestSpots.OccupiedAt);
+
+        var decision = _rules.Recheck(conflict, actor, spot, question, permitted: true, TestOffline.Today);
+
+        Assert.Equal(OfflineRuleOutcome.KeepOpen, decision.Outcome);
+        Assert.Equal(conflict.ConflictHistoryId, decision.ConflictHistoryId);
+        Assert.Null(decision.Spot);
+    }
+
+    /// <summary>
+    /// Проверяет, что вопрос администратора о прежнем занятии (другая версия занятия) конфликт не держит: он разрешается
+    /// сам.
+    /// </summary>
+    [Fact]
+    public void StaleAdminQuestionDoesNotHoldConflict()
+    {
+        var actor = Idle();
+        var spot = TestSpots.OccupiedBy(actor.User.Id);
+        var conflict = TestOffline.Conflict(actor.User.Id, spot.Spot.Id, OccupancyStatus.Release);
+        var question = AdminQuestion(spot, actor.User.Id, TestSpots.OccupiedAt.AddHours(-1));
+
+        var decision = _rules.Recheck(conflict, actor, spot, question, permitted: true, TestOffline.Today);
+
+        Assert.Equal(OfflineRuleOutcome.ResolveAutomatically, decision.Outcome);
+        Assert.Equal(SpotRuleOutcome.Release, decision.Spot?.Outcome);
+    }
+
+    /// <summary>Проверяет, что вопрос о другом месте — несогласованные факты перепроверки.</summary>
+    [Fact]
+    public void QuestionAboutAnotherSpotThrows()
+    {
+        var actor = Idle();
+        var spot = TestSpots.OccupiedBy(actor.User.Id);
+        var conflict = TestOffline.Conflict(actor.User.Id, spot.Spot.Id, OccupancyStatus.Release);
+        var question = AdminQuestion(TestSpots.OccupiedBy(actor.User.Id, "B2"), actor.User.Id, TestSpots.OccupiedAt);
+
+        Assert.Throws<ArgumentException>(
+            () => _rules.Recheck(conflict, actor, spot, question, permitted: true, TestOffline.Today));
+    }
+
+    /// <summary>Открытый вопрос администратора владельцу занятия места с указанной версией занятия.</summary>
+    private static OccupancyQuestion AdminQuestion(SpotFacts spot, Guid ownerId, DateTimeOffset occupancyVersion) =>
+        new(Guid.NewGuid(), spot.Spot.Id, ownerId, OccupancyQuestionKind.AdminRelease, TestOffline.Today,
+            occupancyVersion, adminId: Guid.NewGuid(), adminActionId: Guid.NewGuid());
 
     /// <summary>
     /// Проверяет, что несогласованные факты перепроверки — закрытый конфликт, другой пользователь, другое место или
@@ -369,7 +425,7 @@ public sealed class OfflineActionRulesTests
 
         foreach (var conflict in new[] { closed, otherUser, otherSpot, otherParking })
             Assert.Throws<ArgumentException>(
-                () => _rules.Recheck(conflict, actor, spot, permitted: true, TestOffline.Today));
+                () => _rules.Recheck(conflict, actor, spot, openQuestion: null, permitted: true, TestOffline.Today));
     }
 
     // ---------- Решение администратора ----------

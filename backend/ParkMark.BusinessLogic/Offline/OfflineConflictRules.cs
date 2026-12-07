@@ -8,17 +8,21 @@ namespace ParkMark.BusinessLogic.Offline;
 /// остаётся администратору; запрет, несовпадение или ожидание ответа владельца оставляют конфликт открытым. Причина
 /// ручного разрешения обязательна.
 /// </summary>
-internal sealed class OfflineConflictRules
+internal sealed class OfflineConflictRules(OccupancyQuestionRules questions)
 {
     /// <summary>Конфликт открыт и зарегистрирован в текущий парковочный день: его можно перепроверить.</summary>
     public bool CanRetry(OfflineConflictFacts conflict, DateOnly today) =>
         conflict.IsOpen && conflict.RegisteredDay == today;
 
     /// <summary>
-    /// Место «под вопросом»: владелец занятия ещё не ответил на ночной вопрос, поэтому конфликт ждёт его ответа
-    /// (решение пользователя 2026-12-07).
+    /// Владелец занятия ещё не ответил на вопрос, поэтому конфликт ждёт его ответа (решение пользователя 2026-12-07):
+    /// место «под вопросом» ночной проверки или <paramref name="openQuestion"/> ещё актуален — то же занятие той же
+    /// версии, как его проверяет ответ владельца.
     /// </summary>
-    public bool AwaitsOwnerAnswer(SpotFacts current) => current.Spot.Status == SpotStatus.Questioned;
+    public bool AwaitsOwnerAnswer(SpotFacts current, OccupancyQuestion? openQuestion) =>
+        current.Spot.Status == SpotStatus.Questioned
+        || (openQuestion is not null
+            && questions.Check(current, openQuestion, openQuestion.OwnerId, openQuestion.Kind) == QuestionCheck.Valid);
 
     /// <summary>
     /// Разрешает конфликт автоматически только при правах и допустимом текущем действии; иначе конфликт остаётся
