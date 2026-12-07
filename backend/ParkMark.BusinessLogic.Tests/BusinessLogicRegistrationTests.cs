@@ -40,6 +40,7 @@ public sealed class BusinessLogicRegistrationTests
     [InlineData(typeof(ICapacityRules))]
     [InlineData(typeof(ISpotSelectionRules))]
     [InlineData(typeof(IManualSpotRules))]
+    [InlineData(typeof(IAdminSpotRules))]
     [InlineData(typeof(IHistoryRecordRules))]
     [InlineData(typeof(IHistoryRetentionRules))]
     public void ContractIsRegisteredOnceAsSingleton(Type contract)

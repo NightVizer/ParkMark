@@ -46,6 +46,14 @@ internal static class TestSpots
         return new SpotFacts(ParkingId, spot, heldBookingId: null);
     }
 
+    /// <summary>Место, занятое указанным пользователем по назначенной брони.</summary>
+    public static SpotFacts AssignedTo(Guid userId, Guid bookingId, string number = "A1")
+    {
+        var spot = new ParkingSpot(number);
+        spot.Occupy(userId, OccupiedAt, []);
+        return new SpotFacts(ParkingId, spot, heldBookingId: null, assignedBookingId: bookingId);
+    }
+
     /// <summary>Место, занятое указанным пользователем и помеченное «под вопросом» ночной проверкой.</summary>
     public static SpotFacts QuestionedFor(Guid userId, string number = "A1")
     {

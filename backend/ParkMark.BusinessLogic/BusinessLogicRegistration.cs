@@ -21,6 +21,9 @@ public static class BusinessLogicRegistration
         services.TryAddSingleton<ICapacityRules, CapacityRules>();
         services.TryAddSingleton<ISpotSelectionRules, SpotSelectionRules>();
         services.TryAddSingleton<IManualSpotRules, ManualSpotActionRules>();
+        services.TryAddSingleton<AdminAvailabilityRules>();
+        services.TryAddSingleton<AdminOccupancyRules>();
+        services.TryAddSingleton<IAdminSpotRules, AdminCorrectionRules>();
         services.TryAddSingleton<IHistoryRecordRules, HistoryRecordRules>();
         services.TryAddSingleton<IHistoryRetentionRules, HistoryAnonymizationRules>();
 

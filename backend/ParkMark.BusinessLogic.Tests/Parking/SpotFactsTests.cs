@@ -51,4 +51,25 @@ public sealed class SpotFactsTests
     {
         Assert.Throws<ArgumentException>(() => new SpotFacts(Guid.NewGuid(), new ParkingSpot("A1"), Guid.Empty));
     }
+
+    /// <summary>Проверяет, что факты сохраняют назначенную бронь занятого места, а без неё она не задана.</summary>
+    [Fact]
+    public void FactsKeepAssignedBooking()
+    {
+        var bookingId = Guid.NewGuid();
+
+        var assigned = new SpotFacts(Guid.NewGuid(), new ParkingSpot("A1"), heldBookingId: null, assignedBookingId: bookingId);
+        var plain = new SpotFacts(Guid.NewGuid(), new ParkingSpot("A1"), heldBookingId: null);
+
+        Assert.Equal(bookingId, assigned.AssignedBookingId);
+        Assert.Null(plain.AssignedBookingId);
+    }
+
+    /// <summary>Проверяет, что назначение не может ссылаться на пустой идентификатор брони.</summary>
+    [Fact]
+    public void FactsRejectEmptyAssignedBookingId()
+    {
+        Assert.Throws<ArgumentException>(
+            () => new SpotFacts(Guid.NewGuid(), new ParkingSpot("A1"), heldBookingId: null, assignedBookingId: Guid.Empty));
+    }
 }
