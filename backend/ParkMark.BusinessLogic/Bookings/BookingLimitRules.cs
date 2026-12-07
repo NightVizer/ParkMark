@@ -5,7 +5,7 @@ namespace ParkMark.BusinessLogic.Bookings;
 /// <summary>Условия приёма брони: нет активного состояния, вместимость N &gt; 0, личный лимит и размер виртуальной очереди.</summary>
 internal sealed class BookingLimitRules
 {
-    private const int VirtualBuffer = 5;
+    private const int VirtualQueueLimit = 5;
 
     /// <summary>
     /// Возвращает причину отказа или <c>null</c>, если бронь можно принять.
@@ -19,9 +19,9 @@ internal sealed class BookingLimitRules
             return BookingRejection.AlreadyActive;
         if (actor.OccupiedSpotId is not null)
             return BookingRejection.AlreadyOccupying;
-        if (capacity == 0 || competing >= capacity + VirtualBuffer)
+        if (capacity == 0 || competing >= capacity + VirtualQueueLimit)
             return BookingRejection.NoSpots;
-        if (!hasCandidate && virtualCount >= VirtualBuffer)
+        if (!hasCandidate && virtualCount >= VirtualQueueLimit)
             return BookingRejection.NoSpots;
         return null;
     }

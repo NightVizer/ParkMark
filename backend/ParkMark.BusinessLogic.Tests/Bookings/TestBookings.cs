@@ -55,6 +55,14 @@ internal static class TestBookings
         return booking;
     }
 
+    /// <summary>Завершённая бронь: сотрудник приехал на место <paramref name="spotId"/>, затем место освободили.</summary>
+    public static Booking Completed(User owner, Guid spotId)
+    {
+        var booking = Assigned(owner, spotId);
+        booking.Complete(ModelSetupAt);
+        return booking;
+    }
+
     /// <summary>Бронь, которая уже не ожидает прибытия и окончилась с указанным статусом.</summary>
     public static Booking Ended(User owner, BookingStatus status)
     {

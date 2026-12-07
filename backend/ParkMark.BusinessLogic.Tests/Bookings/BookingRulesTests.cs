@@ -20,6 +20,9 @@ public sealed class BookingRulesTests
     /// <summary>Конец окна ответа после срока первого часа: через 10 минут.</summary>
     private static readonly DateTimeOffset WindowEnd = new(2026, 12, 7, 11, 10, 0, TimeSpan.Zero);
 
+    /// <summary>Срок продления при ответе в 11:02: через час от ответа.</summary>
+    private static readonly DateTimeOffset ExtendedDue = new(2026, 12, 7, 12, 2, 0, TimeSpan.Zero);
+
     /// <summary>Сотрудник без действующей брони и занятого места.</summary>
     private static ActorState Idle(User user) => new(user, null, null);
 
@@ -334,12 +337,29 @@ public sealed class BookingRulesTests
         AssertExpired(booking, decision);
     }
 
-    /// <summary>Проверяет, что прибытие по окончившейся брони отклоняется: бронь не ожидает прибытия.</summary>
+    /// <summary>
+    /// Проверяет, что повтор «Я приехал» для завершённой брони возвращает сохранённое назначение, как и для назначенной:
+    /// повтор запроса для уже реализованной брони даёт тот же результат.
+    /// </summary>
+    [Fact]
+    public void RepeatedArriveForCompletedBookingReturnsSavedAssignment()
+    {
+        var user = Employee();
+        var spotId = Guid.NewGuid();
+        var booking = Completed(user, spotId);
+
+        var decision = _rules.Arrive(user, booking, Snapshot([TestSpots.Free()]), FirstDue, Now);
+
+        Assert.Equal(BookingRuleOutcome.AlreadyAssigned, decision.Outcome);
+        Assert.Equal(booking.Id, decision.BookingId);
+        Assert.Equal(spotId, decision.SpotId);
+    }
+
+    /// <summary>Проверяет, что прибытие по отменённой или истёкшей брони отклоняется: бронь не ожидает прибытия.</summary>
     [Theory]
-    [InlineData(BookingStatus.Completed)]
     [InlineData(BookingStatus.Cancelled)]
     [InlineData(BookingStatus.Expired)]
-    public void ArriveForEndedBookingIsDenied(BookingStatus status)
+    public void ArriveForCancelledOrExpiredBookingIsDenied(BookingStatus status)
     {
         var user = Employee();
         var booking = Ended(user, status);
@@ -373,7 +393,7 @@ public sealed class BookingRulesTests
 
         Assert.Equal(BookingRuleOutcome.Extend, decision.Outcome);
         Assert.Equal(booking.Id, decision.BookingId);
-        Assert.Equal(new DateTimeOffset(2026, 12, 7, 12, 2, 0, TimeSpan.Zero), decision.NextCheckAt);
+        Assert.Equal(ExtendedDue, decision.NextCheckAt);
         Assert.Null(decision.Rejection);
     }
 
@@ -415,7 +435,7 @@ public sealed class BookingRulesTests
 
     /// <summary>
     /// Проверяет, что в открытом окне ответа продлить нельзя, пока предложение фактически не сделано
-    /// (таймер срока ещё не сработал).
+    /// (переход по сроку ещё не применён).
     /// </summary>
     [Fact]
     public void ExtendInWindowBeforeOfferIsDenied()
@@ -432,9 +452,8 @@ public sealed class BookingRulesTests
     public void SecondExtensionIsDenied()
     {
         var booking = Extended(Employee());
-        var extendedDue = new DateTimeOffset(2026, 12, 7, 12, 2, 0, TimeSpan.Zero);
 
-        var decision = _rules.Extend(booking, Snapshot([]), extendedDue, extendedDue.AddMinutes(-30));
+        var decision = _rules.Extend(booking, Snapshot([]), ExtendedDue, ExtendedDue.AddMinutes(-30));
 
         AssertDenied(BookingRejection.ExtensionAlreadyUsed, decision);
     }
@@ -526,9 +545,8 @@ public sealed class BookingRulesTests
     public void CancelAfterExtensionDeadlineExpiresBooking()
     {
         var booking = Extended(Employee());
-        var extendedDue = new DateTimeOffset(2026, 12, 7, 12, 2, 0, TimeSpan.Zero);
 
-        var decision = _rules.Cancel(booking, Snapshot([]), extendedDue, extendedDue);
+        var decision = _rules.Cancel(booking, Snapshot([]), ExtendedDue, ExtendedDue);
 
         AssertExpired(booking, decision);
     }
@@ -621,9 +639,9 @@ public sealed class BookingRulesTests
         Assert.Equal(WindowEnd, decision.NextCheckAt);
     }
 
-    /// <summary>Проверяет, что опоздавший таймер в открытом окне всё ещё предлагает продление до прежнего конца окна.</summary>
+    /// <summary>Проверяет, что срок, обработанный с опозданием в открытом окне, всё ещё предлагает продление до прежнего конца окна.</summary>
     [Fact]
-    public void LateTimerInsideWindowOffersExtensionUntilWindowEnd()
+    public void LateDeadlineInsideWindowOffersExtensionUntilWindowEnd()
     {
         var booking = Waiting(Employee());
 
@@ -657,9 +675,9 @@ public sealed class BookingRulesTests
         AssertExpired(booking, decision);
     }
 
-    /// <summary>Проверяет, что таймер, опоздавший до конца окна ответа, сразу даёт истечение.</summary>
+    /// <summary>Проверяет, что срок, обработанный с опозданием до конца окна ответа, сразу даёт истечение.</summary>
     [Fact]
-    public void TimerLateUntilWindowEndExpiresBooking()
+    public void DeadlineHandledAtWindowEndExpiresBooking()
     {
         var booking = Waiting(Employee());
 
@@ -684,28 +702,26 @@ public sealed class BookingRulesTests
     public void ExtendedBookingExpiresAtExtensionDeadline()
     {
         var booking = Extended(Employee());
-        var extendedDue = new DateTimeOffset(2026, 12, 7, 12, 2, 0, TimeSpan.Zero);
 
-        var decision = _rules.OnDeadline(booking, Snapshot([]), extendedDue, extendedDue);
+        var decision = _rules.OnDeadline(booking, Snapshot([]), ExtendedDue, ExtendedDue);
 
         AssertExpired(booking, decision);
     }
 
-    /// <summary>Проверяет, что устаревший таймер (актуальный срок стадии ещё не наступил) ничего не меняет.</summary>
+    /// <summary>Проверяет, что устаревший срок (актуальный срок стадии ещё не наступил) ничего не меняет.</summary>
     [Fact]
-    public void StaleTimerBeforeCurrentDeadlineChangesNothing()
+    public void StaleDeadlineBeforeCurrentOneChangesNothing()
     {
         var booking = Extended(Employee());
-        var extendedDue = new DateTimeOffset(2026, 12, 7, 12, 2, 0, TimeSpan.Zero);
 
-        var decision = _rules.OnDeadline(booking, Snapshot([]), extendedDue, WindowEnd);
+        var decision = _rules.OnDeadline(booking, Snapshot([]), ExtendedDue, WindowEnd);
 
         AssertNoChange(booking, decision);
     }
 
-    /// <summary>Проверяет, что таймер до срока первого часа ничего не меняет.</summary>
+    /// <summary>Проверяет, что обработка срока до наступления срока первого часа ничего не меняет.</summary>
     [Fact]
-    public void TimerBeforeFirstDeadlineChangesNothing()
+    public void DeadlineBeforeFirstHourChangesNothing()
     {
         var booking = Waiting(Employee());
 
@@ -714,12 +730,12 @@ public sealed class BookingRulesTests
         AssertNoChange(booking, decision);
     }
 
-    /// <summary>Проверяет, что таймер брони, которая уже не ожидает прибытия (устаревший ключ), ничего не меняет.</summary>
+    /// <summary>Проверяет, что срок брони, которая уже не ожидает прибытия, устарел и ничего не меняет.</summary>
     [Theory]
     [InlineData(BookingStatus.Completed)]
     [InlineData(BookingStatus.Cancelled)]
     [InlineData(BookingStatus.Expired)]
-    public void TimerForEndedBookingChangesNothing(BookingStatus status)
+    public void DeadlineForEndedBookingChangesNothing(BookingStatus status)
     {
         var booking = Ended(Employee(), status);
 
@@ -728,9 +744,9 @@ public sealed class BookingRulesTests
         AssertNoChange(booking, decision);
     }
 
-    /// <summary>Проверяет, что таймер назначенной брони ничего не меняет.</summary>
+    /// <summary>Проверяет, что срок назначенной брони устарел и ничего не меняет.</summary>
     [Fact]
-    public void TimerForAssignedBookingChangesNothing()
+    public void DeadlineForAssignedBookingChangesNothing()
     {
         var booking = Assigned(Employee(), Guid.NewGuid());
 

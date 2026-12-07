@@ -48,7 +48,7 @@ internal sealed class BookingRules(
         if (booking.UserId != user.Id)
             throw new ArgumentException("Прибыть по брони может только её владелец.", nameof(user));
 
-        if (booking is { Status: BookingStatus.Assigned, AssignedSpotId: { } assignedSpotId })
+        if (booking is { Status: BookingStatus.Assigned or BookingStatus.Completed, AssignedSpotId: { } assignedSpotId })
             return BookingDecision.AlreadyAssigned(booking.Id, assignedSpotId);
         if (!booking.IsPendingArrival)
             return BookingDecision.Denied(booking.Id, BookingRejection.InvalidState);
