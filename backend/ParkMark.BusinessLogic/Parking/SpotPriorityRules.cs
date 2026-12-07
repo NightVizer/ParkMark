@@ -10,14 +10,14 @@ namespace ParkMark.BusinessLogic.Parking;
 internal sealed class SpotPriorityRules
 {
     /// <summary>Упорядочивает кандидатов от самого предпочтительного.</summary>
-    public IReadOnlyList<SpotFacts> Order(User user, IEnumerable<SpotFacts> candidates, Guid? ownBookingId)
+    public IReadOnlyList<SpotFacts> Order(User user, IReadOnlyList<SpotFacts> candidates, Guid? ownBookingId)
     {
         var prefersCharging = user.HasTag(UserTag.ElectricVehicle);
 
         return candidates
-            .OrderByDescending(spot => ownBookingId is not null && spot.HeldBookingId == ownBookingId)
-            .ThenByDescending(spot => spot.Spot.SpotTags.Contains(SpotTag.ElectricVehicleCharging) == prefersCharging)
-            .ThenBy(spot => spot.Spot.Id)
+            .OrderByDescending(facts => ownBookingId is not null && facts.HeldBookingId == ownBookingId)
+            .ThenByDescending(facts => facts.Spot.SpotTags.Contains(SpotTag.ElectricVehicleCharging) == prefersCharging)
+            .ThenBy(facts => facts.Spot.Id)
             .ToList();
     }
 }

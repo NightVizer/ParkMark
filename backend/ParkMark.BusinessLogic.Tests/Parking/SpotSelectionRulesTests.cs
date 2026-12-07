@@ -221,12 +221,14 @@ public sealed class SpotSelectionRulesTests
         Assert.Throws<ArgumentNullException>(() => _rules.PickSpot(TestUsers.Create(), null!, ownBookingId: null));
     }
 
+    /// <summary>Проверяет, что выбрано указанное место.</summary>
     private static void AssertSelected(SpotFacts expected, SpotSelection selection)
     {
         Assert.Equal(SpotSelectionOutcome.Selected, selection.Outcome);
         Assert.Equal(expected.Spot.Id, selection.SpotId);
     }
 
+    /// <summary>Проверяет исход «кандидата нет» без места.</summary>
     private static void AssertNoCandidate(SpotSelection selection)
     {
         Assert.Equal(SpotSelectionOutcome.NoCandidate, selection.Outcome);

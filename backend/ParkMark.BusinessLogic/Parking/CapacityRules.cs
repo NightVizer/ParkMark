@@ -12,7 +12,7 @@ internal sealed class CapacityRules(SpotEligibilityRules eligibility) : ICapacit
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(spots);
 
-        return spots.Count(spot => eligibility.IsUsableBy(user, spot));
+        return spots.Count(facts => eligibility.IsUsableBy(user, facts));
     }
 
     /// <inheritdoc />

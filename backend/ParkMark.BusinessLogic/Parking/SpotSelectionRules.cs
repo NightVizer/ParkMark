@@ -15,7 +15,7 @@ internal sealed class SpotSelectionRules(SpotEligibilityRules eligibility, SpotP
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(spots);
 
-        var candidates = spots.Where(spot => eligibility.IsCandidate(user, spot, ownBookingId));
+        var candidates = spots.Where(facts => eligibility.IsCandidate(user, facts, ownBookingId)).ToList();
         var best = priority.Order(user, candidates, ownBookingId).FirstOrDefault();
 
         return best is null ? SpotSelection.NoCandidate : SpotSelection.Selected(best.Spot.Id);
