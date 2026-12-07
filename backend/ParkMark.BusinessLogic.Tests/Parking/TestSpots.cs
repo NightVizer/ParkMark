@@ -38,6 +38,32 @@ internal static class TestSpots
         return new SpotFacts(ParkingId, spot, heldBookingId);
     }
 
+    /// <summary>Место, занятое указанным пользователем.</summary>
+    public static SpotFacts OccupiedBy(Guid userId, string number = "A1")
+    {
+        var spot = new ParkingSpot(number);
+        spot.Occupy(userId, OccupiedAt, []);
+        return new SpotFacts(ParkingId, spot, heldBookingId: null);
+    }
+
+    /// <summary>Место, занятое указанным пользователем и помеченное «под вопросом» ночной проверкой.</summary>
+    public static SpotFacts QuestionedFor(Guid userId, string number = "A1")
+    {
+        var spot = new ParkingSpot(number);
+        spot.Occupy(userId, OccupiedAt, []);
+        spot.MarkQuestioned(OccupiedAt.AddHours(15));
+        return new SpotFacts(ParkingId, spot, heldBookingId: null);
+    }
+
+    /// <summary>Место, занятое указанным пользователем, которое администратор закрыл, не освобождая.</summary>
+    public static SpotFacts ClosedWhileOccupiedBy(Guid userId, string number = "A1")
+    {
+        var spot = new ParkingSpot(number);
+        spot.Occupy(userId, OccupiedAt, []);
+        spot.SetActive(false);
+        return new SpotFacts(ParkingId, spot, heldBookingId: null);
+    }
+
     /// <summary>Место, созданное закрытым.</summary>
     public static SpotFacts Closed(string number = "A1") =>
         new(ParkingId, new ParkingSpot(number, initialStatus: SpotStatus.Unavailable), heldBookingId: null);

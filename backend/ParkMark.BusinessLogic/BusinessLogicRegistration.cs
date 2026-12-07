@@ -20,6 +20,7 @@ public static class BusinessLogicRegistration
         services.TryAddSingleton<SpotPriorityRules>();
         services.TryAddSingleton<ICapacityRules, CapacityRules>();
         services.TryAddSingleton<ISpotSelectionRules, SpotSelectionRules>();
+        services.TryAddSingleton<IManualSpotRules, ManualSpotActionRules>();
         services.TryAddSingleton<IHistoryRecordRules, HistoryRecordRules>();
         services.TryAddSingleton<IHistoryRetentionRules, HistoryAnonymizationRules>();
 
