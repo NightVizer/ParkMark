@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ParkMark.BusinessLogic.Access;
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.History;
+using ParkMark.BusinessLogic.Offline;
 using ParkMark.BusinessLogic.Parking;
 using Xunit;
 
@@ -45,6 +46,7 @@ public sealed class BusinessLogicRegistrationTests
     [InlineData(typeof(INightCheckRules))]
     [InlineData(typeof(IOccupancyReplyRules))]
     [InlineData(typeof(IBookingRules))]
+    [InlineData(typeof(IOfflineActionRules))]
     [InlineData(typeof(IHistoryRecordRules))]
     [InlineData(typeof(IHistoryRetentionRules))]
     public void ContractIsRegisteredOnceAsSingleton(Type contract)
