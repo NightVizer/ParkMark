@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using ParkMark.BusinessLogic.Access;
+using ParkMark.BusinessLogic.Parking;
 using Xunit;
 
 namespace ParkMark.BusinessLogic.Tests;
@@ -35,6 +36,8 @@ public sealed class BusinessLogicRegistrationTests
     [Theory]
     [InlineData(typeof(IUserAccessRules))]
     [InlineData(typeof(IUserTagRules))]
+    [InlineData(typeof(ICapacityRules))]
+    [InlineData(typeof(ISpotSelectionRules))]
     public void ContractIsRegisteredOnceAsSingleton(Type contract)
     {
         var services = new ServiceCollection();
