@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ParkMark.BusinessLogic.Access;
+using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.History;
 using ParkMark.BusinessLogic.Parking;
 
@@ -24,6 +25,9 @@ public static class BusinessLogicRegistration
         services.TryAddSingleton<AdminAvailabilityRules>();
         services.TryAddSingleton<AdminOccupancyRules>();
         services.TryAddSingleton<IAdminSpotRules, AdminCorrectionRules>();
+        services.TryAddSingleton<BookingLimitRules>();
+        services.TryAddSingleton<BookingLifetimeRules>();
+        services.TryAddSingleton<IBookingRules, BookingRules>();
         services.TryAddSingleton<IHistoryRecordRules, HistoryRecordRules>();
         services.TryAddSingleton<IHistoryRetentionRules, HistoryAnonymizationRules>();
 

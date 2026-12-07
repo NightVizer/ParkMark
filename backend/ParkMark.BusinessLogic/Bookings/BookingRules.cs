@@ -1,0 +1,119 @@
+using ParkMark.BusinessLogic.Access;
+using ParkMark.BusinessLogic.Parking;
+using ParkMark.Models;
+using ParkMark.Models.Entity;
+
+namespace ParkMark.BusinessLogic.Bookings;
+
+/// <summary>
+/// Реализует <see cref="IBookingRules"/>: N считает <see cref="ICapacityRules"/>, место выбирает
+/// <see cref="ISpotSelectionRules"/>, условия приёма — <see cref="BookingLimitRules"/>, сроки и переход по сроку перед
+/// командой — <see cref="BookingLifetimeRules"/>.
+/// </summary>
+internal sealed class BookingRules(
+    ICapacityRules capacity,
+    ISpotSelectionRules spots,
+    BookingLimitRules limits,
+    BookingLifetimeRules lifetime) : IBookingRules
+{
+    /// <inheritdoc />
+    public BookingDecision Create(ActorState actor, BookingSnapshot state, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(state);
+        if (now >= state.MidnightUtc)
+            throw new ArgumentOutOfRangeException(nameof(now), "Снимок относится к уже окончившемуся дню парковки.");
+
+        var user = actor.User;
+        var personalCapacity = capacity.CountCapacity(user, state.Spots);
+        var heldInCapacity = capacity.CountCapacity(user, state.Spots.Where(facts => facts.HeldBookingId is not null).ToList());
+        var virtualCount = state.Waiting.Count(waiting => waiting.Booking.HeldSpotId is null);
+        var selection = spots.PickSpot(user, state.Spots, ownBookingId: null);
+        var hasCandidate = selection.Outcome == SpotSelectionOutcome.Selected;
+
+        if (limits.Check(actor, personalCapacity, heldInCapacity + virtualCount, virtualCount, hasCandidate) is { } rejection)
+            return BookingDecision.Denied(null, rejection);
+
+        var firstDeadline = lifetime.FirstDeadline(now, state.MidnightUtc);
+        return hasCandidate
+            ? BookingDecision.CreateHeld(selection.SpotId!.Value, firstDeadline)
+            : BookingDecision.CreateVirtual(firstDeadline);
+    }
+
+    /// <inheritdoc />
+    public BookingDecision Arrive(User user, Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        EnsureSameParking(booking, state);
+        if (booking.UserId != user.Id)
+            throw new ArgumentException("Прибыть по брони может только её владелец.", nameof(user));
+
+        if (booking is { Status: BookingStatus.Assigned, AssignedSpotId: { } assignedSpotId })
+            return BookingDecision.AlreadyAssigned(booking.Id, assignedSpotId);
+        if (!booking.IsPendingArrival)
+            return BookingDecision.Denied(booking.Id, BookingRejection.InvalidState);
+        if (ExpiresFirst(booking, state, dueAt, now) is { } expired)
+            return expired;
+
+        var selection = spots.PickSpot(user, state.Spots, booking.Id);
+        return selection.Outcome == SpotSelectionOutcome.Selected
+            ? BookingDecision.Assign(booking.Id, selection.SpotId!.Value)
+            : BookingDecision.Cancel(booking.Id, BookingEndReason.NoSpots);
+    }
+
+    /// <inheritdoc />
+    public BookingDecision Extend(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now)
+    {
+        EnsureSameParking(booking, state);
+
+        if (!booking.IsPendingArrival)
+            return BookingDecision.Denied(booking.Id, BookingRejection.InvalidState);
+        if (ExpiresFirst(booking, state, dueAt, now) is { } expired)
+            return expired;
+        if (booking.Status == BookingStatus.ExtensionOffered)
+            return BookingDecision.Extend(booking.Id, lifetime.ExtendedDeadline(now, state.MidnightUtc));
+
+        return BookingDecision.Denied(booking.Id,
+            booking.WasExtended ? BookingRejection.ExtensionAlreadyUsed : BookingRejection.ExtensionNotOffered);
+    }
+
+    /// <inheritdoc />
+    public BookingDecision Cancel(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now)
+    {
+        EnsureSameParking(booking, state);
+
+        if (!booking.IsPendingArrival)
+            return BookingDecision.NoChange(booking.Id);
+
+        return ExpiresFirst(booking, state, dueAt, now)
+            ?? BookingDecision.Cancel(booking.Id, BookingEndReason.UserRequested);
+    }
+
+    /// <inheritdoc />
+    public BookingDecision OnDeadline(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now)
+    {
+        EnsureSameParking(booking, state);
+
+        if (!booking.IsPendingArrival)
+            return BookingDecision.NoChange(booking.Id);
+
+        return lifetime.DueTransition(booking, dueAt, state.MidnightUtc, now) ?? BookingDecision.NoChange(booking.Id);
+    }
+
+    /// <summary>
+    /// Переход по сроку перед командой: истечение, если бронь к этому моменту истекла, иначе <c>null</c> — команда
+    /// выполняется. Наступившее предложение продления команде не мешает.
+    /// </summary>
+    private BookingDecision? ExpiresFirst(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now) =>
+        lifetime.DueTransition(booking, dueAt, state.MidnightUtc, now) is { Outcome: BookingRuleOutcome.Expire } expired
+            ? expired
+            : null;
+
+    private static void EnsureSameParking(Booking booking, BookingSnapshot state)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(state);
+        if (booking.ParkingId != state.ParkingId)
+            throw new ArgumentException("Бронь должна относиться к парковке снимка.", nameof(booking));
+    }
+}
