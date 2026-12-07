@@ -6,7 +6,7 @@ namespace ParkMark.BusinessLogic.Parking;
 
 /// <summary>
 /// Действия администратора с занятием места: освобождение с вопросом или без, назначение и «Освободить все».
-/// Занятым считается место со статусом Occupied или Questioned, в том числе закрытое без освобождения.
+/// Занятость места — <see cref="SpotEligibilityRules.OccupantOf"/>, допуск к назначению — общий с «Занял».
 /// </summary>
 internal sealed class AdminOccupancyRules(SpotEligibilityRules eligibility)
 {
@@ -16,7 +16,7 @@ internal sealed class AdminOccupancyRules(SpotEligibilityRules eligibility)
         var spot = facts.Spot;
         var reason = action.Reason!;
 
-        if (OccupantOf(facts) is not { } ownerId)
+        if (eligibility.OccupantOf(facts) is not { } ownerId)
             return AdminCorrectionDecision.Denied([spot.Id], reason, SpotRuleDenial.InvalidAction);
 
         return action.Action == AdminActionKind.Release
@@ -33,16 +33,10 @@ internal sealed class AdminOccupancyRules(SpotEligibilityRules eligibility)
         var spot = facts.Spot;
         var reason = action.Reason!;
 
-        if (assignee.OccupiedSpotId is not null)
-            return AdminCorrectionDecision.Denied([spot.Id], reason, SpotRuleDenial.AlreadyOccupying);
+        if (eligibility.OccupyDenial(assignee, facts) is { } denial)
+            return AdminCorrectionDecision.Denied([spot.Id], reason, denial);
 
-        if (!eligibility.IsFreeCapacity(spot.Status, spot.IsActive))
-            return AdminCorrectionDecision.Denied([spot.Id], reason, SpotRuleDenial.Unavailable);
-
-        if (!eligibility.IsUsableBy(assignee.User, facts))
-            return AdminCorrectionDecision.Denied([spot.Id], reason, SpotRuleDenial.MissingTag);
-
-        IReadOnlyList<Guid> displaced = facts.HeldBookingId is { } held && held != assignee.ActiveBookingId ? [held] : [];
+        IReadOnlyList<Guid> displaced = eligibility.DisplacedHold(assignee, facts) is { } held ? [held] : [];
         return AdminCorrectionDecision.Assign(spot.Id, reason, assignee.User.Id, displaced, assignee.ActiveBookingId);
     }
 
@@ -51,7 +45,7 @@ internal sealed class AdminOccupancyRules(SpotEligibilityRules eligibility)
     {
         var released = spots
             .Where(facts => facts.ParkingId == parkingId)
-            .Select(facts => (Facts: facts, OwnerId: OccupantOf(facts)))
+            .Select(facts => (Facts: facts, OwnerId: eligibility.OccupantOf(facts)))
             .Where(item => item.OwnerId is not null)
             .ToList();
 
@@ -61,10 +55,6 @@ internal sealed class AdminOccupancyRules(SpotEligibilityRules eligibility)
             released.Select(item => item.OwnerId!.Value).ToList(),
             released.SelectMany(item => AssignedBookingOf(item.Facts)).ToList());
     }
-
-    /// <summary>Владелец занятия места, если место занято (в том числе «под вопросом»).</summary>
-    private static Guid? OccupantOf(SpotFacts facts) =>
-        facts.Spot.Status is SpotStatus.Occupied or SpotStatus.Questioned ? facts.Spot.OccupantUserId : null;
 
     /// <summary>Назначенная бронь места списком из одного элемента или пустым списком.</summary>
     private static IReadOnlyList<Guid> AssignedBookingOf(SpotFacts facts) =>

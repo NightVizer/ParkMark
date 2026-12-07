@@ -53,7 +53,9 @@ internal sealed class AdminCorrectionRules(AdminAvailabilityRules availability, 
         if (action.SpotId != spot.Spot.Id)
             throw new ArgumentException("Действие администратора относится к другому месту.", nameof(action));
 
-        var valid = !string.IsNullOrWhiteSpace(action.Reason) && allowed.Contains(action.Action);
-        return valid ? null : AdminCorrectionDecision.Denied([spot.Spot.Id], action.Reason, SpotRuleDenial.InvalidAction);
+        // Причину без текста не пропускает AdminAction.Create; проверка — на случай сущности, прочитанной из хранилища.
+        var reason = string.IsNullOrWhiteSpace(action.Reason) ? null : action.Reason;
+        var valid = reason is not null && allowed.Contains(action.Action);
+        return valid ? null : AdminCorrectionDecision.Denied([spot.Spot.Id], reason, SpotRuleDenial.InvalidAction);
     }
 }
