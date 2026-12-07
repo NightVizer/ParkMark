@@ -50,6 +50,19 @@ internal static class TestSpots
         return new SpotFacts(ParkingId, spot, heldBookingId: null);
     }
 
+    /// <summary>
+    /// Создаёт место фабрикой, пока его идентификатор не окажется меньше, чем у <paramref name="preferred"/>:
+    /// при равном приоритете такое место выиграло бы по идентификатору, поэтому выбор <paramref name="preferred"/>
+    /// доказывает именно приоритет, а не случайный порядок идентификаторов.
+    /// </summary>
+    public static SpotFacts WithLowerIdThan(SpotFacts preferred, Func<SpotFacts> create)
+    {
+        var rival = create();
+        while (rival.Spot.Id.CompareTo(preferred.Spot.Id) >= 0)
+            rival = create();
+        return rival;
+    }
+
     /// <summary>Общее место вне учёта.</summary>
     public static SpotFacts Shared(string number = "A1") =>
         new(ParkingId, new ParkingSpot(number, initialStatus: SpotStatus.Mutal), heldBookingId: null);

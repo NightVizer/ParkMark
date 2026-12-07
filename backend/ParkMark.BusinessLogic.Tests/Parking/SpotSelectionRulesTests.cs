@@ -71,6 +71,61 @@ public sealed class SpotSelectionRulesTests
         AssertSelected(disabilitySpot, selection);
     }
 
+    /// <summary>Проверяет, что пользователю с меткой инвалидности место для людей с инвалидностью выбирается раньше обычного.</summary>
+    [Fact]
+    public void DisabilitySpotIsPreferredForUserWithDisabilityTag()
+    {
+        var disabilitySpot = TestSpots.Free("A2", SpotTag.Invalid);
+        var regular = TestSpots.WithLowerIdThan(disabilitySpot, () => TestSpots.Free("A1"));
+
+        var selection = _rules.PickSpot(TestUsers.Create(UserRole.Employee, UserTag.Disability),
+            [regular, disabilitySpot], ownBookingId: null);
+
+        AssertSelected(disabilitySpot, selection);
+    }
+
+    /// <summary>Проверяет, что пользователю с метками инвалидности и электромобиля место для людей с инвалидностью выбирается раньше зарядного.</summary>
+    [Fact]
+    public void DisabilitySpotIsPreferredOverChargingSpotForUserWithBothTags()
+    {
+        var disabilitySpot = TestSpots.Free("A2", SpotTag.Invalid);
+        var charging = TestSpots.WithLowerIdThan(disabilitySpot,
+            () => TestSpots.Free("A1", SpotTag.ElectricVehicleCharging));
+        var user = TestUsers.Create(UserRole.Employee, UserTag.Disability, UserTag.ElectricVehicle);
+
+        var selection = _rules.PickSpot(user, [charging, disabilitySpot], ownBookingId: null);
+
+        AssertSelected(disabilitySpot, selection);
+    }
+
+    /// <summary>Проверяет, что среди мест для людей с инвалидностью пользователю с меткой электромобиля зарядное выбирается раньше.</summary>
+    [Fact]
+    public void ChargingDisabilitySpotIsPreferredAmongDisabilitySpotsForUserWithBothTags()
+    {
+        var chargingDisabilitySpot = TestSpots.Free("A2", SpotTag.Invalid, SpotTag.ElectricVehicleCharging);
+        var disabilitySpot = TestSpots.WithLowerIdThan(chargingDisabilitySpot,
+            () => TestSpots.Free("A1", SpotTag.Invalid));
+        var user = TestUsers.Create(UserRole.Employee, UserTag.Disability, UserTag.ElectricVehicle);
+
+        var selection = _rules.PickSpot(user, [disabilitySpot, chargingDisabilitySpot], ownBookingId: null);
+
+        AssertSelected(chargingDisabilitySpot, selection);
+    }
+
+    /// <summary>Проверяет, что собственное закрепление брони выбирается раньше места для людей с инвалидностью.</summary>
+    [Fact]
+    public void OwnHeldSpotIsSelectedBeforeDisabilitySpot()
+    {
+        var bookingId = Guid.NewGuid();
+        var ownHeld = TestSpots.HeldBy(bookingId, "A2");
+        var disabilitySpot = TestSpots.WithLowerIdThan(ownHeld, () => TestSpots.Free("A1", SpotTag.Invalid));
+
+        var selection = _rules.PickSpot(TestUsers.Create(UserRole.Employee, UserTag.Disability),
+            [disabilitySpot, ownHeld], bookingId);
+
+        AssertSelected(ownHeld, selection);
+    }
+
     /// <summary>Проверяет, что место, закреплённое за чужой бронью, не выдаётся новой брони.</summary>
     [Fact]
     public void SpotHeldByAnotherBookingIsNotSelectedForNewBooking()
@@ -137,8 +192,8 @@ public sealed class SpotSelectionRulesTests
     [Fact]
     public void RegularSpotIsPreferredForUserWithoutElectricVehicleTag()
     {
-        var charging = TestSpots.Free("A1", SpotTag.ElectricVehicleCharging);
         var regular = TestSpots.Free("A2");
+        var charging = TestSpots.WithLowerIdThan(regular, () => TestSpots.Free("A1", SpotTag.ElectricVehicleCharging));
 
         var selection = _rules.PickSpot(TestUsers.Create(), [charging, regular], ownBookingId: null);
 
@@ -161,8 +216,8 @@ public sealed class SpotSelectionRulesTests
     [Fact]
     public void ChargingSpotIsPreferredForUserWithElectricVehicleTag()
     {
-        var regular = TestSpots.Free("A1");
         var charging = TestSpots.Free("A2", SpotTag.ElectricVehicleCharging);
+        var regular = TestSpots.WithLowerIdThan(charging, () => TestSpots.Free("A1"));
 
         var selection = _rules.PickSpot(TestUsers.Create(UserRole.Employee, UserTag.ElectricVehicle),
             [regular, charging], ownBookingId: null);
