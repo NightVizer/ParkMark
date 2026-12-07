@@ -13,6 +13,12 @@ internal static class TestSpots
     /// <summary>Момент занятия мест в тестах; время задаётся явно, без системных часов.</summary>
     public static readonly DateTimeOffset OccupiedAt = new(2026, 12, 7, 9, 0, 0, TimeSpan.Zero);
 
+    /// <summary>Полночь парковки (UTC) после дня занятия: момент ночной проверки в тестах.</summary>
+    public static readonly DateTimeOffset Midnight = new(2026, 12, 8, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Парковочный день, который начинается в <see cref="Midnight"/>.</summary>
+    public static readonly DateOnly NightDay = new(2026, 12, 8);
+
     /// <summary>Свободное активное место без закрепления.</summary>
     public static SpotFacts Free(string number = "A1", params SpotTag[] tags) =>
         new(ParkingId, new ParkingSpot(number, tags), heldBookingId: null);
@@ -34,7 +40,7 @@ internal static class TestSpots
     {
         var spot = new ParkingSpot(number);
         spot.Occupy(Guid.NewGuid(), OccupiedAt, []);
-        spot.MarkQuestioned(OccupiedAt.AddHours(15));
+        spot.MarkQuestioned(Midnight);
         return new SpotFacts(ParkingId, spot, heldBookingId);
     }
 
@@ -55,11 +61,38 @@ internal static class TestSpots
     }
 
     /// <summary>Место, занятое указанным пользователем и помеченное «под вопросом» ночной проверкой.</summary>
-    public static SpotFacts QuestionedFor(Guid userId, string number = "A1")
+    public static SpotFacts QuestionedFor(Guid userId, string number = "A1") => QuestionedFor(userId, OccupiedAt, number);
+
+    /// <summary>
+    /// Место, занятое указанным пользователем в момент <paramref name="occupiedAt"/> и помеченное «под вопросом» ночной
+    /// проверкой в <see cref="Midnight"/>.
+    /// </summary>
+    public static SpotFacts QuestionedFor(Guid userId, DateTimeOffset occupiedAt, string number = "A1")
+    {
+        var spot = new ParkingSpot(number);
+        spot.Occupy(userId, occupiedAt, []);
+        spot.MarkQuestioned(Midnight);
+        return new SpotFacts(ParkingId, spot, heldBookingId: null);
+    }
+
+    /// <summary>Место, занятое указанным пользователем в момент <paramref name="occupiedAt"/>.</summary>
+    public static SpotFacts OccupiedByAt(Guid userId, DateTimeOffset occupiedAt, string number = "A1")
+    {
+        var spot = new ParkingSpot(number);
+        spot.Occupy(userId, occupiedAt, []);
+        return new SpotFacts(ParkingId, spot, heldBookingId: null);
+    }
+
+    /// <summary>
+    /// Место, занятое указанным пользователем, спрошенное ночной проверкой в <see cref="Midnight"/> и подтверждённое
+    /// ответом «ещё здесь» в момент <paramref name="confirmedAt"/>.
+    /// </summary>
+    public static SpotFacts NightConfirmedFor(Guid userId, DateTimeOffset confirmedAt, string number = "A1")
     {
         var spot = new ParkingSpot(number);
         spot.Occupy(userId, OccupiedAt, []);
-        spot.MarkQuestioned(OccupiedAt.AddHours(15));
+        spot.MarkQuestioned(Midnight);
+        spot.ConfirmNight(confirmedAt, new Models.Entity.Parking("Парковка", "UTC", "Запасной адрес"));
         return new SpotFacts(ParkingId, spot, heldBookingId: null);
     }
 

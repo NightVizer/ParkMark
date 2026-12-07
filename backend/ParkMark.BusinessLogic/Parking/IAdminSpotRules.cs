@@ -7,7 +7,7 @@ namespace ParkMark.BusinessLogic.Parking;
 /// Внешний контракт действий администратора с местом. Причина обязательна для всех действий; без неё, при виде
 /// действия, не подходящем методу, или при недопустимом переходе — отказ <see cref="SpotRuleDenial.InvalidAction"/>.
 /// <see cref="AdminAction"/> над другим местом, чем <see cref="SpotFacts.Spot"/>, — несогласованные факты:
-/// <see cref="ArgumentException"/>. Ответ владельца на вопрос администратора — не здесь.
+/// <see cref="ArgumentException"/>. Ответ владельца на вопрос администратора — <see cref="IOccupancyReplyRules"/>.
 /// </summary>
 public interface IAdminSpotRules
 {

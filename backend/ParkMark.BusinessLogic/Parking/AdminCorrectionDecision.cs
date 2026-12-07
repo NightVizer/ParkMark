@@ -21,6 +21,12 @@ public enum AdminCorrectionOutcome
     /// <summary>Нужно снять занятия со всех занятых мест парковки из <see cref="AdminCorrectionDecision.SpotIds"/>.</summary>
     ReleaseAll,
 
+    /// <summary>Владелец ответил на вопрос администратора, что машину не переставит; занятие сохраняется.</summary>
+    OwnerDeclined,
+
+    /// <summary>Состояние не меняется: ответ касается занятия, которого на месте уже нет.</summary>
+    NoChange,
+
     /// <summary>Действие выполнить нельзя.</summary>
     Denied
 }
@@ -42,7 +48,8 @@ public sealed class AdminCorrectionDecision
         IReadOnlyList<Guid>? completedBookingIds = null,
         Guid? cancelledBookingId = null,
         Guid? assigneeId = null,
-        bool reducesCapacity = false)
+        bool reducesCapacity = false,
+        Guid? adminReplyRecipientId = null)
     {
         Outcome = outcome;
         SpotIds = spotIds;
@@ -54,6 +61,7 @@ public sealed class AdminCorrectionDecision
         CancelledBookingId = cancelledBookingId;
         AssigneeId = assigneeId;
         ReducesCapacity = reducesCapacity;
+        AdminReplyRecipientId = adminReplyRecipientId;
     }
 
     /// <summary>Исход решения.</summary>
@@ -67,7 +75,7 @@ public sealed class AdminCorrectionDecision
 
     /// <summary>
     /// Чьё занятие затронуто и кого уведомить: владелец при <see cref="AdminCorrectionOutcome.AskOwner"/> (ему вопрос)
-    /// и <see cref="AdminCorrectionOutcome.Release"/>, каждый, чьё занятие снято, при
+    /// и <see cref="AdminCorrectionOutcome.Release"/> (в том числе после ответа «уберу»), каждый, чьё занятие снято, при
     /// <see cref="AdminCorrectionOutcome.ReleaseAll"/>. Для остальных исходов пусто.
     /// </summary>
     public IReadOnlyList<Guid> RecipientIds { get; }
@@ -95,8 +103,18 @@ public sealed class AdminCorrectionDecision
     /// <summary>Получатель назначения — сотрудник или сам администратор; задан только для <see cref="AdminCorrectionOutcome.Assign"/>.</summary>
     public Guid? AssigneeId { get; }
 
-    /// <summary>Причина, указанная администратором; при отказе из-за её отсутствия — <c>null</c>.</summary>
+    /// <summary>
+    /// Причина, указанная администратором; при отказе из-за её отсутствия и для решений по ответу владельца —
+    /// <c>null</c> (причина осталась в исходном действии администратора).
+    /// </summary>
     public string? Reason { get; }
+
+    /// <summary>
+    /// Администратор, задавший вопрос; задан только для решения по ответу владельца — после «уберу»
+    /// (<see cref="AdminCorrectionOutcome.Release"/>) и «нет» (<see cref="AdminCorrectionOutcome.OwnerDeclined"/>).
+    /// Уведомление ему об ответе пока отложено: в моделях нет такого вида уведомления.
+    /// </summary>
+    public Guid? AdminReplyRecipientId { get; }
 
     /// <summary>Причина отказа; задана только для <see cref="AdminCorrectionOutcome.Denied"/>.</summary>
     public SpotRuleDenial? Denial { get; }
@@ -141,6 +159,23 @@ public sealed class AdminCorrectionDecision
         IReadOnlyList<Guid> spotIds, string reason, IReadOnlyList<Guid> recipientIds, IReadOnlyList<Guid> completedBookingIds) =>
         new(AdminCorrectionOutcome.ReleaseAll, spotIds, reason, recipientIds: recipientIds,
             completedBookingIds: completedBookingIds);
+
+    /// <summary>
+    /// Владелец ответил «уберу»: место нужно освободить; <paramref name="completedBookingIds"/> — назначенная бронь
+    /// места, <paramref name="adminId"/> — администратор, задавший вопрос.
+    /// </summary>
+    public static AdminCorrectionDecision OwnerWillMove(
+        Guid spotId, Guid ownerId, Guid adminId, IReadOnlyList<Guid> completedBookingIds) =>
+        new(AdminCorrectionOutcome.Release, [spotId], null, recipientIds: [ownerId],
+            completedBookingIds: completedBookingIds, adminReplyRecipientId: adminId);
+
+    /// <summary>Владелец ответил «нет»: занятие сохраняется, ответ адресуется администратору <paramref name="adminId"/>.</summary>
+    public static AdminCorrectionDecision OwnerDeclined(Guid spotId, Guid adminId) =>
+        new(AdminCorrectionOutcome.OwnerDeclined, [spotId], null, adminReplyRecipientId: adminId);
+
+    /// <summary>Ответ касается другого занятия: состояние не меняется.</summary>
+    public static AdminCorrectionDecision NoChange(Guid spotId) =>
+        new(AdminCorrectionOutcome.NoChange, [spotId], null);
 
     /// <summary>Действие выполнить нельзя по указанной причине.</summary>
     public static AdminCorrectionDecision Denied(IReadOnlyList<Guid> spotIds, string? reason, SpotRuleDenial denial) =>

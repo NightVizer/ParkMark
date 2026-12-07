@@ -25,6 +25,9 @@ public static class BusinessLogicRegistration
         services.TryAddSingleton<AdminAvailabilityRules>();
         services.TryAddSingleton<AdminOccupancyRules>();
         services.TryAddSingleton<IAdminSpotRules, AdminCorrectionRules>();
+        services.TryAddSingleton<INightCheckRules, NightOccupancyRules>();
+        services.TryAddSingleton<OccupancyQuestionRules>();
+        services.TryAddSingleton<IOccupancyReplyRules, OccupancyReplyRules>();
         services.TryAddSingleton<BookingLimitRules>();
         services.TryAddSingleton<BookingLifetimeRules>();
         services.TryAddSingleton<IBookingRules, BookingRules>();
