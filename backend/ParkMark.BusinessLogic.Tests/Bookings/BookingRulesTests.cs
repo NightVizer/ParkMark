@@ -146,8 +146,8 @@ public sealed class BookingRulesTests
     }
 
     /// <summary>
-    /// Проверяет личный лимит: броней, претендующих на места сотрудника (закреплённых на них и виртуальных),
-    /// должно быть меньше N + 5, даже если свободное незакреплённое место есть.
+    /// Проверяет личный лимит: действующих предварительных броней парковки должно быть меньше N + 5, даже если
+    /// свободное незакреплённое место есть.
     /// </summary>
     [Theory]
     [InlineData(5, BookingRuleOutcome.CreateHeld)]
@@ -167,18 +167,26 @@ public sealed class BookingRulesTests
             Assert.Equal(free.Spot.Id, decision.SpotId);
     }
 
-    /// <summary>Проверяет, что закрепления на местах вне вместимости сотрудника не входят в его лимит.</summary>
-    [Fact]
-    public void HoldsOutsideUserCapacityDoNotCountTowardsLimit()
+    /// <summary>
+    /// Проверяет, что в личный лимит входят все действующие предварительные брони парковки, в том числе закреплённые
+    /// на местах вне вместимости сотрудника: при N = 1 шестая чужая бронь даёт «Мест нет», хотя обычное место свободно.
+    /// </summary>
+    [Theory]
+    [InlineData(5, BookingRuleOutcome.CreateHeld)]
+    [InlineData(6, BookingRuleOutcome.Denied)]
+    public void EveryWaitingBookingOfParkingCountsTowardsLimit(int heldElsewhere, BookingRuleOutcome expected)
     {
-        var (other, disabilityHeld) = OtherHeld("O1", SpotTag.Invalid);
+        var others = Enumerable.Range(1, heldElsewhere).Select(i => OtherHeld($"D{i}", SpotTag.Invalid)).ToList();
         var free = TestSpots.Free("A1");
-        var waiting = OthersVirtual(5).Append(other).ToList();
+        var spots = others.Select(other => other.Spot).Append(free).ToList();
 
-        var decision = _rules.Create(Idle(Employee()), Snapshot([disabilityHeld, free], waiting), Now);
+        var decision = _rules.Create(Idle(Employee()), Snapshot(spots, others.Select(other => other.Waiting).ToList()), Now);
 
-        Assert.Equal(BookingRuleOutcome.CreateHeld, decision.Outcome);
-        Assert.Equal(free.Spot.Id, decision.SpotId);
+        Assert.Equal(expected, decision.Outcome);
+        if (expected == BookingRuleOutcome.Denied)
+            Assert.Equal(BookingRejection.NoSpots, decision.Rejection);
+        else
+            Assert.Equal(free.Spot.Id, decision.SpotId);
     }
 
     /// <summary>Проверяет, что после полуночи парковки снимок дня устарел и бронь на него создать нельзя.</summary>

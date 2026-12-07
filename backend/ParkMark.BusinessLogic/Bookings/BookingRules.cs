@@ -26,12 +26,11 @@ internal sealed class BookingRules(
 
         var user = actor.User;
         var personalCapacity = capacity.CountCapacity(user, state.Spots);
-        var heldInCapacity = capacity.CountCapacity(user, state.Spots.Where(facts => facts.HeldBookingId is not null).ToList());
         var virtualCount = state.Waiting.Count(waiting => waiting.Booking.HeldSpotId is null);
         var selection = spots.PickSpot(user, state.Spots, ownBookingId: null);
         var hasCandidate = selection.Outcome == SpotSelectionOutcome.Selected;
 
-        if (limits.Check(actor, personalCapacity, heldInCapacity + virtualCount, virtualCount, hasCandidate) is { } rejection)
+        if (limits.Check(actor, personalCapacity, state.Waiting.Count, virtualCount, hasCandidate) is { } rejection)
             return BookingDecision.Denied(null, rejection);
 
         var firstDeadline = lifetime.FirstDeadline(now, state.MidnightUtc);

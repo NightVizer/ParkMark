@@ -9,17 +9,17 @@ internal sealed class BookingLimitRules
 
     /// <summary>
     /// Возвращает причину отказа или <c>null</c>, если бронь можно принять.
-    /// <paramref name="competing"/> — брони, претендующие на места сотрудника: закреплённые на местах его вместимости
-    /// и все виртуальные; их должно быть меньше N + 5. Без свободного незакреплённого места
+    /// <paramref name="waitingCount"/> — все действующие предварительные брони парковки за текущий день; их должно быть
+    /// меньше персональной N + 5. Без свободного незакреплённого места
     /// (<paramref name="hasCandidate"/> = <c>false</c>) виртуальных броней должно быть меньше 5.
     /// </summary>
-    public BookingRejection? Check(ActorState actor, int capacity, int competing, int virtualCount, bool hasCandidate)
+    public BookingRejection? Check(ActorState actor, int capacity, int waitingCount, int virtualCount, bool hasCandidate)
     {
         if (actor.ActiveBookingId is not null)
             return BookingRejection.AlreadyActive;
         if (actor.OccupiedSpotId is not null)
             return BookingRejection.AlreadyOccupying;
-        if (capacity == 0 || competing >= capacity + VirtualQueueLimit)
+        if (capacity == 0 || waitingCount >= capacity + VirtualQueueLimit)
             return BookingRejection.NoSpots;
         if (!hasCandidate && virtualCount >= VirtualQueueLimit)
             return BookingRejection.NoSpots;
