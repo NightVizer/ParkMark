@@ -26,6 +26,7 @@ public sealed class ManualSpotRulesTests
         Assert.Equal(SpotRuleOutcome.Occupy, decision.Outcome);
         Assert.Equal(spot.Spot.Id, decision.SpotId);
         Assert.Null(decision.DisplacedBookingId);
+        Assert.Null(decision.CancelledBookingId);
         Assert.Null(decision.Denial);
         Assert.True(decision.ReducesCapacity);
     }
@@ -101,7 +102,7 @@ public sealed class ManualSpotRulesTests
         Assert.Equal(SpotRuleOutcome.Occupy, decision.Outcome);
     }
 
-    /// <summary>Проверяет, что сотрудник, уже занявший другое место, не может занять ещё одно: отказ «активное состояние».</summary>
+    /// <summary>Проверяет, что сотрудник, уже занявший другое место, не может занять ещё одно: отказ «уже занимает место».</summary>
     [Fact]
     public void OccupiedOtherSpotDeniesOccupy()
     {
@@ -110,40 +111,49 @@ public sealed class ManualSpotRulesTests
         var decision = _rules.EvaluateOccupy(actor, TestSpots.Free());
 
         Assert.Equal(SpotRuleOutcome.Denied, decision.Outcome);
-        Assert.Equal(SpotRuleDenial.ActiveState, decision.Denial);
+        Assert.Equal(SpotRuleDenial.AlreadyOccupying, decision.Denial);
         Assert.False(decision.ReducesCapacity);
     }
 
-    /// <summary>Проверяет, что бронь, скрыто закреплённая за другим местом, не даёт занять это место.</summary>
+    /// <summary>
+    /// Проверяет, что бронь не мешает занять любое место: ручное занятие отменяет собственную бронь сотрудника,
+    /// а закрепление чужой брони на этом месте вытесняется (решение пользователя 2026-12-07).
+    /// </summary>
     [Fact]
-    public void BookingHeldOnOtherSpotDeniesOccupy()
+    public void OccupyCancelsOwnBookingHeldOnOtherSpot()
     {
-        var actor = new ActorState(TestUsers.Create(), activeBookingId: Guid.NewGuid(), occupiedSpotId: null);
+        var ownBookingId = Guid.NewGuid();
+        var otherBookingId = Guid.NewGuid();
+        var actor = new ActorState(TestUsers.Create(), activeBookingId: ownBookingId, occupiedSpotId: null);
 
-        var decision = _rules.EvaluateOccupy(actor, TestSpots.HeldBy(Guid.NewGuid()));
+        var decision = _rules.EvaluateOccupy(actor, TestSpots.HeldBy(otherBookingId));
 
-        Assert.Equal(SpotRuleOutcome.Denied, decision.Outcome);
-        Assert.Equal(SpotRuleDenial.ActiveState, decision.Denial);
+        Assert.Equal(SpotRuleOutcome.Occupy, decision.Outcome);
+        Assert.Equal(ownBookingId, decision.CancelledBookingId);
+        Assert.Equal(otherBookingId, decision.DisplacedBookingId);
+        Assert.True(decision.ReducesCapacity);
     }
 
-    /// <summary>Проверяет, что бронь без закрепления (в виртуальной очереди) не даёт занять свободное место.</summary>
+    /// <summary>Проверяет, что бронь без закрепления (в виртуальной очереди) отменяется ручным занятием свободного места.</summary>
     [Fact]
-    public void VirtualBookingDeniesOccupy()
+    public void OccupyCancelsVirtualBooking()
     {
-        var actor = new ActorState(TestUsers.Create(), activeBookingId: Guid.NewGuid(), occupiedSpotId: null);
+        var bookingId = Guid.NewGuid();
+        var actor = new ActorState(TestUsers.Create(), activeBookingId: bookingId, occupiedSpotId: null);
 
         var decision = _rules.EvaluateOccupy(actor, TestSpots.Free());
 
-        Assert.Equal(SpotRuleOutcome.Denied, decision.Outcome);
-        Assert.Equal(SpotRuleDenial.ActiveState, decision.Denial);
+        Assert.Equal(SpotRuleOutcome.Occupy, decision.Outcome);
+        Assert.Equal(bookingId, decision.CancelledBookingId);
+        Assert.Null(decision.DisplacedBookingId);
     }
 
     /// <summary>
-    /// Проверяет, что место, скрыто закреплённое за собственной бронью сотрудника, занимается как обычное:
-    /// своё закрепление не вытесняется (решение пользователя 2026-12-07).
+    /// Проверяет, что место, скрыто закреплённое за собственной бронью, занимается как любое другое: бронь отменяется,
+    /// а своё закрепление вытесненным не считается.
     /// </summary>
     [Fact]
-    public void OwnHeldSpotIsOccupiedLikeAnyOther()
+    public void OccupyOfOwnHeldSpotCancelsOwnBooking()
     {
         var bookingId = Guid.NewGuid();
         var actor = new ActorState(TestUsers.Create(), activeBookingId: bookingId, occupiedSpotId: null);
@@ -153,11 +163,12 @@ public sealed class ManualSpotRulesTests
 
         Assert.Equal(SpotRuleOutcome.Occupy, decision.Outcome);
         Assert.Equal(spot.Spot.Id, decision.SpotId);
+        Assert.Equal(bookingId, decision.CancelledBookingId);
         Assert.Null(decision.DisplacedBookingId);
         Assert.True(decision.ReducesCapacity);
     }
 
-    /// <summary>Проверяет, что своё закрепление не позволяет занять второе место сотруднику, который уже занял другое.</summary>
+    /// <summary>Проверяет, что бронь не позволяет занять второе место сотруднику, который уже занял другое, и не отменяется.</summary>
     [Fact]
     public void OwnHeldSpotIsDeniedWhenOtherSpotIsOccupied()
     {
@@ -167,7 +178,8 @@ public sealed class ManualSpotRulesTests
         var decision = _rules.EvaluateOccupy(actor, TestSpots.HeldBy(bookingId));
 
         Assert.Equal(SpotRuleOutcome.Denied, decision.Outcome);
-        Assert.Equal(SpotRuleDenial.ActiveState, decision.Denial);
+        Assert.Equal(SpotRuleDenial.AlreadyOccupying, decision.Denial);
+        Assert.Null(decision.CancelledBookingId);
     }
 
     /// <summary>Проверяет, что место, закреплённое за чужой бронью, можно занять, и решение называет вытесненную бронь.</summary>
@@ -183,7 +195,7 @@ public sealed class ManualSpotRulesTests
         Assert.True(decision.ReducesCapacity);
     }
 
-    /// <summary>Проверяет, что своё закрепление не позволяет занять место, которое уже занял другой сотрудник.</summary>
+    /// <summary>Проверяет, что своё закрепление не позволяет занять место, которое уже занял другой сотрудник, и бронь при отказе не отменяется.</summary>
     [Fact]
     public void OwnHoldOnOccupiedSpotIsUnavailable()
     {
@@ -194,17 +206,18 @@ public sealed class ManualSpotRulesTests
 
         Assert.Equal(SpotRuleOutcome.Denied, decision.Outcome);
         Assert.Equal(SpotRuleDenial.Unavailable, decision.Denial);
+        Assert.Null(decision.CancelledBookingId);
     }
 
-    /// <summary>Проверяет порядок причин: активное состояние сообщается раньше недоступности места.</summary>
+    /// <summary>Проверяет порядок причин: занятое сотрудником место сообщается раньше недоступности места.</summary>
     [Fact]
-    public void ActiveStateIsReportedBeforeUnavailable()
+    public void AlreadyOccupyingIsReportedBeforeUnavailable()
     {
         var actor = new ActorState(TestUsers.Create(), activeBookingId: null, occupiedSpotId: Guid.NewGuid());
 
         var decision = _rules.EvaluateOccupy(actor, TestSpots.Occupied());
 
-        Assert.Equal(SpotRuleDenial.ActiveState, decision.Denial);
+        Assert.Equal(SpotRuleDenial.AlreadyOccupying, decision.Denial);
     }
 
     /// <summary>Проверяет порядок причин: недоступность места сообщается раньше отсутствия метки.</summary>
@@ -234,6 +247,7 @@ public sealed class ManualSpotRulesTests
         Assert.Equal(spot.Spot.Id, decision.SpotId);
         Assert.Null(decision.Denial);
         Assert.Null(decision.DisplacedBookingId);
+        Assert.Null(decision.CancelledBookingId);
         Assert.False(decision.ReducesCapacity);
     }
 

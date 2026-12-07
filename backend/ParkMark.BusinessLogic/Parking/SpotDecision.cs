@@ -22,8 +22,8 @@ public enum SpotRuleDenial
     /// <summary>У пользователя нет метки, которую требует место.</summary>
     MissingTag,
 
-    /// <summary>У сотрудника уже есть занятое место или действующая бронь на другое место.</summary>
-    ActiveState,
+    /// <summary>Сотрудник уже занимает место; действующая бронь занятию не мешает.</summary>
+    AlreadyOccupying,
 
     /// <summary>Место занято не этим пользователем или не занято вовсе.</summary>
     NotOwner
@@ -32,11 +32,17 @@ public enum SpotRuleDenial
 /// <summary>Решение о ручном действии с местом; причина отказа задана только при отказе.</summary>
 public sealed class SpotDecision
 {
-    private SpotDecision(SpotRuleOutcome outcome, Guid spotId, Guid? displacedBookingId, SpotRuleDenial? denial)
+    private SpotDecision(
+        SpotRuleOutcome outcome,
+        Guid spotId,
+        Guid? displacedBookingId,
+        Guid? cancelledBookingId,
+        SpotRuleDenial? denial)
     {
         Outcome = outcome;
         SpotId = spotId;
         DisplacedBookingId = displacedBookingId;
+        CancelledBookingId = cancelledBookingId;
         Denial = denial;
     }
 
@@ -52,6 +58,13 @@ public sealed class SpotDecision
     /// </summary>
     public Guid? DisplacedBookingId { get; }
 
+    /// <summary>
+    /// Собственная действующая бронь сотрудника, которую отменяет его ручное занятие; задана только для
+    /// <see cref="SpotRuleOutcome.Occupy"/>. Сотрудник с бронью может вместо «Я приехал» занять любое подходящее место —
+    /// это обычное ручное занятие, а бронь отменяется (решение пользователя 2026-12-07).
+    /// </summary>
+    public Guid? CancelledBookingId { get; }
+
     /// <summary>Причина отказа; задана только для <see cref="SpotRuleOutcome.Denied"/>.</summary>
     public SpotRuleDenial? Denial { get; }
 
@@ -61,14 +74,17 @@ public sealed class SpotDecision
     /// </summary>
     public bool ReducesCapacity => Outcome == SpotRuleOutcome.Occupy;
 
-    /// <summary>Место нужно занять; <paramref name="displacedBookingId"/> — чужая бронь, чьё закрепление вытесняется.</summary>
-    public static SpotDecision Occupy(Guid spotId, Guid? displacedBookingId) =>
-        new(SpotRuleOutcome.Occupy, spotId, displacedBookingId, null);
+    /// <summary>
+    /// Место нужно занять; <paramref name="displacedBookingId"/> — чужая бронь, чьё закрепление вытесняется,
+    /// <paramref name="cancelledBookingId"/> — собственная бронь сотрудника, которую занятие отменяет.
+    /// </summary>
+    public static SpotDecision Occupy(Guid spotId, Guid? displacedBookingId, Guid? cancelledBookingId) =>
+        new(SpotRuleOutcome.Occupy, spotId, displacedBookingId, cancelledBookingId, null);
 
     /// <summary>Место нужно освободить.</summary>
-    public static SpotDecision Release(Guid spotId) => new(SpotRuleOutcome.Release, spotId, null, null);
+    public static SpotDecision Release(Guid spotId) => new(SpotRuleOutcome.Release, spotId, null, null, null);
 
     /// <summary>Действие с местом выполнить нельзя по указанной причине.</summary>
     public static SpotDecision Denied(Guid spotId, SpotRuleDenial denial) =>
-        new(SpotRuleOutcome.Denied, spotId, null, denial);
+        new(SpotRuleOutcome.Denied, spotId, null, null, denial);
 }
