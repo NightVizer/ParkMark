@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using ParkMark.BusinessLogic.Access;
 
 namespace ParkMark.BusinessLogic;
 
@@ -9,6 +11,9 @@ public static class BusinessLogicRegistration
     public static IServiceCollection AddBusinessLogic(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton<IUserAccessRules, UserAccessRules>();
+        services.TryAddSingleton<IUserTagRules, UserTagRules>();
 
         return services;
     }

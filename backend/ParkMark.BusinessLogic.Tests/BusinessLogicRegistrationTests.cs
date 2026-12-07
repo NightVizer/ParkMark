@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using ParkMark.BusinessLogic.Access;
 using Xunit;
 
 namespace ParkMark.BusinessLogic.Tests;
@@ -28,5 +29,19 @@ public sealed class BusinessLogicRegistrationTests
         services.AddBusinessLogic();
 
         Assert.Equal(countAfterFirstCall, services.Count);
+    }
+
+    /// <summary>Проверяет, что каждый внешний контракт зарегистрирован ровно один раз как Singleton даже после повторной регистрации.</summary>
+    [Theory]
+    [InlineData(typeof(IUserAccessRules))]
+    [InlineData(typeof(IUserTagRules))]
+    public void ContractIsRegisteredOnceAsSingleton(Type contract)
+    {
+        var services = new ServiceCollection();
+        services.AddBusinessLogic();
+        services.AddBusinessLogic();
+
+        var descriptor = Assert.Single(services, service => service.ServiceType == contract);
+        Assert.Equal(ServiceLifetime.Singleton, descriptor.Lifetime);
     }
 }
