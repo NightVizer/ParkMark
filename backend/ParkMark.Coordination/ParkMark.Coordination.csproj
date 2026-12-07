@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../ParkMark.Models/ParkMark.Models.csproj" />
+    <ProjectReference Include="../ParkMark.BusinessLogic/ParkMark.BusinessLogic.csproj" />
+    <ProjectReference Include="../ParkMark.DataAccess/ParkMark.DataAccess.csproj" />
+    <ProjectReference Include="../ParkMark.ExternalChannels/ParkMark.ExternalChannels.csproj" />
+    <ProjectReference Include="../ParkMark.Utility/ParkMark.Utility.csproj" />
+  </ItemGroup>
+</Project>

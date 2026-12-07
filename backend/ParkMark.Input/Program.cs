@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ParkMark.BusinessLogic;
 using ParkMark.Input.Api.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,6 +20,7 @@ builder.Services.AddOpenApi(options =>
     options.AddDocumentTransformer(HttpContractDocumentation.AddDocumentMetadata);
     options.AddOperationTransformer(HttpContractDocumentation.AddOperationMetadata);
 });
+builder.Services.AddBusinessLogic();
 
 var app = builder.Build();
 
