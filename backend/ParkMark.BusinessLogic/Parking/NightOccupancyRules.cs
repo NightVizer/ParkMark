@@ -10,17 +10,19 @@ namespace ParkMark.BusinessLogic.Parking;
 internal sealed class NightOccupancyRules(SpotEligibilityRules eligibility) : INightCheckRules
 {
     /// <inheritdoc />
-    public NightOccupancyDecision OpenNightCheck(SpotFacts spot, DateOnly day, DateTimeOffset midnightUtc)
+    public NightOccupancyDecision OpenNightCheck(SpotFacts facts, DateOnly day, DateTimeOffset midnightUtc)
     {
-        ArgumentNullException.ThrowIfNull(spot);
+        ArgumentNullException.ThrowIfNull(facts);
 
-        var place = spot.Spot;
-        if (eligibility.OccupantOf(spot) is not { } ownerId
-            || place.OccupiedAt > midnightUtc
-            || place.NightConfirmedAt >= midnightUtc
-            || (place.Status == SpotStatus.Questioned && place.QuestionedAt >= midnightUtc))
-            return NightOccupancyDecision.NoChange(place.Id, day);
+        var spot = facts.Spot;
+        // Занятие с полуночи и позже относится к новому парковочному дню: ConfirmNight приняла бы ответ «ещё здесь»
+        // только на следующие сутки.
+        if (eligibility.OccupantOf(facts) is not { } ownerId
+            || spot.OccupiedAt >= midnightUtc
+            || spot.NightConfirmedAt >= midnightUtc
+            || (spot.Status == SpotStatus.Questioned && spot.QuestionedAt >= midnightUtc))
+            return NightOccupancyDecision.NoChange(spot.Id, day);
 
-        return NightOccupancyDecision.MarkAndAsk(place.Id, ownerId, day, midnightUtc);
+        return NightOccupancyDecision.MarkAndAsk(spot.Id, ownerId, day, midnightUtc);
     }
 }

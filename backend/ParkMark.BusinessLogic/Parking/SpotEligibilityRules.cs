@@ -41,6 +41,10 @@ internal sealed class SpotEligibilityRules
     public Guid? DisplacedHold(ActorState actor, SpotFacts facts) =>
         facts.HeldBookingId == actor.ActiveBookingId ? null : facts.HeldBookingId;
 
+    /// <summary>Назначенная бронь места списком из одного элемента или пустым списком.</summary>
+    public IReadOnlyList<Guid> AssignedBookingOf(SpotFacts facts) =>
+        facts.AssignedBookingId is { } bookingId ? [bookingId] : [];
+
     /// <summary>Кто занимает место (статус Occupied или Questioned, в том числе закрытое без освобождения), иначе <c>null</c>.</summary>
     public Guid? OccupantOf(SpotFacts facts) =>
         facts.Spot.Status is SpotStatus.Occupied or SpotStatus.Questioned ? facts.Spot.OccupantUserId : null;

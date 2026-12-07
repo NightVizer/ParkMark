@@ -5,7 +5,8 @@ namespace ParkMark.BusinessLogic.Parking;
 /// «без изменений», чужой ответ или ответ не на тот вопрос — отказ. Остальные ночные вопросы того же занятия закрывает
 /// координация.
 /// </summary>
-internal sealed class OccupancyReplyRules(OccupancyQuestionRules questions) : IOccupancyReplyRules
+internal sealed class OccupancyReplyRules(OccupancyQuestionRules questions, SpotEligibilityRules eligibility)
+    : IOccupancyReplyRules
 {
     /// <inheritdoc />
     public NightOccupancyDecision ResolveNightReply(SpotFacts spot, OccupancyQuestion request, Guid userId, bool stillHere)
@@ -33,8 +34,7 @@ internal sealed class OccupancyReplyRules(OccupancyQuestionRules questions) : IO
         {
             // Вопрос администратора всегда несёт администратора: это проверяет OccupancyQuestion.
             QuestionCheck.Valid when willMove => AdminCorrectionDecision.OwnerWillMove(
-                spotId, request.OwnerId, request.AdminId!.Value,
-                spot.AssignedBookingId is { } bookingId ? [bookingId] : []),
+                spotId, request.OwnerId, request.AdminId!.Value, eligibility.AssignedBookingOf(spot)),
             QuestionCheck.Valid => AdminCorrectionDecision.OwnerDeclined(spotId, request.AdminId!.Value),
             QuestionCheck.Stale => AdminCorrectionDecision.NoChange(spotId),
             _ => AdminCorrectionDecision.Denied([spotId], null, DenialOf(check))

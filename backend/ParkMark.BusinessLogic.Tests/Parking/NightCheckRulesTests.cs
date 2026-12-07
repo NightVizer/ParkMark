@@ -64,11 +64,16 @@ public sealed class NightCheckRulesTests
         }
     }
 
-    /// <summary>Проверяет, что занятие после полуночи не проверяется: в местную полночь его ещё не было.</summary>
-    [Fact]
-    public void OccupancyAfterMidnightIsUnchanged()
+    /// <summary>
+    /// Проверяет, что занятие с полуночи и позже не проверяется: оно относится к новому парковочному дню, и ответ
+    /// «ещё здесь» модель приняла бы только на следующие сутки.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void OccupancyFromMidnightIsUnchanged(int minutesAfterMidnight)
     {
-        var spot = TestSpots.OccupiedByAt(Guid.NewGuid(), TestSpots.Midnight.AddMinutes(1));
+        var spot = TestSpots.OccupiedByAt(Guid.NewGuid(), TestSpots.Midnight.AddMinutes(minutesAfterMidnight));
 
         var decision = _rules.OpenNightCheck(spot, TestSpots.NightDay, TestSpots.Midnight);
 
@@ -76,12 +81,12 @@ public sealed class NightCheckRulesTests
         Assert.Null(decision.OwnerId);
     }
 
-    /// <summary>Проверяет, что занятие ровно в полночь проверяется: в полночь оно уже было.</summary>
+    /// <summary>Проверяет, что занятие за миг до полуночи проверяется: в полночь оно уже было.</summary>
     [Fact]
-    public void OccupancyAtMidnightIsMarkedAndOwnerAsked()
+    public void OccupancyJustBeforeMidnightIsMarkedAndOwnerAsked()
     {
         var ownerId = Guid.NewGuid();
-        var spot = TestSpots.OccupiedByAt(ownerId, TestSpots.Midnight);
+        var spot = TestSpots.OccupiedByAt(ownerId, TestSpots.Midnight.AddTicks(-1));
 
         var decision = _rules.OpenNightCheck(spot, TestSpots.NightDay, TestSpots.Midnight);
 

@@ -21,7 +21,7 @@ internal sealed class AdminOccupancyRules(SpotEligibilityRules eligibility)
 
         return action.Action == AdminActionKind.Release
             ? AdminCorrectionDecision.AskOwner(spot.Id, reason, ownerId)
-            : AdminCorrectionDecision.Release(spot.Id, reason, ownerId, AssignedBookingOf(facts));
+            : AdminCorrectionDecision.Release(spot.Id, reason, ownerId, eligibility.AssignedBookingOf(facts));
     }
 
     /// <summary>
@@ -53,10 +53,6 @@ internal sealed class AdminOccupancyRules(SpotEligibilityRules eligibility)
             released.Select(item => item.Facts.Spot.Id).ToList(),
             reason,
             released.Select(item => item.OwnerId!.Value).ToList(),
-            released.SelectMany(item => AssignedBookingOf(item.Facts)).ToList());
+            released.SelectMany(item => eligibility.AssignedBookingOf(item.Facts)).ToList());
     }
-
-    /// <summary>Назначенная бронь места списком из одного элемента или пустым списком.</summary>
-    private static IReadOnlyList<Guid> AssignedBookingOf(SpotFacts facts) =>
-        facts.AssignedBookingId is { } bookingId ? [bookingId] : [];
 }
