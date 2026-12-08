@@ -10,8 +10,6 @@ namespace ParkMark.BusinessLogic.Notifications;
 /// </summary>
 internal sealed class OccupancyNotificationRules
 {
-    private const string SpotReleasedTitle = "Место освобождено";
-
     /// <summary>Ночной вопрос владельцу или итог ответа «уехал».</summary>
     public IReadOnlyList<NotificationDecision> BuildNight(NightOccupancyDecision change, Guid? questionId, string eventKey)
     {
@@ -30,14 +28,7 @@ internal sealed class OccupancyNotificationRules
                     questionId: RequiredQuestion(questionId))
             ],
             NightOccupancyOutcome.Release =>
-            [
-                NotificationDecision.Create(
-                    eventKey,
-                    Owner(change.OwnerId),
-                    NotificationType.SpotReleased,
-                    SpotReleasedTitle,
-                    "Вы ответили, что уехали, поэтому место освобождено.")
-            ],
+                [SpotReleased(eventKey, Owner(change.OwnerId), "Вы ответили, что уехали, поэтому место освобождено.", null)],
             _ => []
         };
     }
@@ -53,7 +44,7 @@ internal sealed class OccupancyNotificationRules
             [
                 NotificationDecision.Create(
                     eventKey,
-                    change.RecipientIds.Single(),
+                    SingleRecipient(change),
                     NotificationType.MoveRequested,
                     "Просьба переставить машину",
                     "Администратор просит переставить машину. Ответьте, уберёте ли вы её.",
@@ -62,32 +53,36 @@ internal sealed class OccupancyNotificationRules
             ],
             AdminCorrectionOutcome.Release =>
             [
-                NotificationDecision.Create(
+                SpotReleased(
                     eventKey,
-                    change.RecipientIds.Single(),
-                    NotificationType.SpotReleased,
-                    SpotReleasedTitle,
+                    SingleRecipient(change),
                     change.AdminReplyRecipientId is null
                         ? "Администратор освободил занятое вами место."
                         : "Вы ответили, что уберёте машину, поэтому место освобождено.",
-                    reason: change.Reason)
+                    change.Reason)
             ],
             AdminCorrectionOutcome.ReleaseAll => change.RecipientIds
                 .Distinct()
-                .Select(recipientId => NotificationDecision.Create(
+                .Select(recipientId => SpotReleased(
                     eventKey,
                     recipientId,
-                    NotificationType.SpotReleased,
-                    SpotReleasedTitle,
                     "Администратор освободил все занятые места парковки, в том числе ваше.",
-                    reason: change.Reason))
+                    change.Reason))
                 .ToList(),
             _ => []
         };
     }
 
+    private static NotificationDecision SpotReleased(string eventKey, Guid ownerId, string body, string? reason) =>
+        NotificationDecision.Create(eventKey, ownerId, NotificationType.SpotReleased, "Место освобождено", body, reason);
+
     private static Guid Owner(Guid? ownerId) =>
-        ownerId ?? throw new ArgumentException("В решении нет владельца занятия.");
+        ownerId ?? throw new ArgumentException("В решении нет владельца занятия.", nameof(ownerId));
+
+    private static Guid SingleRecipient(AdminCorrectionDecision change) =>
+        change.RecipientIds.Count == 1
+            ? change.RecipientIds[0]
+            : throw new ArgumentException("Решение о занятии одного места должно называть одного владельца.", nameof(change));
 
     private static Guid RequiredQuestion(Guid? questionId) =>
         questionId is { } id && id != Guid.Empty

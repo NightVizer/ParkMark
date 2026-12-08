@@ -49,7 +49,7 @@ internal sealed class BookingNotificationRules
             ownerId,
             NotificationType.BookingExtensionOffered,
             "Продлить бронь?",
-            $"Вы ещё не приехали. Продлите бронь до {localReplyBy}, иначе она истечёт.");
+            $"Вы ещё не приехали. Ответьте до {localReplyBy}, продлеваете ли бронь, иначе она истечёт.");
     }
 
     private static NotificationDecision CancelledForNoSpots(Guid ownerId, Models.Entity.Parking parking, string eventKey) =>
