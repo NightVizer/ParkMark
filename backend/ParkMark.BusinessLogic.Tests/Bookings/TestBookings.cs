@@ -107,12 +107,15 @@ internal static class TestBookings
     /// Ожидающая бронь со скрытым закреплением места, которое строит <paramref name="spotFor"/> по идентификатору
     /// брони: так место может быть уже занятым или закрытым, а закрепление ещё не снятым.
     /// </summary>
-    public static (WaitingBooking Waiting, SpotFacts Spot) HeldOn(User owner, Func<Guid, SpotFacts> spotFor)
+    public static (WaitingBooking Waiting, SpotFacts Spot) HeldOn(User owner, Func<Guid, SpotFacts> spotFor) =>
+        HoldOn(VirtualOf(owner), spotFor);
+
+    /// <summary>Закрепляет виртуальную бронь за местом, которое строит <paramref name="spotFor"/> по её идентификатору.</summary>
+    public static (WaitingBooking Waiting, SpotFacts Spot) HoldOn(WaitingBooking waiting, Func<Guid, SpotFacts> spotFor)
     {
-        var booking = Waiting(owner);
-        var spot = spotFor(booking.Id);
-        booking.HoldSpot(spot.Spot.Id);
-        return (new WaitingBooking(booking, owner), spot);
+        var spot = spotFor(waiting.Booking.Id);
+        waiting.Booking.HoldSpot(spot.Spot.Id);
+        return (waiting, spot);
     }
 
     /// <summary>Виртуальная бронь сотрудника вместе с владельцем.</summary>
@@ -120,7 +123,8 @@ internal static class TestBookings
 
     /// <summary>
     /// Виртуальная бронь, созданная строго позже <paramref name="earlier"/>, но с меньшим идентификатором: место
-    /// в очереди такой брони определяет время создания, а не случайный порядок идентификаторов.
+    /// в очереди такой брони определяет время создания, а не случайный порядок идентификаторов. Модель ставит время
+    /// создания по системным часам и не принимает его извне, поэтому помощник создаёт брони, пока часы не сдвинутся.
     /// </summary>
     public static WaitingBooking VirtualAfter(WaitingBooking earlier, User owner)
     {

@@ -188,8 +188,8 @@ public sealed class BookingSpotChangeRulesTests
     {
         var earlier = VirtualOf(Employee());
         var later = VirtualAfter(earlier, Employee());
-        var (first, firstSpot) = Rehome(earlier, id => TestSpots.Occupied("A1", id));
-        var (second, secondSpot) = Rehome(later, id => TestSpots.Occupied("A2", id));
+        var (first, firstSpot) = HoldOn(earlier, id => TestSpots.Occupied("A1", id));
+        var (second, secondSpot) = HoldOn(later, id => TestSpots.Occupied("A2", id));
         var free = TestSpots.Free("A3");
         var (holder, held) = HeldOn(Employee(), id => TestSpots.HeldBy(id, "A4"));
 
@@ -496,14 +496,6 @@ public sealed class BookingSpotChangeRulesTests
     public void OnSpotReleasedRequiresBooking()
     {
         Assert.Throws<ArgumentNullException>(() => _rules.OnSpotReleased(null!));
-    }
-
-    /// <summary>Закрепляет виртуальную бронь за местом, которое строит <paramref name="spotFor"/>.</summary>
-    private static (WaitingBooking Waiting, SpotFacts Spot) Rehome(WaitingBooking waiting, Func<Guid, SpotFacts> spotFor)
-    {
-        var spot = spotFor(waiting.Booking.Id);
-        waiting.Booking.HoldSpot(spot.Spot.Id);
-        return (waiting, spot);
     }
 
     private static void AssertCancelledWithNoSpots(WaitingBooking expected, BookingDecision decision)
