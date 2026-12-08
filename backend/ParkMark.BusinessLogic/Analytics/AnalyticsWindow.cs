@@ -12,4 +12,10 @@ public sealed class AnalyticsWindow(DateTimeOffset from, DateTimeOffset to)
 
     /// <summary>Конец окна, не включительно.</summary>
     public DateTimeOffset To { get; } = to;
+
+    /// <summary>Окно непустое: начало раньше конца.</summary>
+    internal bool IsValid => From < To;
+
+    /// <summary>Момент входит в окно: не раньше начала и раньше конца.</summary>
+    internal bool Contains(DateTimeOffset at) => at >= From && at < To;
 }

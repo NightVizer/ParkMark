@@ -13,7 +13,7 @@ internal sealed class RequestMetricsRules(BookingRequestClassifier classifier)
     public RequestReport Calculate(AnalyticsWindow window, IReadOnlyList<HistoryEntry> entries)
     {
         var classes = entries
-            .Where(entry => entry.CreatedAt >= window.From && entry.CreatedAt < window.To)
+            .Where(entry => window.Contains(entry.CreatedAt))
             .DistinctBy(entry => entry.Id)
             .Select(classifier.Classify)
             .ToList();

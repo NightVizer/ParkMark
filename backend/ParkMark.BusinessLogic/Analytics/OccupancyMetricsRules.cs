@@ -33,7 +33,7 @@ internal sealed class OccupancyMetricsRules(ICapacityRules capacity)
 
     /// <summary>Момент — начало одного из интервалов окна: внутри [From, To) и кратен шагу от начала окна.</summary>
     private static bool IsBucketStart(AnalyticsWindow window, TimeSpan bucket, DateTimeOffset at) =>
-        at >= window.From && at < window.To && (at - window.From).Ticks % bucket.Ticks == 0;
+        window.Contains(at) && (at - window.From).Ticks % bucket.Ticks == 0;
 
     /// <summary>Загрузка этажа по срезу.</summary>
     private FloorLoadSample Sample(FloorOccupancySnapshot snapshot) => new(

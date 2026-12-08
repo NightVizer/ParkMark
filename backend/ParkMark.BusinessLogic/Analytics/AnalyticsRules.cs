@@ -16,7 +16,7 @@ internal sealed class AnalyticsRules(OccupancyMetricsRules occupancy, RequestMet
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(snapshots);
 
-        if (!IsValid(window) || bucket <= TimeSpan.Zero)
+        if (!window.IsValid || bucket <= TimeSpan.Zero)
             return OccupancyReport.InvalidWindow();
 
         return OccupancyReport.Ok(occupancy.Aggregate(window, bucket, snapshots));
@@ -28,9 +28,6 @@ internal sealed class AnalyticsRules(OccupancyMetricsRules occupancy, RequestMet
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(entries);
 
-        return IsValid(window) ? requests.Calculate(window, entries) : RequestReport.InvalidWindow();
+        return window.IsValid ? requests.Calculate(window, entries) : RequestReport.InvalidWindow();
     }
-
-    /// <summary>Окно непустое: начало раньше конца.</summary>
-    private static bool IsValid(AnalyticsWindow window) => window.From < window.To;
 }
