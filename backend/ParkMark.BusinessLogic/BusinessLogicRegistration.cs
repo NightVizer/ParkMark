@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ParkMark.BusinessLogic.Access;
+using ParkMark.BusinessLogic.Analytics;
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.History;
 using ParkMark.BusinessLogic.Offline;
@@ -38,6 +39,10 @@ public static class BusinessLogicRegistration
         services.TryAddSingleton<IOfflineActionRules, OfflineActionRules>();
         services.TryAddSingleton<IHistoryRecordRules, HistoryRecordRules>();
         services.TryAddSingleton<IHistoryRetentionRules, HistoryAnonymizationRules>();
+        services.TryAddSingleton<OccupancyMetricsRules>();
+        services.TryAddSingleton<BookingRequestClassifier>();
+        services.TryAddSingleton<RequestMetricsRules>();
+        services.TryAddSingleton<IAnalyticsRules, AnalyticsRules>();
 
         return services;
     }

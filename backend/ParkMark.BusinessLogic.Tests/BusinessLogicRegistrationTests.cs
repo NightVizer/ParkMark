@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using ParkMark.BusinessLogic.Access;
+using ParkMark.BusinessLogic.Analytics;
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.History;
 using ParkMark.BusinessLogic.Offline;
@@ -50,6 +51,7 @@ public sealed class BusinessLogicRegistrationTests
     [InlineData(typeof(IOfflineActionRules))]
     [InlineData(typeof(IHistoryRecordRules))]
     [InlineData(typeof(IHistoryRetentionRules))]
+    [InlineData(typeof(IAnalyticsRules))]
     public void ContractIsRegisteredOnceAsSingleton(Type contract)
     {
         var services = new ServiceCollection();
