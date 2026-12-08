@@ -32,6 +32,8 @@ public static class BusinessLogicRegistration
         services.TryAddSingleton<BookingLimitRules>();
         services.TryAddSingleton<BookingLifetimeRules>();
         services.TryAddSingleton<IBookingRules, BookingRules>();
+        services.TryAddSingleton<VirtualQueueRules>();
+        services.TryAddSingleton<IBookingSpotChangeRules, BookingSpotChangeRules>();
         services.TryAddSingleton<OfflineConflictRules>();
         services.TryAddSingleton<IOfflineActionRules, OfflineActionRules>();
         services.TryAddSingleton<IHistoryRecordRules, HistoryRecordRules>();

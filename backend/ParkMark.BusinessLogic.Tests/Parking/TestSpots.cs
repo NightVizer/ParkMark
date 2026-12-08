@@ -109,12 +109,14 @@ internal static class TestSpots
     public static SpotFacts Closed(string number = "A1") =>
         new(ParkingId, new ParkingSpot(number, initialStatus: SpotStatus.Unavailable), heldBookingId: null);
 
-    /// <summary>Свободное место, которое администратор закрыл позже.</summary>
-    public static SpotFacts ClosedLater(string number = "A1")
+    /// <summary>
+    /// Свободное место, которое администратор закрыл позже; закрепление брони может остаться до перераспределения.
+    /// </summary>
+    public static SpotFacts ClosedLater(string number = "A1", Guid? heldBookingId = null)
     {
         var spot = new ParkingSpot(number);
         spot.SetActive(false);
-        return new SpotFacts(ParkingId, spot, heldBookingId: null);
+        return new SpotFacts(ParkingId, spot, heldBookingId);
     }
 
     /// <summary>

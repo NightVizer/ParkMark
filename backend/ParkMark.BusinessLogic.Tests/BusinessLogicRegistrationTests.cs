@@ -46,6 +46,7 @@ public sealed class BusinessLogicRegistrationTests
     [InlineData(typeof(INightCheckRules))]
     [InlineData(typeof(IOccupancyReplyRules))]
     [InlineData(typeof(IBookingRules))]
+    [InlineData(typeof(IBookingSpotChangeRules))]
     [InlineData(typeof(IOfflineActionRules))]
     [InlineData(typeof(IHistoryRecordRules))]
     [InlineData(typeof(IHistoryRetentionRules))]

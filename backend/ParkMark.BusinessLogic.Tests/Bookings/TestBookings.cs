@@ -103,6 +103,35 @@ internal static class TestBookings
         return (new WaitingBooking(booking, owner), spot);
     }
 
+    /// <summary>
+    /// Ожидающая бронь со скрытым закреплением места, которое строит <paramref name="spotFor"/> по идентификатору
+    /// брони: так место может быть уже занятым или закрытым, а закрепление ещё не снятым.
+    /// </summary>
+    public static (WaitingBooking Waiting, SpotFacts Spot) HeldOn(User owner, Func<Guid, SpotFacts> spotFor)
+    {
+        var booking = Waiting(owner);
+        var spot = spotFor(booking.Id);
+        booking.HoldSpot(spot.Spot.Id);
+        return (new WaitingBooking(booking, owner), spot);
+    }
+
+    /// <summary>Виртуальная бронь сотрудника вместе с владельцем.</summary>
+    public static WaitingBooking VirtualOf(User owner) => new(Waiting(owner), owner);
+
+    /// <summary>
+    /// Виртуальная бронь, созданная строго позже <paramref name="earlier"/>, но с меньшим идентификатором: место
+    /// в очереди такой брони определяет время создания, а не случайный порядок идентификаторов.
+    /// </summary>
+    public static WaitingBooking VirtualAfter(WaitingBooking earlier, User owner)
+    {
+        while (true)
+        {
+            var booking = Waiting(owner);
+            if (booking.CreatedAt > earlier.Booking.CreatedAt && booking.Id.CompareTo(earlier.Booking.Id) < 0)
+                return new WaitingBooking(booking, owner);
+        }
+    }
+
     /// <summary>Чужие виртуальные брони, ожидающие прибытия.</summary>
     public static IReadOnlyList<WaitingBooking> OthersVirtual(int count) =>
         Enumerable.Range(0, count)
