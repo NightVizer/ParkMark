@@ -4,6 +4,7 @@ using ParkMark.BusinessLogic.Access;
 using ParkMark.BusinessLogic.Analytics;
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.History;
+using ParkMark.BusinessLogic.Notifications;
 using ParkMark.BusinessLogic.Offline;
 using ParkMark.BusinessLogic.Parking;
 
@@ -37,6 +38,11 @@ public static class BusinessLogicRegistration
         services.TryAddSingleton<IBookingSpotChangeRules, BookingSpotChangeRules>();
         services.TryAddSingleton<OfflineConflictRules>();
         services.TryAddSingleton<IOfflineActionRules, OfflineActionRules>();
+        services.TryAddSingleton<BookingNotificationRules>();
+        services.TryAddSingleton<OccupancyNotificationRules>();
+        services.TryAddSingleton<ConflictNotificationRules>();
+        services.TryAddSingleton<INotificationRules, NotificationRules>();
+        services.TryAddSingleton<IDeliveryRetryRules, DeliveryRetryRules>();
         services.TryAddSingleton<IHistoryRecordRules, HistoryRecordRules>();
         services.TryAddSingleton<IHistoryRetentionRules, HistoryAnonymizationRules>();
         services.TryAddSingleton<OccupancyMetricsRules>();

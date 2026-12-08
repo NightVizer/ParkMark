@@ -3,6 +3,7 @@ using ParkMark.BusinessLogic.Access;
 using ParkMark.BusinessLogic.Analytics;
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.History;
+using ParkMark.BusinessLogic.Notifications;
 using ParkMark.BusinessLogic.Offline;
 using ParkMark.BusinessLogic.Parking;
 using Xunit;
@@ -49,6 +50,8 @@ public sealed class BusinessLogicRegistrationTests
     [InlineData(typeof(IBookingRules))]
     [InlineData(typeof(IBookingSpotChangeRules))]
     [InlineData(typeof(IOfflineActionRules))]
+    [InlineData(typeof(INotificationRules))]
+    [InlineData(typeof(IDeliveryRetryRules))]
     [InlineData(typeof(IHistoryRecordRules))]
     [InlineData(typeof(IHistoryRetentionRules))]
     [InlineData(typeof(IAnalyticsRules))]
