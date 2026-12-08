@@ -35,3 +35,24 @@
     cursor: default;
   }
 }
+
+.secondary:not(:disabled) {
+  background: var(--color-control);
+  &:hover {
+    background: #e6e8eb;
+  }
+  &:active {
+    background: #d9dce0;
+  }
+}
+
+.danger:not(:disabled) {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  &:hover {
+    background: #ffe2df;
+  }
+  &:active {
+    background: #ffd2cd;
+  }
+}

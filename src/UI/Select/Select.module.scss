@@ -1,0 +1,35 @@
+.field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+.label {
+  font-size: 15px;
+  color: var(--color-text-muted);
+  line-height: 1.45;
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.select {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 52px;
+  border: 0;
+  border-radius: 16px;
+  padding: 12px 44px 12px 16px;
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-control) url('../assets/parking/chevron.svg') no-repeat right 16px center;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
+  }
+}

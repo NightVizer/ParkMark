@@ -2,10 +2,17 @@ import type { ComponentPropsWithoutRef } from 'react'
 
 import styles from './Button.module.scss'
 
+type ButtonProps = ComponentPropsWithoutRef<'button'> & {
+  variant?: 'primary' | 'secondary' | 'danger'
+}
+
 export function Button({
   className = '',
   type = 'button',
+  variant = 'primary',
   ...props
-}: ComponentPropsWithoutRef<'button'>) {
-  return <button className={`${styles.button} ${className}`} type={type} {...props} />
+}: ButtonProps) {
+  return (
+    <button className={`${styles.button} ${styles[variant]} ${className}`} type={type} {...props} />
+  )
 }

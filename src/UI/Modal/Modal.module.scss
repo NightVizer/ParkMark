@@ -1,0 +1,36 @@
+.dialog {
+  width: min(432px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid #e6e8eb;
+  border-radius: 24px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: 0 28px 56px #3333334d;
+  overscroll-behavior: contain;
+  &::backdrop {
+    background: #33333366;
+  }
+}
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px;
+  overflow-wrap: anywhere;
+  h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 24px;
+    letter-spacing: -0.5px;
+    outline: none;
+  }
+  p {
+    margin: 0;
+    line-height: 1.45;
+  }
+}
+.compact {
+  gap: 16px;
+}

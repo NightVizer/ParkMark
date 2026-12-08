@@ -1,0 +1,22 @@
+.demo {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  margin-top: 24px;
+  background: #f6f7f8;
+  border: 1px dashed #cdd0d5;
+  border-radius: 24px;
+  h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  p {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  li {
+    overflow-wrap: anywhere;
+  }
+}
