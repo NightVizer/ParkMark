@@ -16,6 +16,14 @@ public class Floor
     /// <summary>Предоставляет парковочные места этажа для чтения.</summary>
     public IReadOnlyCollection<ParkingSpot> Spots => _spots.AsReadOnly();
 
+    private Floor(Guid id, Guid parkingId, string number)
+    {
+        Id = id;
+        ParkingId = parkingId;
+        Number = number;
+        _spots = [];
+    }
+
     /// <summary>Создаёт этаж указанной парковки и привязывает переданные места к этому этажу.</summary>
     public Floor(Guid parkingId, string number, IEnumerable<ParkingSpot>? spots = null)
     {

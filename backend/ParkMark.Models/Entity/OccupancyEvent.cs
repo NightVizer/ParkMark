@@ -23,6 +23,10 @@ public class OccupancyEvent
     public DateTimeOffset? ResultRecordedAt { get; private set; }
 
     /// <summary>Создаёт событие занятия или освобождения места со временем на устройстве и сервере.</summary>
+    private OccupancyEvent(Guid id)
+    {
+        Id = id;
+    }
     public OccupancyEvent(
         Guid userId,
         Guid spotId,
