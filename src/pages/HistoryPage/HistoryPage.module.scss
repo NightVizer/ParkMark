@@ -1,0 +1,230 @@
+.page {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 480px;
+  min-height: 100svh;
+  margin-inline: auto;
+  padding: 16px 16px 40px;
+  overflow: hidden;
+  background: var(--color-surface);
+
+  &::before,
+  &::after {
+    position: absolute;
+    z-index: -1;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, #ffdd2d5c 0%, #ffdd2d24 52%, #ffdd2d00 100%);
+    pointer-events: none;
+    content: '';
+  }
+
+  &::before {
+    top: -360px;
+    left: 60px;
+    width: 720px;
+    height: 720px;
+  }
+
+  &::after {
+    top: 640px;
+    left: -320px;
+    width: 560px;
+    height: 560px;
+  }
+}
+
+.description {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.selectWrap {
+  min-width: 0;
+}
+
+.emptyFilterWrap {
+  min-width: 0;
+}
+
+.emptyFilter {
+  width: 100%;
+  height: 36px;
+  padding: 0 32px 0 10px;
+  border: 0;
+  border-radius: 12px;
+  appearance: none;
+  background-color: var(--color-control);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23333' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.select {
+  width: 100%;
+  height: 48px;
+  padding: 0 34px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  appearance: none;
+  background: var(--color-control);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23333' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.searchField {
+  display: grid;
+  gap: 6px;
+}
+
+.searchLabel {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.searchInput {
+  width: 100%;
+  height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--color-control);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+
+  &::placeholder {
+    color: var(--color-text-faint);
+    opacity: 1;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.events {
+  display: grid;
+  gap: 8px;
+}
+
+.event {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.eventMeta,
+.eventDetails {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.eventTitle {
+  color: var(--color-text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.status {
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.empty {
+  display: grid;
+  gap: 8px;
+  padding: 16px 12px;
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.emptyText {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.resetButton {
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--color-control);
+  font-size: 14px;
+
+  &:hover:not(:disabled) {
+    background: #e8e9eb;
+  }
+
+  &:active:not(:disabled) {
+    background: #dddee1;
+  }
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
