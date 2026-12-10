@@ -21,6 +21,10 @@ public class HistoryEntry
     public AdminActionHistoryDetails? AdminDetails { get; private set; }
 
     /// <summary>Создаёт запись истории с одним блоком деталей, проверяя его идентификатор и соответствие типу действия.</summary>
+    private HistoryEntry(Guid id)
+    {
+        Id = id;
+    }
     public HistoryEntry(
         Guid id,
         HistoryActionType actionType,

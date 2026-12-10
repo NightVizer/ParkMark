@@ -25,6 +25,13 @@ public class ParkingSpot
 
     public DateTimeOffset? NightConfirmedAt { get; private set; }
 
+    private ParkingSpot(Guid id, string number)
+    {
+        Id = id;
+        Number = number;
+        _spotTags = [];
+    }
+
     /// <summary>Создаёт парковочное место с номером, набором меток и допустимым начальным статусом.</summary>
     public ParkingSpot(
         string number,

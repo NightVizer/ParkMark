@@ -18,6 +18,15 @@ public class Parking
     /// <summary>Предоставляет этажи парковки для чтения.</summary>
     public IReadOnlyCollection<Floor> Floors => _floors.AsReadOnly();
 
+    private Parking(Guid id, string name, string timeZoneId, string alternativeAddress)
+    {
+        Id = id;
+        Name = name;
+        TimeZoneId = timeZoneId;
+        AlternativeAddress = alternativeAddress;
+        _floors = [];
+    }
+
     /// <summary>Создаёт парковку, проверяет её данные и принадлежность переданных этажей.</summary>
     public Parking(
         string name,

@@ -1,0 +1,90 @@
+using Microsoft.EntityFrameworkCore;
+using ParkMark.DataAccess.Enities;
+using ParkMark.DataAccess.Interfaces;
+using ParkMark.Models.Entity;
+
+namespace ParkMark.DataAccess.Repositories;
+
+public class ParkingRepository : IParkingRepository
+{
+    private readonly ParkMarkDbContext _parkMarkDBContext;
+
+    public ParkingRepository(ParkMarkDbContext parkingMarkDBContext) =>
+        _parkMarkDBContext = parkingMarkDBContext;
+
+    public async Task AddAsync(Parking parking, CancellationToken ct = default)
+    {
+        await _parkMarkDBContext.Parkings.AddAsync(parking, ct);
+        var taglinks = new List<ParkingSpotTag>();
+        foreach(var spot in parking.Floors.SelectMany(x => x.Spots))
+        {
+            foreach(var tag in spot.SpotTags)
+            {
+                taglinks.Add(new ParkingSpotTag
+                {
+                    SpotId = spot.Id,
+                    SpotTagId = tag
+                });
+            }
+        }
+        _parkMarkDBContext.Set<ParkingSpotTag>().AddRange(taglinks);
+    }
+
+    /// <inheritdoc />
+    public async Task<Parking?> GetByIdAsync(Guid parkingId, CancellationToken ct = default)
+    {
+        var parking = await _parkMarkDBContext.Parkings
+            .Include(x => x.Floors)
+            .ThenInclude(floor => floor.Spots)
+            .FirstOrDefaultAsync(x => x.Id == parkingId, ct);
+        if (parking is null)
+            return null;
+
+        await RefreshSpotTagsAsync(parking.Floors.SelectMany(floor => floor.Spots), ct);
+        return parking;
+    }
+
+    public async Task<Floor?> GetFloorByIdAsync(Guid floorId, CancellationToken ct = default)
+    {
+        var floor = await _parkMarkDBContext.Floors.Include(x => x.Spots).FirstOrDefaultAsync(x => x.Id == floorId, ct);
+        if (floor is null)
+            return null;
+
+        await RefreshSpotTagsAsync(floor.Spots, ct);
+        return floor;
+    }
+
+    public async Task<ParkingSpot?> GetParkingSpotByIdAsync(Guid spotId, CancellationToken ct = default)
+    {
+        var spot = await _parkMarkDBContext.ParkingSpots.FirstOrDefaultAsync(x => x.Id == spotId, ct);
+        if (spot is null)
+            return null;
+
+        await RefreshSpotTagsAsync([spot], ct);
+        return spot;
+    }
+
+    private async Task RefreshSpotTagsAsync(IEnumerable<ParkingSpot> spots, CancellationToken ct)
+    {
+        var parkingSpots = spots.ToArray();
+        if (parkingSpots.Length == 0)
+            return;
+
+        var spotIds = parkingSpots.Select(spot => spot.Id).ToArray();
+        var tagLinks = await _parkMarkDBContext.Set<ParkingSpotTag>()
+            .Where(x => spotIds.Contains(x.SpotId))
+            .Select(x => new { x.SpotId, x.SpotTagId })
+            .ToListAsync(ct);
+        var tagsBySpot = tagLinks.ToLookup(x => x.SpotId, x => x.SpotTagId);
+
+        foreach (var spot in parkingSpots)
+        {
+            var tagsFromDb = tagsBySpot[spot.Id];
+            foreach (var tag in spot.SpotTags.Except(tagsFromDb).ToArray())
+                spot.RemoveTag(tag);
+
+            foreach (var tag in tagsFromDb)
+                spot.AddTag(tag);
+        }
+    }
+}
