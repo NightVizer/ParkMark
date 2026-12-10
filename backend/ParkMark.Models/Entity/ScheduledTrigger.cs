@@ -2,6 +2,11 @@ namespace ParkMark.Models.Entity;
 
 public class ScheduledTrigger
 {
+    private Guid? _bookingId;
+    private Guid? _parkingSpotId;
+    private Guid? _parkingId;
+    private Guid? _notificationId;
+
     public Guid Id { get; }
 
     public SchedulerJobType JobType { get; private set; }
@@ -10,7 +15,16 @@ public class ScheduledTrigger
 
     public SchedulerStatus Status { get; private set; }
 
-    public Guid TargetId { get; private set; }
+    public Guid TargetId => (JobType switch
+    {
+        SchedulerJobType.BookingDeadline => _bookingId,
+        SchedulerJobType.SpotCheck => _parkingSpotId,
+        SchedulerJobType.ParkingMidnight => _parkingId,
+        SchedulerJobType.NotificationRetry => _notificationId,
+        _ => null
+    }) ?? throw new InvalidOperationException("Для задания не задана цель.");
+
+    private ScheduledTrigger() { }
 
     /// <summary>Создаёт ожидающее задание для указанной цели и сохраняет срок запуска в UTC.</summary>
     private ScheduledTrigger(SchedulerJobType jobType, Guid targetId, DateTimeOffset runAt)
@@ -20,7 +34,24 @@ public class ScheduledTrigger
 
         Id = Guid.NewGuid();
         JobType = jobType;
-        TargetId = targetId;
+        switch (jobType)
+        {
+            case SchedulerJobType.BookingDeadline:
+                _bookingId = targetId;
+                break;
+            case SchedulerJobType.SpotCheck:
+                _parkingSpotId = targetId;
+                break;
+            case SchedulerJobType.ParkingMidnight:
+                _parkingId = targetId;
+                break;
+            case SchedulerJobType.NotificationRetry:
+                _notificationId = targetId;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(jobType));
+        }
+
         RunAt = runAt.ToUniversalTime();
         Status = SchedulerStatus.Pending;
     }

@@ -17,6 +17,7 @@ public class PushSubscription
     public DateTimeOffset? RevokedAt { get; private set; }
 
     /// <summary>Создаёт push-подписку пользователя с адресом доставки и ключами устройства.</summary>
+    private PushSubscription() { }
     public PushSubscription(Guid userId, string endpoint, string p256dh, string auth, DateTimeOffset createdAt)
     {
         if (userId == Guid.Empty)

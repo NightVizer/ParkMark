@@ -26,6 +26,11 @@ public class Booking
 
     public DateTimeOffset? EndedAt { get; private set; }
 
+    private Booking(Guid id)
+    {
+        Id = id;
+    }
+
     /// <summary>Создаёт активную бронь для пользователя на указанной парковке.</summary>
     public Booking(Guid userId, Guid parkingId)
     {

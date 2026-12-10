@@ -1,7 +1,31 @@
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+using ParkMark.DataAccess;
+using ParkMark.DataAccess.Interfaces;
+using ParkMark.DataAccess.Repositories;
+using ParkMark.DataAccess.Transactions;
 using ParkMark.Input.Api.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<ParkMarkDbContext>(options =>
+{
+    var connectionString = builder.Configuration.GetConnectionString("ParkMark")
+        ?? throw new InvalidOperationException("Не задана строка подключения ParkMark.");
+
+    options.UseNpgsql(connectionString);
+});
+
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IParkingRepository, ParkingRepository>();
+builder.Services.AddScoped<IBookingRepository, BookingRepository>();
+builder.Services.AddScoped<IOccupancyEventRepository, OccupancyEventRepository>();
+builder.Services.AddScoped<IHistoryRepository, HistoryRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
+builder.Services.AddScoped<ISchedulerRepository, ScheduledTriggerRepository>();
+builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);

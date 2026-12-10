@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="ParkMark.DataAccess/ParkMark.DataAccess.csproj" />
   <Project Path="ParkMark.Input.Tests/ParkMark.Input.Tests.csproj" />
   <Project Path="ParkMark.Input/ParkMark.Input.csproj" />
   <Project Path="ParkMark.Models/ParkMark.Models.csproj" Id="cbe392c5-23d7-4ac9-b961-ebcf1ba1360c" />
