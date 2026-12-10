@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
-using ParkMark.BusinessLogic;
 using Microsoft.EntityFrameworkCore;
+using ParkMark.BusinessLogic;
 using ParkMark.DataAccess;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.DataAccess.Repositories;
