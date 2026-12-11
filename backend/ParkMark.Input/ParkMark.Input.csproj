@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../ParkMark.Models/ParkMark.Models.csproj" />
+    <ProjectReference Include="../ParkMark.Utility/ParkMark.Utility.csproj" />
+    <ProjectReference Include="../ParkMark.BusinessLogic/ParkMark.BusinessLogic.csproj" />
     <ProjectReference Include="../ParkMark.DataAccess/ParkMark.DataAccess.csproj" />
+    <ProjectReference Include="../ParkMark.ExternalChannels/ParkMark.ExternalChannels.csproj" />
+    <ProjectReference Include="../ParkMark.Coordination/ParkMark.Coordination.csproj" />
   </ItemGroup>
 </Project>

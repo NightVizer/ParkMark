@@ -1,6 +1,11 @@
 <Solution>
+  <Project Path="ParkMark.BusinessLogic.Tests/ParkMark.BusinessLogic.Tests.csproj" />
+  <Project Path="ParkMark.BusinessLogic/ParkMark.BusinessLogic.csproj" />
+  <Project Path="ParkMark.Coordination/ParkMark.Coordination.csproj" />
   <Project Path="ParkMark.DataAccess/ParkMark.DataAccess.csproj" />
+  <Project Path="ParkMark.ExternalChannels/ParkMark.ExternalChannels.csproj" />
   <Project Path="ParkMark.Input.Tests/ParkMark.Input.Tests.csproj" />
   <Project Path="ParkMark.Input/ParkMark.Input.csproj" />
   <Project Path="ParkMark.Models/ParkMark.Models.csproj" Id="cbe392c5-23d7-4ac9-b961-ebcf1ba1360c" />
+  <Project Path="ParkMark.Utility/ParkMark.Utility.csproj" />
 </Solution>

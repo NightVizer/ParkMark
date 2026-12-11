@@ -1,0 +1,74 @@
+using System.Globalization;
+using ParkMark.BusinessLogic.Bookings;
+using ParkMark.Models;
+using ParkMark.Models.Entity;
+
+namespace ParkMark.BusinessLogic.Notifications;
+
+/// <summary>
+/// Сообщения владельцу брони: предложение продления со сроком ответа в местном времени парковки и окончание брони —
+/// истечение и отмена с причиной «Мест нет» с альтернативным адресом. Исходы, которые сотрудник вызвал сам, и серверные
+/// исходы перераспределения уведомлений не дают.
+/// </summary>
+internal sealed class BookingNotificationRules
+{
+    private const string NoSpotsReason = "Мест нет";
+
+    /// <summary>Сопоставляет применённый исход брони с сообщением владельцу.</summary>
+    public IReadOnlyList<NotificationDecision> Build(
+        Booking booking, BookingDecision change, Models.Entity.Parking parking, string eventKey)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(parking);
+        if (change.BookingId is { } bookingId && bookingId != booking.Id)
+            throw new ArgumentException("Решение относится к другой брони.", nameof(change));
+        if (booking.ParkingId != parking.Id)
+            throw new ArgumentException("Бронь относится к другой парковке.", nameof(parking));
+
+        return change.Outcome switch
+        {
+            BookingRuleOutcome.OfferExtension => [ExtensionOffered(Owner(booking), change, parking, eventKey)],
+            BookingRuleOutcome.Cancel when change.EndReason == BookingEndReason.NoSpots =>
+                [CancelledForNoSpots(Owner(booking), parking, eventKey)],
+            BookingRuleOutcome.Expire => [Expired(Owner(booking), eventKey)],
+            _ => []
+        };
+    }
+
+    private static NotificationDecision ExtensionOffered(
+        Guid ownerId, BookingDecision change, Models.Entity.Parking parking, string eventKey)
+    {
+        var replyBy = change.NextCheckAt
+            ?? throw new ArgumentException("У предложения продления нет срока ответа.", nameof(change));
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(parking.TimeZoneId);
+        var localReplyBy = TimeZoneInfo.ConvertTime(replyBy, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+
+        return NotificationDecision.Create(
+            eventKey,
+            ownerId,
+            NotificationType.BookingExtensionOffered,
+            "Продлить бронь?",
+            $"Вы ещё не приехали. Ответьте до {localReplyBy}, продлеваете ли бронь, иначе она истечёт.");
+    }
+
+    private static NotificationDecision CancelledForNoSpots(Guid ownerId, Models.Entity.Parking parking, string eventKey) =>
+        NotificationDecision.Create(
+            eventKey,
+            ownerId,
+            NotificationType.BookingEnded,
+            "Бронь отменена",
+            $"Мест нет, поэтому бронь отменена. Можно поставить машину по адресу: {parking.AlternativeAddress}.",
+            reason: NoSpotsReason);
+
+    private static NotificationDecision Expired(Guid ownerId, string eventKey) =>
+        NotificationDecision.Create(
+            eventKey,
+            ownerId,
+            NotificationType.BookingEnded,
+            "Бронь истекла",
+            "Срок брони истёк, место за вами больше не закреплено.");
+
+    private static Guid Owner(Booking booking) =>
+        booking.UserId ?? throw new ArgumentException("У брони нет владельца.", nameof(booking));
+}
