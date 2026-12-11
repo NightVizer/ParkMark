@@ -1,0 +1,22 @@
+.placeholder {
+  min-height: 408px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  border-radius: 28px;
+  background: #f6f7f8;
+  color: var(--color-text-muted);
+  text-align: center;
+  strong {
+    font-size: 20px;
+    font-weight: 600;
+  }
+  p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+}

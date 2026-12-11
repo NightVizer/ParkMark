@@ -1,0 +1,54 @@
+.muted {
+  color: var(--color-text-muted);
+}
+.status {
+  font-size: 20px;
+  font-weight: 600;
+}
+.employee {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--color-control);
+  line-height: 1.45;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.switch {
+  display: flex;
+  gap: 8px;
+  padding: 4px;
+  background: var(--color-control);
+  border-radius: 12px;
+  button {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 8px;
+  }
+}
+.reason {
+  display: grid;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  textarea {
+    width: 100%;
+    min-height: 112px;
+    resize: vertical;
+    border: 0;
+    border-radius: 12px;
+    padding: 16px;
+    background: var(--color-control);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 16px;
+    &::placeholder {
+      color: var(--color-text-faint);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--color-text);
+    }
+  }
+}
