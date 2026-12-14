@@ -11,15 +11,15 @@ namespace ParkMark.Coordination.Scenarios;
 internal sealed class OccupancyQuestionStore(IAdminQuestionRepository questions, ParkingCalendar calendar)
 {
     /// <summary>
-    /// Задаёт вопрос администратора <paramref name="adminId"/> владельцу занятия места <paramref name="spot"/>: версия
-    /// занятия — момент занятия места, парковочный день — местный день сценария.
+    /// Задаёт вопрос администратора <paramref name="adminId"/> владельцу занятия места <paramref name="spot"/> записью
+    /// истории <paramref name="historyId"/>: версия занятия — момент занятия места, парковочный день — местный день
+    /// сценария.
     /// </summary>
     public async Task<AdminQuestion> OpenAdminAsync(
         ScenarioScope scope,
         Parking parking,
         ParkingSpot spot,
         Guid adminId,
-        Guid adminActionId,
         Guid historyId,
         CancellationToken ct)
     {
@@ -32,7 +32,6 @@ internal sealed class OccupancyQuestionStore(IAdminQuestionRepository questions,
             spot.Id,
             ownerId,
             adminId,
-            adminActionId,
             historyId,
             calendar.LocalDay(parking, scope.Now),
             spot.OccupiedAt!.Value,
@@ -51,7 +50,19 @@ internal sealed class OccupancyQuestionStore(IAdminQuestionRepository questions,
         return question is { IsOpen: true } ? question : null;
     }
 
-    /// <summary>Вопрос администратора для правил ответа владельца.</summary>
+    /// <summary>Открытый вопрос администратора о текущем занятии места или <see langword="null"/>.</summary>
+    public async Task<AdminQuestion?> FindOpenAboutCurrentAsync(ParkingSpot spot, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(spot);
+
+        var open = await FindOpenAdminAsync(spot.Id, ct);
+        return open is not null && IsAboutCurrent(open, spot) ? open : null;
+    }
+
+    /// <summary>
+    /// Вопрос администратора для правил ответа владельца. Действие администратора в БД не хранится (решение 24), поэтому
+    /// исходным действием в вопросе правил служит запись AdminCorrection, которой задан вопрос.
+    /// </summary>
     public static OccupancyQuestion ToRuleQuestion(AdminQuestion question)
     {
         ArgumentNullException.ThrowIfNull(question);
@@ -63,7 +74,7 @@ internal sealed class OccupancyQuestionStore(IAdminQuestionRepository questions,
             question.ParkingDay,
             question.OccupancyVersion,
             question.AdminId,
-            question.AdminActionId);
+            adminActionId: question.HistoryId);
     }
 
     /// <summary>
@@ -75,7 +86,10 @@ internal sealed class OccupancyQuestionStore(IAdminQuestionRepository questions,
         ArgumentNullException.ThrowIfNull(spot);
 
         var open = await FindOpenAdminAsync(spot.Id, ct);
-        if (open is not null && !open.IsAbout(ParkingSnapshot.OccupantOf(spot), spot.OccupiedAt))
+        if (open is not null && !IsAboutCurrent(open, spot))
             open.Close(at, answer: null);
     }
+
+    private static bool IsAboutCurrent(AdminQuestion question, ParkingSpot spot) =>
+        question.IsAbout(ParkingSnapshot.OccupantOf(spot), spot.OccupiedAt);
 }

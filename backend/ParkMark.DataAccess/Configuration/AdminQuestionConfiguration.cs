@@ -23,7 +23,6 @@ internal sealed class AdminQuestionConfiguration : IEntityTypeConfiguration<Admi
         builder.Property(x => x.SpotId).HasColumnName("parking_spot_id").IsRequired();
         builder.Property(x => x.OwnerId).HasColumnName("owner_user_id").IsRequired();
         builder.Property(x => x.AdminId).HasColumnName("admin_user_id").IsRequired();
-        builder.Property(x => x.AdminActionId).HasColumnName("admin_action_id").IsRequired();
         builder.Property(x => x.HistoryId).HasColumnName("history_id").IsRequired();
         builder.Property(x => x.ParkingDay).HasColumnName("parking_day").IsRequired();
         builder.Property(x => x.OccupancyVersion).HasColumnName("occupancy_version").IsRequired();

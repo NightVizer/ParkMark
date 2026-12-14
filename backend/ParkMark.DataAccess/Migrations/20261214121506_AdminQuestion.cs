@@ -19,7 +19,6 @@ namespace ParkMark.DataAccess.Migrations
                     parking_spot_id = table.Column<Guid>(type: "uuid", nullable: false),
                     owner_user_id = table.Column<Guid>(type: "uuid", nullable: false),
                     admin_user_id = table.Column<Guid>(type: "uuid", nullable: false),
-                    admin_action_id = table.Column<Guid>(type: "uuid", nullable: false),
                     history_id = table.Column<Guid>(type: "uuid", nullable: false),
                     parking_day = table.Column<DateOnly>(type: "date", nullable: false),
                     occupancy_version = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),

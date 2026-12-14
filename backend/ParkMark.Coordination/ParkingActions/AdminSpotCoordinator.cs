@@ -10,7 +10,7 @@ namespace ParkMark.Coordination.ParkingActions;
 
 /// <summary>
 /// Действия администратора над местом одним путём: блокировка парковки (её берёт исполнитель), проверка роли и
-/// причины, снимок, план правил администратора и согласование изменения места. Повтор вопроса владельцу при открытом
+/// причины, снимок, план правил администратора (<see cref="AdminCorrectionPlan"/>) и согласование изменения места. Повтор вопроса владельцу при открытом
 /// вопросе о том же занятии возвращает прежний вопрос.
 /// </summary>
 internal sealed class AdminSpotCoordinator(
@@ -69,11 +69,9 @@ internal sealed class AdminSpotCoordinator(
     public Task<ScenarioResult<ReleaseAllView>> ReleaseAllAsync(Guid adminId, string reason, CancellationToken ct) =>
         runner.RunAsync<ReleaseAllView>("admin-spot.release-all", async (scope, token) =>
         {
-            var admin = await guard.FindAdminAsync(adminId, token);
+            var (admin, denial) = await CheckAdminAsync(adminId, reason, token);
             if (admin is null)
-                return ScenarioResult<ReleaseAllView>.Fail(CoordinationErrorCodes.Forbidden);
-            if (string.IsNullOrWhiteSpace(reason))
-                return ScenarioResult<ReleaseAllView>.Fail(CoordinationErrorCodes.ValidationFailed);
+                return ScenarioResult<ReleaseAllView>.Fail(denial!);
 
             var snapshot = await snapshots.ReadForChangeAsync(token);
             var decision = rules.PlanReleaseAll(options.Value.ParkingId, reason, snapshot.AllFacts());
@@ -94,11 +92,9 @@ internal sealed class AdminSpotCoordinator(
         CancellationToken ct) =>
         runner.RunAsync<AdminSpotActionView>(operation, async (scope, token) =>
         {
-            var admin = await guard.FindAdminAsync(adminId, token);
+            var (admin, denial) = await CheckAdminAsync(adminId, reason, token);
             if (admin is null)
-                return Fail(CoordinationErrorCodes.Forbidden);
-            if (string.IsNullOrWhiteSpace(reason))
-                return Fail(CoordinationErrorCodes.ValidationFailed);
+                return Fail(denial!);
 
             var snapshot = await snapshots.ReadForChangeAsync(token);
             var spot = snapshot.FindSpot(spotId);
@@ -114,7 +110,8 @@ internal sealed class AdminSpotCoordinator(
             }
 
             var action = AdminAction.Create(admin.Id, spot.Id, kind, reason);
-            var decision = Plan(action, snapshot.Facts(spot), assignee is null ? null : snapshot.Actor(assignee));
+            var decision = AdminCorrectionPlan.Plan(
+                rules, action, snapshot.Facts(spot), assignee is null ? null : snapshot.Actor(assignee));
             switch (decision.Outcome)
             {
                 case AdminCorrectionOutcome.Denied:
@@ -124,7 +121,7 @@ internal sealed class AdminSpotCoordinator(
             }
 
             if (decision.Outcome == AdminCorrectionOutcome.AskOwner
-                && await FindSameQuestionAsync(spot, token) is { } asked)
+                && await questions.FindOpenAboutCurrentAsync(spot, token) is { } asked)
                 return await ViewAsync(snapshot, spot, admin, asked.HistoryId, ownerNotified: true, token);
 
             var change = await spotChanges.ApplyAdminAsync(scope, snapshot, admin, action.Id, decision, assignee, token);
@@ -134,25 +131,16 @@ internal sealed class AdminSpotCoordinator(
                 snapshot, spot, admin, historyId, decision.Outcome == AdminCorrectionOutcome.AskOwner, token);
         }, ct);
 
-    /// <summary>Выбирает правило администратора по виду действия.</summary>
-    private AdminCorrectionDecision Plan(AdminAction action, SpotFacts facts, BusinessLogic.Access.ActorState? assignee) =>
-        action.Action switch
-        {
-            AdminActionKind.Close or AdminActionKind.Reopen => rules.PlanAvailability(action, facts),
-            AdminActionKind.Release or AdminActionKind.ReleaseWithoutAsking => rules.PlanRelease(action, facts),
-            AdminActionKind.Assign => rules.PlanAssign(
-                action, facts, assignee ?? throw new InvalidOperationException("Назначению нужен получатель.")),
-            var kind => throw new InvalidOperationException($"Вид действия {kind} не бывает у действия над местом.")
-        };
-
     /// <summary>
-    /// Открытый вопрос администратора о текущем занятии места или <see langword="null"/>. Вопрос о другом занятии
-    /// устарел: его закрывает согласование изменения места, и вопрос задаётся заново.
+    /// Общая проверка действий администратора: сначала роль (<c>forbidden</c>), затем причина
+    /// (<c>validation_failed</c>). Возвращает администратора или код отказа.
     /// </summary>
-    private async Task<AdminQuestion?> FindSameQuestionAsync(ParkingSpot spot, CancellationToken ct)
+    private async Task<(User? Admin, string? Denial)> CheckAdminAsync(Guid adminId, string reason, CancellationToken ct)
     {
-        var open = await questions.FindOpenAdminAsync(spot.Id, ct);
-        return open is not null && open.IsAbout(ParkingSnapshot.OccupantOf(spot), spot.OccupiedAt) ? open : null;
+        var admin = await guard.FindAdminAsync(adminId, ct);
+        if (admin is null)
+            return (null, CoordinationErrorCodes.Forbidden);
+        return string.IsNullOrWhiteSpace(reason) ? (null, CoordinationErrorCodes.ValidationFailed) : (admin, null);
     }
 
     private async Task<ScenarioResult<AdminSpotActionView>> ViewAsync(

@@ -15,10 +15,10 @@ public class AdminQuestion
 
     public Guid AdminId { get; private set; }
 
-    /// <summary>Исходное действие администратора: из его идентификатора строятся ключи событий.</summary>
-    public Guid AdminActionId { get; private set; }
-
-    /// <summary>Запись истории AdminCorrection, которой задан вопрос; через неё с вопросом связано уведомление.</summary>
+    /// <summary>
+    /// Запись истории AdminCorrection, которой задан вопрос. Действие администратора в БД не хранится, поэтому связь с
+    /// ним, как и с уведомлением, идёт через эту запись.
+    /// </summary>
     public Guid HistoryId { get; private set; }
 
     public DateOnly ParkingDay { get; private set; }
@@ -43,7 +43,6 @@ public class AdminQuestion
         Guid spotId,
         Guid ownerId,
         Guid adminId,
-        Guid adminActionId,
         Guid historyId,
         DateOnly parkingDay,
         DateTimeOffset occupancyVersion,
@@ -55,8 +54,6 @@ public class AdminQuestion
             throw new ArgumentException("Нужен владелец занятия.", nameof(ownerId));
         if (adminId == Guid.Empty)
             throw new ArgumentException("Нужен администратор.", nameof(adminId));
-        if (adminActionId == Guid.Empty)
-            throw new ArgumentException("Нужно действие администратора.", nameof(adminActionId));
         if (historyId == Guid.Empty)
             throw new ArgumentException("Нужна запись истории.", nameof(historyId));
         if (createdAt < occupancyVersion)
@@ -66,7 +63,6 @@ public class AdminQuestion
         SpotId = spotId;
         OwnerId = ownerId;
         AdminId = adminId;
-        AdminActionId = adminActionId;
         HistoryId = historyId;
         ParkingDay = parkingDay;
         OccupancyVersion = occupancyVersion;

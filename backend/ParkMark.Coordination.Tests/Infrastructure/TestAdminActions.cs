@@ -106,4 +106,29 @@ public static class TestAdminActions
         await using var scope = host.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<IAdminQuestionRepository>().GetByIdAsync(questionId);
     }
+
+    /// <summary>
+    /// Кладёт открытый вопрос администратора через публичные репозитории — для состояний, которые сценарием не создать,
+    /// например вопроса о прежнем занятии, оставшегося открытым. Возвращает вопрос.
+    /// </summary>
+    public static async Task<Guid> AddAdminQuestionAsync(
+        this CoordinationTestHost host,
+        Guid spotId,
+        Guid ownerId,
+        Guid adminId,
+        DateTimeOffset occupancyVersion,
+        DateTimeOffset createdAt)
+    {
+        var historyId = await host.AddAdminHistoryAsync(spotId, ownerId);
+        var question = new AdminQuestion(
+            spotId,
+            ownerId,
+            adminId,
+            historyId,
+            DateOnly.FromDateTime(createdAt.UtcDateTime),
+            occupancyVersion,
+            createdAt);
+        await host.SeedAsync(services => services.GetRequiredService<IAdminQuestionRepository>().AddAsync(question));
+        return question.Id;
+    }
 }

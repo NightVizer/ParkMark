@@ -167,8 +167,8 @@ public static class TestNotificationActions
     }
 
     /// <summary>
-    /// Кладёт запись истории о действии администратора над местом через публичный репозиторий: сценарии
-    /// администратора появятся в тикете 07. Возвращает запись.
+    /// Кладёт запись истории о действии администратора над местом через публичный репозиторий — для записей с
+    /// заданными полями, например у вопроса, положенного в обход сценария. Возвращает запись.
     /// </summary>
     public static async Task<Guid> AddAdminHistoryAsync(this CoordinationTestHost host, Guid spotId, Guid affectedUserId)
     {

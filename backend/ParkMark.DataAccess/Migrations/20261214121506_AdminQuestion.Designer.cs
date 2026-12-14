@@ -12,7 +12,7 @@ using ParkMark.DataAccess;
 namespace ParkMark.DataAccess.Migrations
 {
     [DbContext(typeof(ParkMarkDbContext))]
-    [Migration("20261214120443_AdminQuestion")]
+    [Migration("20261214121506_AdminQuestion")]
     partial class AdminQuestion
     {
         /// <inheritdoc />
@@ -703,10 +703,6 @@ namespace ParkMark.DataAccess.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
-
-                    b.Property<Guid>("AdminActionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("admin_action_id");
 
                     b.Property<Guid>("AdminId")
                         .HasColumnType("uuid")

@@ -701,10 +701,6 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("AdminActionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("admin_action_id");
-
                     b.Property<Guid>("AdminId")
                         .HasColumnType("uuid")
                         .HasColumnName("admin_user_id");
