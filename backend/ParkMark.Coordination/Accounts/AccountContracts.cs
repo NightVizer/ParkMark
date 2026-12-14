@@ -20,3 +20,16 @@ public sealed record ProfileView(
     string? MiddleName,
     UserRole Role,
     IReadOnlyList<UserTag> Tags);
+
+/// <summary>Сотрудник в результатах поиска для «Назначить место».</summary>
+/// <param name="FullName">«Фамилия Имя Отчество»; отчества может не быть.</param>
+public sealed record UserSummaryView(
+    Guid Id,
+    string EmployeeId,
+    string FullName,
+    UserRole Role,
+    IReadOnlyList<UserTag> Tags);
+
+/// <summary>Пользователь сеанса после ротации refresh-токена: для новой пары токенов.</summary>
+/// <param name="Role">Роль, актуальная в БД на момент ротации.</param>
+public sealed record SessionUserView(Guid UserId, UserRole Role);

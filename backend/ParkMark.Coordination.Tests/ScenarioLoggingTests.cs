@@ -55,6 +55,47 @@ public sealed class ScenarioLoggingTests(PostgresDatabase database)
         Assert.Equal(ScenarioOutcome.Succeeded, profile.Outcome);
     }
 
+    /// <summary>Проверяет, что сценарии сеанса, пароля и логина не пишут в журнал ни токенов, ни паролей.</summary>
+    [Fact]
+    public async Task SessionAndCredentialScenariosLogNeitherTokensNorPasswords()
+    {
+        const string newPassword = "Other#Secret8";
+        string[] tokens = ["refresh-secret-1", "refresh-secret-2", "refresh-secret-3"];
+        await using var host = await CoordinationTestHost.StartAsync(database);
+        var user = (await RegisterAsync(host, "EMP013")).Data!;
+
+        await host.CallAsync<ISessionCoordinator>(s => s.StoreRefreshTokenAsync(user.Id, tokens[0], CancellationToken.None));
+        await host.CallAsync<ISessionCoordinator, ScenarioResult<SessionUserView>>(
+            s => s.RotateRefreshTokenAsync(tokens[0], tokens[1], CancellationToken.None));
+        await host.CallAsync<IAccountCoordinator, ScenarioResult>(
+            a => a.ChangePasswordAsync(user.Id, Password, newPassword, tokens[1], CancellationToken.None));
+        await host.CallAsync<IAccountCoordinator, ScenarioResult>(
+            a => a.ChangeLoginAsync(user.Id, "lebedev7", newPassword, CancellationToken.None));
+        await host.CallAsync<ISessionCoordinator, ScenarioResult<SessionUserView>>(
+            s => s.RotateRefreshTokenAsync(tokens[0], tokens[2], CancellationToken.None));
+        await host.CallAsync<ISessionCoordinator>(s => s.LogoutAsync(user.Id, tokens[1], CancellationToken.None));
+
+        Assert.Contains(host.Log.Entries, e => Equals(e.Properties.GetValueOrDefault("EventCode"), "scenario.finished"));
+        foreach (var secret in tokens.Append(Password).Append(newPassword))
+            Assert.DoesNotContain(host.Log.Entries, e => e.Everything.Contains(secret, StringComparison.Ordinal));
+    }
+
+    /// <summary>Проверяет, что строка поиска сотрудников не попадает в журнал.</summary>
+    [Fact]
+    public async Task EmployeeSearchStringIsNotLogged()
+    {
+        const string search = "Секретныйпоиск";
+        await using var host = await CoordinationTestHost.StartAsync(database);
+        var admin = (await RegisterAsync(host, "ADM001")).Data!;
+
+        var result = await host.CallAsync<IAccountCoordinator, ScenarioResult<PageView<UserSummaryView>>>(
+            a => a.SearchUsersAsync(admin.Id, search, null, null, CancellationToken.None));
+
+        Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
+        Assert.NotEmpty(host.Log.Entries);
+        Assert.DoesNotContain(host.Log.Entries, e => e.Everything.Contains(search, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static Task<ScenarioResult<ProfileView>> RegisterAsync(CoordinationTestHost host, string employeeId) =>
         host.CallAsync<IAccountCoordinator, ScenarioResult<ProfileView>>(accounts => accounts.RegisterAsync(
             new RegisterCommand(employeeId, Password, "Сергей", "Лебедев", null), CancellationToken.None));

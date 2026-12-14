@@ -7,18 +7,9 @@ using ParkMark.Models.Entity;
 
 namespace ParkMark.Coordination.Tests.Accounts;
 
-/// <summary>Проверяет проверку ID сотрудника, регистрацию, вход и профиль.</summary>
-[Collection(PostgresCollection.Name)]
-public sealed class AccountRegistrationTests(PostgresDatabase database) : IAsyncLifetime
+/// <summary>Проверка ID сотрудника, регистрация, вход и профиль.</summary>
+public sealed partial class AccountCoordinatorTests
 {
-    private CoordinationTestHost _host = null!;
-
-    /// <summary>Поднимает приложение на чистой базе.</summary>
-    public async Task InitializeAsync() => _host = await CoordinationTestHost.StartAsync(database);
-
-    /// <summary>Освобождает приложение.</summary>
-    public async Task DisposeAsync() => await _host.DisposeAsync();
-
     /// <summary>Проверяет, что ID, которого нет в списке сотрудников, не найден.</summary>
     [Fact]
     public async Task IdentifyingUnknownEmployeeIdIsRefusedAsNotFound()
@@ -197,16 +188,4 @@ public sealed class AccountRegistrationTests(PostgresDatabase database) : IAsync
         Assert.Equal(ScenarioOutcome.Denied, result.Outcome);
         Assert.Equal(CoordinationErrorCodes.Unauthenticated, result.Error?.Code);
     }
-
-    private Task<ScenarioResult<ProfileView>> RegisterAsync(RegisterCommand command) =>
-        _host.CallAsync<IAccountCoordinator, ScenarioResult<ProfileView>>(
-            accounts => accounts.RegisterAsync(command, CancellationToken.None));
-
-    private Task<ScenarioResult<ProfileView>> LoginAsync(string login, string password) =>
-        _host.CallAsync<IAccountCoordinator, ScenarioResult<ProfileView>>(
-            accounts => accounts.LoginAsync(login, password, CancellationToken.None));
-
-    private Task<ScenarioResult<ProfileView>> GetProfileAsync(Guid userId) =>
-        _host.CallAsync<IAccountCoordinator, ScenarioResult<ProfileView>>(
-            accounts => accounts.GetProfileAsync(userId, CancellationToken.None));
 }

@@ -11,4 +11,10 @@ internal sealed class CoordinationOptions
 
     /// <summary>Сколько раз сценарий выполняется заново, если фиксацию отклонила БД (конфликт записи).</summary>
     public int CommitAttempts { get; set; } = 3;
+
+    /// <summary>Размер страницы списка, если клиент его не задал.</summary>
+    public int DefaultPageLimit { get; set; } = 20;
+
+    /// <summary>Наибольший размер страницы списка: больший запрос урезается до него.</summary>
+    public int MaxPageLimit { get; set; } = 100;
 }

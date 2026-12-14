@@ -20,4 +20,12 @@ public class RefreshTokenRepository : IRefreshTokenRepository
     {
         return _parkMarkDbContext.RefreshTokens.FirstOrDefaultAsync(x => x.TokenHash == tokenHash, ct);
     }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<RefreshToken>> GetActiveByUserIdAsync(Guid userId, CancellationToken ct = default)
+    {
+        return await _parkMarkDbContext.RefreshTokens
+            .Where(x => x.UserId == userId && x.RevokedAt == null)
+            .ToListAsync(ct);
+    }
 }

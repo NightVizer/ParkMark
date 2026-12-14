@@ -15,8 +15,18 @@ public enum ScenarioOutcome
 /// <param name="AlternativeAddress">Запасная парковка — только у <see cref="CoordinationErrorCodes.NoSpots"/>.</param>
 public sealed record ScenarioError(string Code, string? AlternativeAddress = null);
 
+/// <summary>Общее у результатов сценария с данными и без: по ним исполнитель решает, фиксировать ли транзакцию.</summary>
+internal interface IScenarioResult
+{
+    /// <summary>Исход сценария.</summary>
+    ScenarioOutcome Outcome { get; }
+
+    /// <summary>Отказ или <see langword="null"/> при успехе.</summary>
+    ScenarioError? Error { get; }
+}
+
 /// <summary>Результат сценария без данных.</summary>
-public sealed record ScenarioResult
+public sealed record ScenarioResult : IScenarioResult
 {
     private ScenarioResult(ScenarioOutcome outcome, ScenarioError? error)
     {
@@ -45,7 +55,7 @@ public sealed record ScenarioResult
 }
 
 /// <summary>Результат сценария с данными при успехе.</summary>
-public sealed record ScenarioResult<T>
+public sealed record ScenarioResult<T> : IScenarioResult
 {
     private ScenarioResult(ScenarioOutcome outcome, T? data, ScenarioError? error)
     {

@@ -17,6 +17,14 @@ public interface IUserRepository
     /// <summary>Проверяет, занят ли указанный логин.</summary>
     Task<bool> ExistsByLoginAsync(string login, CancellationToken ct = default);
 
+    /// <summary>
+    /// Ищет пользователей по ФИО и табельному номеру без учёта регистра: каждое слово <paramref name="search"/>
+    /// должно встретиться в фамилии, имени, отчестве или табельном номере. Пустая строка находит всех. Страница
+    /// упорядочена по фамилии, имени и табельному номеру; некорректный <paramref name="cursor"/> даёт
+    /// <see cref="ArgumentException"/> с именем параметра <c>cursor</c>.
+    /// </summary>
+    Task<RepositoryPage<User>> SearchAsync(string search, string? cursor, int limit, CancellationToken ct = default);
+
     /// <summary>Добавляет учётную запись пользователя для сохранения при фиксации транзакции.</summary>
     Task AddAsync(User user, CancellationToken ct = default);
 

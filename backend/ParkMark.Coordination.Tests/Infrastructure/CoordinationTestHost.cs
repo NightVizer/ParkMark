@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,7 @@ public sealed class CoordinationTestHost : IAsyncDisposable
     public static readonly DateTimeOffset StartTime = new(2026, 12, 14, 6, 0, 0, TimeSpan.Zero);
 
     private readonly ServiceProvider _provider;
+    private int _floorCount;
 
     private CoordinationTestHost(string connectionString, Action<IServiceCollection>? configure)
     {
@@ -82,6 +84,44 @@ public sealed class CoordinationTestHost : IAsyncDisposable
     {
         await using var scope = _provider.CreateAsyncScope();
         return await call(scope.ServiceProvider.GetRequiredService<TService>());
+    }
+
+    /// <summary>Вызывает сервис без результата в отдельной области DI.</summary>
+    public async Task CallAsync<TService>(Func<TService, Task> call)
+        where TService : notnull
+    {
+        await using var scope = _provider.CreateAsyncScope();
+        await call(scope.ServiceProvider.GetRequiredService<TService>());
+    }
+
+    /// <summary>
+    /// Добавляет на парковку MVP новый этаж с одним местом. <paramref name="prepare"/> может перевести место в нужное
+    /// состояние до сохранения, например занять его.
+    /// </summary>
+    public async Task<Guid> AddSpotAsync(Action<ParkingSpot>? prepare = null)
+    {
+        var floorNumber = Interlocked.Increment(ref _floorCount).ToString(CultureInfo.InvariantCulture);
+        var spot = new ParkingSpot($"{floorNumber}-1");
+        prepare?.Invoke(spot);
+        await SeedAsync(async services =>
+        {
+            var parking = await services.GetRequiredService<IParkingRepository>().GetByIdAsync(ParkingId)
+                ?? throw new InvalidOperationException("Парковки MVP нет в базе.");
+            parking.AddFloor(new Floor(parking.Id, floorNumber, [spot]));
+        });
+        return spot.Id;
+    }
+
+    /// <summary>
+    /// Добавляет бронь пользователя на парковке MVP. <paramref name="prepare"/> может перевести бронь в нужный
+    /// статус до сохранения.
+    /// </summary>
+    public async Task<Guid> AddBookingAsync(Guid userId, Action<Booking>? prepare = null)
+    {
+        var booking = new Booking(userId, ParkingId);
+        prepare?.Invoke(booking);
+        await SeedAsync(services => services.GetRequiredService<IBookingRepository>().AddAsync(booking));
+        return booking.Id;
     }
 
     /// <summary>Готовит данные теста через публичные репозитории в одной транзакции.</summary>

@@ -27,8 +27,13 @@ public static class CoordinationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<CoordinationOptions>>(
             new ConfigurationChangeTokenSource<CoordinationOptions>(section)));
         services.TryAddScoped<ScenarioRunner>();
+        services.TryAddScoped<ParkingSnapshotReader>();
+        services.TryAddScoped<AccessGuard>();
+        services.TryAddScoped<RefreshTokenStore>();
+        services.TryAddSingleton<RefreshTokenHasher>();
         services.TryAddSingleton<IEmployeeDirectory, InCodeEmployeeDirectory>();
         services.TryAddScoped<IAccountCoordinator, AccountCoordinator>();
+        services.TryAddScoped<ISessionCoordinator, SessionCoordinator>();
         return services;
     }
 }

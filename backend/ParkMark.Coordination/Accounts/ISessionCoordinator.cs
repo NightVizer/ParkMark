@@ -1,0 +1,31 @@
+using ParkMark.Models;
+
+namespace ParkMark.Coordination.Accounts;
+
+/// <summary>
+/// Сеанс: refresh-токены и сверка роли. Токены хранятся только хешем. Потребители — служба выдачи токенов и выход
+/// из сеанса во входном слое.
+/// </summary>
+public interface ISessionCoordinator
+{
+    /// <summary>Сохраняет выданный пользователю refresh-токен.</summary>
+    Task StoreRefreshTokenAsync(Guid userId, string refreshToken, CancellationToken ct);
+
+    /// <summary>
+    /// Обменивает действующий refresh-токен на <paramref name="newRefreshToken"/> и возвращает пользователя с ролью
+    /// из БД. Предъявление уже заменённого токена — признак кражи: отзываются все токены пользователя.
+    /// </summary>
+    Task<ScenarioResult<SessionUserView>> RotateRefreshTokenAsync(
+        string refreshToken,
+        string newRefreshToken,
+        CancellationToken ct);
+
+    /// <summary>Отзывает refresh-токен; неизвестный или уже отозванный токен пропускается.</summary>
+    Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct);
+
+    /// <summary>Завершает сеанс: отзывает свой refresh-токен, чужой или неизвестный пропускает.</summary>
+    Task LogoutAsync(Guid userId, string refreshToken, CancellationToken ct);
+
+    /// <summary>Возвращает текущую роль пользователя или <see langword="null"/>, если пользователя нет.</summary>
+    Task<UserRole?> GetCurrentRoleAsync(Guid userId, CancellationToken ct);
+}

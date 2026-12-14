@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using ParkMark.DataAccess.Enities;
 using ParkMark.DataAccess.Interfaces;
@@ -9,6 +10,8 @@ namespace ParkMark.DataAccess.Repositories;
 
 public class UserRepository : IUserRepository
 {
+    private const string LikeEscape = "\\";
+
     private readonly ParkMarkDbContext _parkmarkDbContext;
 
     public UserRepository(ParkMarkDbContext parkMarkDbContext)
@@ -38,6 +41,51 @@ public class UserRepository : IUserRepository
     {
         return await _parkmarkDbContext.Users.AnyAsync(x => x.Login == login, ct);
         
+    }
+
+    /// <inheritdoc />
+    public async Task<RepositoryPage<User>> SearchAsync(
+        string search, string? cursor, int limit, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(search);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+
+        var query = _parkmarkDbContext.Users.AsQueryable();
+        foreach (var word in search.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var pattern = "%" + EscapeLikePattern(word) + "%";
+            query = query.Where(x =>
+                EF.Functions.ILike(x.LastName, pattern, LikeEscape)
+                || EF.Functions.ILike(x.FirstName, pattern, LikeEscape)
+                || (x.MiddleName != null && EF.Functions.ILike(x.MiddleName, pattern, LikeEscape))
+                || EF.Functions.ILike(x.EmployeeId, pattern, LikeEscape));
+        }
+
+        if (cursor is not null)
+        {
+            var (lastName, firstName, employeeId) = ParseSearchCursor(cursor);
+            query = query.Where(x => EF.Functions.GreaterThan(
+                ValueTuple.Create(x.LastName, x.FirstName, x.EmployeeId),
+                ValueTuple.Create(lastName, firstName, employeeId)));
+        }
+
+        var fetchCount = limit == int.MaxValue ? limit : limit + 1;
+        var users = await query
+            .OrderBy(x => x.LastName)
+            .ThenBy(x => x.FirstName)
+            .ThenBy(x => x.EmployeeId)
+            .Take(fetchCount)
+            .ToListAsync(ct);
+
+        string? nextCursor = null;
+        if (users.Count > limit)
+        {
+            users.RemoveAt(limit);
+            nextCursor = FormatSearchCursor(users[^1]);
+        }
+
+        await RefreshTagsAsync(users, ct);
+        return new RepositoryPage<User>(users, nextCursor);
     }
 
     public async Task AddAsync(User user, CancellationToken ct = default)
@@ -88,12 +136,60 @@ public class UserRepository : IUserRepository
             .Select(x => x.UserTagId)
             .ToListAsync(ct);
 
-        foreach (var tag in user.Tags.Except(tagsFromDb).ToArray())
+        ApplyTags(user, tagsFromDb);
+        return user;
+    }
+
+    /// <summary>Загружает метки сразу для всех пользователей страницы одним запросом.</summary>
+    private async Task RefreshTagsAsync(IReadOnlyCollection<User> users, CancellationToken ct)
+    {
+        if (users.Count == 0)
+            return;
+
+        var userIds = users.Select(user => user.Id).ToArray();
+        var tagLinks = await _parkmarkDbContext.Set<AppUserTag>()
+            .Where(x => userIds.Contains(x.UserId))
+            .Select(x => new { x.UserId, x.UserTagId })
+            .ToListAsync(ct);
+        var tagsByUser = tagLinks.ToLookup(x => x.UserId, x => x.UserTagId);
+
+        foreach (var user in users)
+            ApplyTags(user, tagsByUser[user.Id]);
+    }
+
+    private static void ApplyTags(User user, IEnumerable<UserTag> tagsFromDb)
+    {
+        var tags = tagsFromDb.ToArray();
+        foreach (var tag in user.Tags.Except(tags).ToArray())
             user.RevokeTag(tag);
 
-        foreach (var tag in tagsFromDb)
+        foreach (var tag in tags)
             user.GrantTag(tag);
+    }
 
-        return user;
+    /// <summary>Экранирует символы шаблона LIKE, чтобы строка поиска искалась буквально.</summary>
+    private static string EscapeLikePattern(string text) =>
+        text.Replace(LikeEscape, LikeEscape + LikeEscape, StringComparison.Ordinal)
+            .Replace("%", LikeEscape + "%", StringComparison.Ordinal)
+            .Replace("_", LikeEscape + "_", StringComparison.Ordinal);
+
+    /// <summary>Курсор — ключ сортировки последнего пользователя страницы: фамилия, имя, табельный номер.</summary>
+    private static string FormatSearchCursor(User user) =>
+        Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
+            new[] { user.LastName, user.FirstName, user.EmployeeId }));
+
+    private static (string LastName, string FirstName, string EmployeeId) ParseSearchCursor(string cursor)
+    {
+        try
+        {
+            var parts = JsonSerializer.Deserialize<string[]>(Convert.FromBase64String(cursor));
+            if (parts is [{ } lastName, { } firstName, { } employeeId])
+                return (lastName, firstName, employeeId);
+        }
+        catch (Exception e) when (e is FormatException or JsonException)
+        {
+        }
+
+        throw new ArgumentException("Некорректный курсор поиска пользователей.", nameof(cursor));
     }
 }
