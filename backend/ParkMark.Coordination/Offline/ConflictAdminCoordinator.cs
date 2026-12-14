@@ -147,8 +147,8 @@ internal sealed class ConflictAdminCoordinator(
     /// <summary>
     /// Исправление места при разборе конфликта — действие администратора над местом конфликта по общему плану;
     /// «Назначить» отдаёт место автору конфликта. Возвращает запись истории исправления или код отказа: недопустимое
-    /// исправление — <c>transition_not_allowed</c> или <c>spot_not_allowed</c>. Вопрос владельцу при уже открытом
-    /// вопросе о том же занятии не задаётся заново: исправлением служит прежний вопрос.
+    /// исправление — <c>transition_not_allowed</c> или <c>spot_not_allowed</c>; вопрос владельцу при уже открытом
+    /// вопросе о том же занятии ничего не меняет — тоже <c>transition_not_allowed</c>.
     /// </summary>
     private async Task<(Guid? CorrectionHistoryId, string? Denial)> ApplyCorrectionAsync(
         ScenarioScope scope,
@@ -171,17 +171,14 @@ internal sealed class ConflictAdminCoordinator(
         var action = AdminAction.Create(admin.Id, spot.Id, kind, reason);
         var plan = AdminCorrectionPlan.Plan(
             adminRules, action, snapshot.Facts(spot), assignee is null ? null : snapshot.Actor(assignee));
-        switch (plan.Outcome)
-        {
-            case AdminCorrectionOutcome.Denied:
-                return (null, SpotDenialCodes.ForAdmin(plan.Denial!.Value));
-            case AdminCorrectionOutcome.NoChange:
-                return (null, CoordinationErrorCodes.TransitionNotAllowed);
-        }
+        if (AdminCorrectionPlan.DenialCode(plan) is { } denialCode)
+            return (null, denialCode);
 
+        // Вопрос о том же занятии уже открыт: повторный вопрос ничего не меняет, а ссылаться на чужую прежнюю запись
+        // решение не должно.
         if (plan.Outcome == AdminCorrectionOutcome.AskOwner
-            && await questions.FindOpenAboutCurrentAsync(spot, ct) is { } asked)
-            return (asked.HistoryId, null);
+            && await questions.FindOpenAboutCurrentAsync(spot, ct) is not null)
+            return (null, CoordinationErrorCodes.TransitionNotAllowed);
 
         var change = await spotChanges.ApplyAdminAsync(scope, snapshot, admin, action.Id, plan, assignee, ct);
         return (change.HistoryId

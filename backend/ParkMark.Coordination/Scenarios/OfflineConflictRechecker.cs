@@ -2,6 +2,7 @@ using ParkMark.BusinessLogic.Access;
 using ParkMark.BusinessLogic.Offline;
 using ParkMark.BusinessLogic.Parking;
 using ParkMark.DataAccess.Interfaces;
+using ParkMark.Models.Entity;
 
 namespace ParkMark.Coordination.Scenarios;
 
@@ -68,7 +69,7 @@ internal sealed class OfflineConflictRechecker(
     /// <summary>Открытый вопрос владельцу занятия места: вопрос администратора, иначе ночной.</summary>
     private async Task<OccupancyQuestion?> OpenQuestionAsync(
         ParkingSnapshot snapshot,
-        Models.Entity.ParkingSpot spot,
+        ParkingSpot spot,
         CancellationToken ct)
     {
         var admin = await questions.FindOpenAdminAsync(spot.Id, ct);

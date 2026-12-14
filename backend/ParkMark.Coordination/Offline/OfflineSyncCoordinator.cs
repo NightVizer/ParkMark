@@ -64,7 +64,8 @@ internal sealed class OfflineSyncCoordinator(
 
         var user = await users.GetByIdAsync(userId, ct);
         if (user is null)
-            // Пользователя удалили во время приёма: действие без прав, сохранить его без пользователя нельзя.
+            // Пользователя удалили во время приёма: действие без прав, а сохранить его без пользователя не даёт внешний
+            // ключ, поэтому отметка не сохраняется.
             return Outcome(command, SyncResult.Rejected, CoordinationErrorCodes.Forbidden);
 
         var snapshot = await snapshots.ReadForChangeAsync(ct);
@@ -127,7 +128,7 @@ internal sealed class OfflineSyncCoordinator(
         Guid userId,
         OfflineEventCommand command)
     {
-        if (stored.UserId != userId || stored.SpotId != command.SpotId || stored.Status != command.Action)
+        if (!ClientEventRepeat.IsSameAction(stored, userId, command.SpotId, command.Action))
             return Outcome(command, SyncResult.Rejected, CoordinationErrorCodes.ValidationFailed);
 
         var result = stored.SyncResult

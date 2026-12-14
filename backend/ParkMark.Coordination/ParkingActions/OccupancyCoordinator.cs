@@ -181,7 +181,7 @@ internal sealed class OccupancyCoordinator(
         ParkingSnapshot snapshot,
         DateTimeOffset now)
     {
-        if (stored.UserId != userId || stored.SpotId != spotId || stored.Status != action)
+        if (!ClientEventRepeat.IsSameAction(stored, userId, spotId, action))
             return Fail(CoordinationErrorCodes.ValidationFailed);
 
         var spot = snapshot.FindSpot(spotId);

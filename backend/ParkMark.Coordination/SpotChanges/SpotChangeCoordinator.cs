@@ -223,7 +223,13 @@ internal sealed class SpotChangeCoordinator(
                         scope,
                         snapshot.Parking.Id,
                         new ConflictResolutionEvent(
-                            spot, previous, conflict.Action, conflict.ConflictHistoryId, null, null, null),
+                            spot,
+                            previous,
+                            conflict.Action,
+                            conflict.ConflictHistoryId,
+                            AdminId: null,
+                            Reason: null,
+                            CorrectionHistoryId: null),
                         ct);
                     await notifications.AddForConflictAsync(
                         scope, recheck.Decision, EventKeys.ConflictResolved(conflict.ConflictHistoryId), historyId, ct);

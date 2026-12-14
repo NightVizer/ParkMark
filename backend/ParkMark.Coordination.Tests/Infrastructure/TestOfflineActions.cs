@@ -130,7 +130,7 @@ public static class TestOfflineActions
             .ToArray();
     }
 
-    /// <summary>Все записи истории по времени: тест проверяет, что повтор ничего не записал.</summary>
+    /// <summary>Число всех записей истории: тест проверяет, что повтор ничего не записал.</summary>
     public static async Task<int> CountHistoryAsync(this CoordinationTestHost host)
     {
         await using var scope = host.CreateScope();

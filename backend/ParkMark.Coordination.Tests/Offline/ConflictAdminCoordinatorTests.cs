@@ -339,6 +339,28 @@ public sealed class ConflictAdminCoordinatorTests(PostgresDatabase database) : I
     }
 
     /// <summary>
+    /// Проверяет, что исправление «Освободить» с вопросом владельцу при уже открытом вопросе о том же занятии ничего не
+    /// меняет — <c>transition_not_allowed</c>: решение не ссылается на чужой прежний вопрос, конфликт остаётся открытым.
+    /// </summary>
+    [Fact]
+    public async Task AskingOwnerAgainAsCorrectionIsRefused()
+    {
+        var admin = await _host.RegisterAsync("ADM001");
+        var occupant = await _host.RegisterAsync("EMP001");
+        var author = await _host.RegisterAsync("EMP002");
+        var spotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(occupant.Id, spotId);
+        var conflict = await _host.RegisterOccupyConflictAsync(author.Id, spotId, admin.Id);
+        await _host.AdminReleaseSpotAsync(admin.Id, spotId);
+
+        var result = await _host.ResolveConflictAsync(admin.Id, conflict.HistoryId, AdminActionKind.Release);
+
+        Assert.Equal(CoordinationErrorCodes.TransitionNotAllowed, result.Error?.Code);
+        Assert.False((await _host.GetConflictAsync(admin.Id, conflict.HistoryId)).Resolved);
+        Assert.Single(await _host.GetAdminHistoryAsync());
+    }
+
+    /// <summary>
     /// Проверяет, что исправление «Назначить» места для людей с инвалидностью автору без метки —
     /// <c>spot_not_allowed</c>, конфликт остаётся открытым.
     /// </summary>

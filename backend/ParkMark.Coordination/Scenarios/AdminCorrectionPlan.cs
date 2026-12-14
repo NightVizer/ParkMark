@@ -34,4 +34,20 @@ internal static class AdminCorrectionPlan
             var kind => throw new InvalidOperationException($"Вид действия {kind} не бывает у действия над местом.")
         };
     }
+
+    /// <summary>
+    /// Код отказа плана или <see langword="null"/>, если план применим: отказ правил — по
+    /// <see cref="SpotDenialCodes.ForAdmin"/>, действие без изменения — <c>transition_not_allowed</c>.
+    /// </summary>
+    public static string? DenialCode(AdminCorrectionDecision plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        return plan.Outcome switch
+        {
+            AdminCorrectionOutcome.Denied => SpotDenialCodes.ForAdmin(plan.Denial!.Value),
+            AdminCorrectionOutcome.NoChange => CoordinationErrorCodes.TransitionNotAllowed,
+            _ => null
+        };
+    }
 }

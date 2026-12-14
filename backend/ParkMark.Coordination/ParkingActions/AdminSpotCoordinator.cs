@@ -112,13 +112,8 @@ internal sealed class AdminSpotCoordinator(
             var action = AdminAction.Create(admin.Id, spot.Id, kind, reason);
             var decision = AdminCorrectionPlan.Plan(
                 rules, action, snapshot.Facts(spot), assignee is null ? null : snapshot.Actor(assignee));
-            switch (decision.Outcome)
-            {
-                case AdminCorrectionOutcome.Denied:
-                    return Fail(SpotDenialCodes.ForAdmin(decision.Denial!.Value));
-                case AdminCorrectionOutcome.NoChange:
-                    return Fail(CoordinationErrorCodes.TransitionNotAllowed);
-            }
+            if (AdminCorrectionPlan.DenialCode(decision) is { } denialCode)
+                return Fail(denialCode);
 
             if (decision.Outcome == AdminCorrectionOutcome.AskOwner
                 && await questions.FindOpenAboutCurrentAsync(spot, token) is { } asked)

@@ -56,7 +56,7 @@ public class HistoryRepository : IHistoryRepository
         var resolutions = _parkMarkDbContext.OccupancyEventHistoryDetails;
         query = open switch
         {
-            true => query.Where(entry => !resolutions.Any(details => details.ResolvesHistoryId == entry.Id)),
+            true => OpenOnly(query),
             false => query.Where(entry => resolutions.Any(details => details.ResolvesHistoryId == entry.Id)),
             null => query
         };
@@ -76,10 +76,8 @@ public class HistoryRepository : IHistoryRepository
         Guid spotId, DateTimeOffset since, CancellationToken ct = default)
     {
         var from = since.ToUniversalTime();
-        return await WithDetails(Conflicts())
-            .Where(entry => entry.OccupancyDetails!.SpotId == spotId
-                && entry.CreatedAt >= from
-                && !_parkMarkDbContext.OccupancyEventHistoryDetails.Any(details => details.ResolvesHistoryId == entry.Id))
+        return await WithDetails(OpenOnly(Conflicts()))
+            .Where(entry => entry.OccupancyDetails!.SpotId == spotId && entry.CreatedAt >= from)
             .OrderBy(entry => entry.CreatedAt)
             .ThenBy(entry => entry.Id)
             .ToListAsync(ct);
@@ -87,6 +85,11 @@ public class HistoryRepository : IHistoryRepository
 
     private IQueryable<HistoryEntry> Conflicts() =>
         _parkMarkDbContext.HistoryEntries.Where(entry => entry.ActionType == HistoryActionType.OfflineConflictDetected);
+
+    /// <summary>Только конфликты без записи разрешения, которая на них ссылается.</summary>
+    private IQueryable<HistoryEntry> OpenOnly(IQueryable<HistoryEntry> conflicts) =>
+        conflicts.Where(entry => !_parkMarkDbContext.OccupancyEventHistoryDetails
+            .Any(details => details.ResolvesHistoryId == entry.Id));
 
     private static IQueryable<HistoryEntry> WithDetails(IQueryable<HistoryEntry> query) =>
         query
