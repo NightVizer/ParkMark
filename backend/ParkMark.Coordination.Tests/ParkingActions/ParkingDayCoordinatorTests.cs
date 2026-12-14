@@ -165,16 +165,21 @@ public sealed class ParkingDayCoordinatorTests(PostgresDatabase database) : IAsy
     }
 
     /// <summary>
-    /// Проверяет, что после простоя выполняется одна пропущенная полночь, а следующее задание ставится на ближайшую
+    /// Проверяет, что после простоя выполняется одна пропущенная полночь — последняя наступившая, а не та, на которую
+    /// стояло задание: спрашиваются и занятия, начатые во время простоя до неё. Следующее задание ставится на ближайшую
     /// полночь после текущего момента.
     /// </summary>
     [Fact]
-    public async Task AfterDowntimeOnlyOneMissedMidnightRuns()
+    public async Task AfterDowntimeOnlyLatestMissedMidnightRuns()
     {
         var user = await _host.RegisterAsync("EMP001");
+        var other = await _host.RegisterAsync("EMP002");
         var spotId = await _host.AddSpotAsync();
+        var duringDowntimeSpotId = await _host.AddSpotAsync();
         await _host.OccupyAsync(user.Id, spotId);
         await _host.ProcessDueMidnightsAsync();
+        _host.SetTime(FirstMidnight.AddDays(1).AddHours(10));
+        await _host.OccupyAsync(other.Id, duringDowntimeSpotId);
         _host.SetTime(FirstMidnight.AddDays(3).AddHours(5));
 
         var afterDowntime = await _host.ProcessDueMidnightsAsync();
@@ -190,11 +195,35 @@ public sealed class ParkingDayCoordinatorTests(PostgresDatabase database) : IAsy
         Assert.Equal(new DueRunReport(1, 0, 0), next);
         Assert.Equal(2, (await _host.GetNightHistoryAsync(spotId)).Count);
         Assert.Equal(2, (await _host.NotificationsOfAsync(user.Id)).Count);
+        Assert.Equal(2, (await _host.GetNightHistoryAsync(duringDowntimeSpotId)).Count);
+    }
+
+    /// <summary>
+    /// Проверяет, что ночной вопрос после простоя задан в последнюю полночь: повтор этой же полуночи (второе задание
+    /// кладётся через репозиторий) ничего не меняет — ни второй записи, ни второго уведомления.
+    /// </summary>
+    [Fact]
+    public async Task QuestionAfterDowntimeBelongsToLatestMidnight()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var spotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(user.Id, spotId);
+        await _host.ProcessDueMidnightsAsync();
+        _host.SetTime(FirstMidnight.AddDays(3).AddHours(5));
+        await _host.ProcessDueMidnightsAsync();
+        await _host.AddMidnightTriggerAsync(FirstMidnight.AddDays(3));
+
+        var repeated = await _host.ProcessDueMidnightsAsync();
+
+        Assert.Equal(new DueRunReport(1, 0, 0), repeated);
+        Assert.Single(await _host.GetNightHistoryAsync(spotId));
+        Assert.Single(await _host.NotificationsOfAsync(user.Id));
     }
 
     /// <summary>
     /// Проверяет, что каждая полночь обрабатывается в своей транзакции: сломанное задание — полночь другой парковки —
-    /// журналируется, остаётся ожидающим и не мешает своей полуночи.
+    /// журналируется, не мешает своей полуночи и остаётся ожидающим: следующий запуск его откладывает, а через минуту
+    /// оно пробуется снова.
     /// </summary>
     [Fact]
     public async Task FailedMidnightIsLoggedAndStaysPending()
@@ -210,9 +239,12 @@ public sealed class ParkingDayCoordinatorTests(PostgresDatabase database) : IAsy
 
         var first = await _host.ProcessDueMidnightsAsync();
         var second = await _host.ProcessDueMidnightsAsync();
+        _host.SetTime(FirstMidnight.AddMinutes(1));
+        var afterDelay = await _host.ProcessDueMidnightsAsync();
 
         Assert.Equal(new DueRunReport(1, 0, 1), first);
-        Assert.Equal(new DueRunReport(0, 0, 1), second);
+        Assert.Equal(new DueRunReport(0, 0, 0), second);
+        Assert.Equal(new DueRunReport(0, 0, 1), afterDelay);
         Assert.Equal(SpotStatus.Questioned, (await _host.GetSpotAsync(user.Id, spotId)).Status);
         var failures = _host.Log.Entries
             .Where(e => Equals(e.Properties.GetValueOrDefault("EventCode"), "parking-day.midnight-failed"))

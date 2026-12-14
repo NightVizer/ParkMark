@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.Coordination.History;
 using ParkMark.Coordination.Notifications;
@@ -7,7 +6,6 @@ using ParkMark.Coordination.SpotChanges;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
-using ParkMark.Utility.Logging;
 
 namespace ParkMark.Coordination.Bookings;
 
@@ -30,10 +28,7 @@ internal sealed class BookingCoordinator(
     ISpotChangeCoordinator spotChanges,
     IHistoryRecorder history,
     INotificationOutbox notifications,
-    ILogContextScopeFactory logScopes,
-    IOptions<CoordinationOptions> options,
-    TimeProvider time,
-    IAppLogger<BookingCoordinator> log) : IBookingCoordinator
+    DueTriggerBatch dueBatch) : IBookingCoordinator
 {
     /// <inheritdoc />
     public Task<ScenarioResult<BookingView>> CreateAsync(Guid userId, CancellationToken ct) =>
@@ -233,32 +228,14 @@ internal sealed class BookingCoordinator(
         }, ct);
 
     /// <inheritdoc />
-    public async Task<DueRunReport> ProcessDueDeadlinesAsync(CancellationToken ct)
-    {
-        var due = await scheduler.GetDueAsync(SchedulerJobType.BookingDeadline, time.GetUtcNow(), ct);
-        int handled = 0, skipped = 0, failed = 0;
-        foreach (var trigger in due.Take(Math.Max(1, options.Value.DueBatchSize)))
-        {
-            using var logScope = logScopes.Begin(jobId: trigger.Id.ToString());
-            try
-            {
-                var outcome = await ProcessDeadlineAsync(trigger.Id, ct);
-                if (outcome == DueItemOutcome.Handled)
-                    handled++;
-                else
-                    skipped++;
-            }
-            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
-            {
-                failed++;
-                log.Log(LogSeverity.Error, new LogEntry(
-                    "booking.deadline-failed",
-                    "Срок брони не обработан; задание остаётся ожидающим и повторится"), e);
-            }
-        }
-
-        return new DueRunReport(handled, skipped, failed);
-    }
+    public Task<DueRunReport> ProcessDueDeadlinesAsync(CancellationToken ct) =>
+        dueBatch.RunAsync(
+            SchedulerJobType.BookingDeadline,
+            (triggerId, _, token) => ProcessDeadlineAsync(triggerId, token),
+            new DueFailureLog(
+                "booking.deadline-failed",
+                "Срок брони не обработан; задание остаётся ожидающим и повторится позже"),
+            ct);
 
     /// <summary>Одно задание срока в своей транзакции: задание перечитывается под блокировкой парковки.</summary>
     private async Task<DueItemOutcome> ProcessDeadlineAsync(Guid triggerId, CancellationToken ct)

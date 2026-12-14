@@ -15,6 +15,18 @@ public class ScheduledTrigger
 
     public SchedulerStatus Status { get; private set; }
 
+    /// <summary>Сколько раз выполнение задания подряд завершилось ошибкой.</summary>
+    public int FailedAttempts { get; private set; }
+
+    /// <summary>
+    /// После ошибки задание не выполняется раньше этого момента (UTC); <see langword="null"/>, если ошибок не было.
+    /// Срок задания <see cref="RunAt"/> при этом не меняется: от него зависит смысл задания.
+    /// </summary>
+    public DateTimeOffset? RetryAfter { get; private set; }
+
+    /// <summary>Наибольшая задержка повтора после ошибки.</summary>
+    public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromHours(1);
+
     public Guid TargetId => (JobType switch
     {
         SchedulerJobType.BookingDeadline => _bookingId,
@@ -57,7 +69,23 @@ public class ScheduledTrigger
     }
 
     /// <summary>Проверяет, наступил ли срок запуска ожидающего задания.</summary>
-    public bool IsDue(DateTimeOffset now) => Status == SchedulerStatus.Pending && RunAt <= now;
+    public bool IsDue(DateTimeOffset now) =>
+        Status == SchedulerStatus.Pending && RunAt <= now && (RetryAfter is null || RetryAfter <= now);
+
+    /// <summary>
+    /// Записывает ошибку выполнения ожидающего задания: следующая попытка — не раньше чем через минуту после первой
+    /// ошибки, и задержка удваивается с каждой следующей, но не превышает <see cref="MaxRetryDelay"/>.
+    /// </summary>
+    public void RecordFailure(DateTimeOffset at)
+    {
+        if (Status != SchedulerStatus.Pending)
+            return;
+
+        FailedAttempts++;
+        var minutes = Math.Pow(2, Math.Min(FailedAttempts - 1, 10));
+        var delay = TimeSpan.FromMinutes(Math.Min(minutes, MaxRetryDelay.TotalMinutes));
+        RetryAfter = (at + delay).ToUniversalTime();
+    }
 
     /// <summary>Возвращает тип задания и идентификатор его цели.</summary>
     public (SchedulerJobType JobType, Guid Id) GetTarget() => (JobType, TargetId);

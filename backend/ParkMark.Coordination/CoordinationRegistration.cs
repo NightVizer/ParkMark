@@ -33,6 +33,7 @@ public static class CoordinationRegistration
             new ConfigurationChangeTokenSource<CoordinationOptions>(section)));
         services.TryAddScoped<ScenarioRunner>();
         services.TryAddScoped<ParkingSnapshotReader>();
+        services.TryAddScoped<DueTriggerBatch>();
         services.TryAddSingleton<ParkingCalendar>();
         services.TryAddScoped<BookingLifecycle>();
         services.TryAddScoped<OccupancyQuestionStore>();

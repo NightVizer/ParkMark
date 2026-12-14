@@ -546,7 +546,8 @@ internal sealed class SpotChangeCoordinator(
     /// <summary>
     /// Применяет план перераспределения по поводу <paramref name="trigger"/>: новое закрепление, уход в виртуальную
     /// очередь без смены статуса, отмена «Мест нет» с уведомлением. Статус перенесённой брони не меняется и в историю
-    /// не пишется. Возвращает <see langword="true"/>, если отмена сняла скрытое закрепление.
+    /// не пишется. Вытесненная бронь прошедшего дня, ещё не истекшая, только теряет закрепление. Возвращает
+    /// <see langword="true"/>, если отмена сняла скрытое закрепление.
     /// </summary>
     private async Task<bool> RebalanceAsync(
         ScenarioScope scope,
@@ -555,7 +556,18 @@ internal sealed class SpotChangeCoordinator(
         RebalanceTrigger trigger,
         CancellationToken ct)
     {
-        var plan = spotChangeRules.Rebalance(snapshot.BookingState(scope.Now), displaced, trigger, scope.Now);
+        var state = snapshot.BookingState(scope.Now);
+        var displacedToday = new HashSet<Guid>();
+        foreach (var bookingId in displaced)
+        {
+            if (state.Waiting.Any(waiting => waiting.Booking.Id == bookingId))
+                displacedToday.Add(bookingId);
+            else
+                // Бронь прошедшего дня ждёт истечения по своему сроку: место ей уже не нужно, закрепление просто снимается.
+                BookingIn(snapshot, bookingId).ReleaseHold();
+        }
+
+        var plan = spotChangeRules.Rebalance(state, displacedToday, trigger, scope.Now);
         var holdReleased = false;
         foreach (var decision in plan)
         {

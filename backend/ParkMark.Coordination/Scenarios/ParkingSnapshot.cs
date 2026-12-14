@@ -49,15 +49,16 @@ internal sealed class ParkingSnapshot(
     }
 
     /// <summary>
-    /// Снимок для правил брони на местный день момента <paramref name="dayOf"/>: места с закреплениями и брони,
-    /// ожидающие прибытия, с владельцами. Для команды по брони день — день её создания: бронь, пережившая полночь
-    /// своего дня, истекает.
+    /// Снимок для правил брони на местный день момента <paramref name="dayOf"/>: места с закреплениями и брони этого
+    /// дня, ожидающие прибытия, с владельцами. Для команды по брони день — день её создания: бронь, пережившая полночь
+    /// своего дня, истекает. Брони прошедших дней, чей срок ещё не обработан, в очередь нового дня не попадают (риск
+    /// Р3), но их скрытые закрепления остаются в фактах мест до истечения.
     /// </summary>
     public BookingSnapshot BookingState(DateTimeOffset dayOf)
     {
         var day = calendar.LocalDay(Parking, dayOf);
         var waiting = _bookings
-            .Where(booking => booking.IsPendingArrival)
+            .Where(booking => booking.IsPendingArrival && calendar.LocalDay(Parking, booking.CreatedAt) == day)
             .Select(booking => new WaitingBooking(booking, OwnerOf(booking)))
             .ToArray();
         return new BookingSnapshot(Parking.Id, day, calendar.MidnightUtc(Parking, day), AllFacts(), waiting);

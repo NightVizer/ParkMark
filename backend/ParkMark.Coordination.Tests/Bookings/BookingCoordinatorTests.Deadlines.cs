@@ -168,26 +168,28 @@ public sealed partial class BookingCoordinatorTests
 
     /// <summary>
     /// Проверяет, что ошибка одного задания журналируется с идентификатором задания, не мешает остальным, а само
-    /// задание остаётся ожидающим и снова пробуется при следующем запуске. Ошибку даёт бронь чужой парковки: её
-    /// срок нельзя обработать на снимке парковки MVP.
+    /// задание остаётся ожидающим: следующий запуск его откладывает, а через минуту оно пробуется снова. Ошибку даёт
+    /// бронь чужой парковки: её срок нельзя обработать на снимке парковки MVP.
     /// </summary>
     [Fact]
-    public async Task FailedDeadlineIsLoggedAndStaysPending()
+    public async Task FailedDeadlineIsLoggedAndRetriedAfterDelay()
     {
         var broken = await _host.RegisterAsync("EMP001");
         var user = await _host.RegisterAsync("EMP002");
         await _host.AddSpotAsync();
-        var otherParking = new Parking("Другая парковка", "Europe/Moscow", "Ул. Другая, 2");
-        await _host.SeedAsync(services => services.GetRequiredService<IParkingRepository>().AddAsync(otherParking));
+        var otherParking = await AddOtherParkingAsync(_host);
         await _host.AddBookingWithDeadlineAsync(broken.Id, FirstDeadline.AddSeconds(-1), parkingId: otherParking.Id);
         await _host.CreateAcceptedBookingAsync(user.Id);
         _host.SetTime(FirstDeadline);
 
         var first = await _host.ProcessDueDeadlinesAsync();
         var second = await _host.ProcessDueDeadlinesAsync();
+        _host.SetTime(FirstDeadline.AddMinutes(1));
+        var afterDelay = await _host.ProcessDueDeadlinesAsync();
 
         Assert.Equal(new DueRunReport(1, 0, 1), first);
-        Assert.Equal(new DueRunReport(0, 0, 1), second);
+        Assert.Equal(new DueRunReport(0, 0, 0), second);
+        Assert.Equal(new DueRunReport(0, 0, 1), afterDelay);
         Assert.True((await _host.GetCurrentBookingAsync(user.Id))!.ExtensionOffered);
         var failures = _host.Log.Entries
             .Where(e => Equals(e.Properties.GetValueOrDefault("EventCode"), "booking.deadline-failed"))
@@ -198,5 +200,63 @@ public sealed partial class BookingCoordinatorTests
             Assert.Equal(LogLevel.Error, entry.Level);
             Assert.NotNull(entry.Properties.GetValueOrDefault("JobId"));
         });
+    }
+
+    /// <summary>
+    /// Проверяет, что сломанные задания, которых не меньше размера пачки, не занимают каждую пачку (риск Р1): после
+    /// неудачи они откладываются, и следующий запуск обрабатывает наступивший срок исправной брони.
+    /// </summary>
+    [Fact]
+    public async Task BrokenDeadlinesDoNotCrowdOutDueOnes()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(
+            database, settings: new Dictionary<string, string?> { ["Coordination:DueBatchSize"] = "2" });
+        var broken = await host.RegisterAsync("EMP001");
+        var other = await host.RegisterAsync("EMP002");
+        var user = await host.RegisterAsync("EMP003");
+        await host.AddSpotAsync();
+        var otherParking = await AddOtherParkingAsync(host);
+        await host.AddBookingWithDeadlineAsync(broken.Id, FirstDeadline.AddSeconds(-2), parkingId: otherParking.Id);
+        await host.AddBookingWithDeadlineAsync(other.Id, FirstDeadline.AddSeconds(-1), parkingId: otherParking.Id);
+        await host.CreateAcceptedBookingAsync(user.Id);
+        host.SetTime(FirstDeadline);
+
+        var first = await host.ProcessDueDeadlinesAsync();
+        var second = await host.ProcessDueDeadlinesAsync();
+
+        Assert.Equal(new DueRunReport(0, 0, 2), first);
+        Assert.Equal(new DueRunReport(1, 0, 0), second);
+        Assert.True((await host.GetCurrentBookingAsync(user.Id))!.ExtensionOffered);
+    }
+
+    /// <summary>
+    /// Проверяет, что задание, падающее раз за разом, откладывается всё дольше: после второй неудачи — на две минуты,
+    /// а не на одну.
+    /// </summary>
+    [Fact]
+    public async Task RepeatedlyFailingDeadlineIsPostponedLonger()
+    {
+        var broken = await _host.RegisterAsync("EMP001");
+        var otherParking = await AddOtherParkingAsync(_host);
+        await _host.AddBookingWithDeadlineAsync(broken.Id, FirstDeadline, parkingId: otherParking.Id);
+        _host.SetTime(FirstDeadline);
+        await _host.ProcessDueDeadlinesAsync();
+        _host.SetTime(FirstDeadline.AddMinutes(1));
+        await _host.ProcessDueDeadlinesAsync();
+
+        _host.SetTime(FirstDeadline.AddMinutes(2));
+        var beforeSecondDelay = await _host.ProcessDueDeadlinesAsync();
+        _host.SetTime(FirstDeadline.AddMinutes(3));
+        var afterSecondDelay = await _host.ProcessDueDeadlinesAsync();
+
+        Assert.Equal(new DueRunReport(0, 0, 0), beforeSecondDelay);
+        Assert.Equal(new DueRunReport(0, 0, 1), afterSecondDelay);
+    }
+
+    private static async Task<Parking> AddOtherParkingAsync(CoordinationTestHost host)
+    {
+        var otherParking = new Parking("Другая парковка", "Europe/Moscow", "Ул. Другая, 2");
+        await host.SeedAsync(services => services.GetRequiredService<IParkingRepository>().AddAsync(otherParking));
+        return otherParking;
     }
 }

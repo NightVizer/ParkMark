@@ -39,13 +39,16 @@ public class ScheduledTriggerRepository : ISchedulerRepository
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<ScheduledTrigger>> GetDueAsync(
-        SchedulerJobType jobType, DateTimeOffset now, CancellationToken ct = default)
+        SchedulerJobType jobType, DateTimeOffset now, int? limit = null, CancellationToken ct = default)
     {
         var nowUTC = now.ToUniversalTime();
 
-        return await _parkMarkDbContext.ScheduledTriggers
+        var due = _parkMarkDbContext.ScheduledTriggers
             .Where(x => x.JobType == jobType && x.Status == SchedulerStatus.Pending
-            && x.RunAt <= nowUTC).OrderBy(x => x.RunAt).ToListAsync(ct);
+                && x.RunAt <= nowUTC && (x.RetryAfter == null || x.RetryAfter <= nowUTC))
+            .OrderBy(x => x.RetryAfter ?? x.RunAt)
+            .ThenBy(x => x.RunAt);
+        return await (limit is { } max ? due.Take(max) : due).ToListAsync(ct);
     }
 
     /// <inheritdoc />

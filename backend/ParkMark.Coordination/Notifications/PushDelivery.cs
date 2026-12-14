@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using ParkMark.BusinessLogic.Notifications;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess.Interfaces;
@@ -25,9 +24,7 @@ internal sealed class PushDelivery(
     ISchedulerRepository scheduler,
     IDeliveryRetryRules retryRules,
     IWebPushSender push,
-    ILogContextScopeFactory logScopes,
-    IOptions<CoordinationOptions> options,
-    TimeProvider time,
+    DueTriggerBatch dueBatch,
     IAppLogger<PushDelivery> log)
 {
     /// <summary>
@@ -62,32 +59,14 @@ internal sealed class PushDelivery(
     }
 
     /// <summary>Наступившие повторы доставки пачкой, каждая попытка в своих транзакциях.</summary>
-    public async Task<DueRunReport> ProcessDueRetriesAsync(CancellationToken ct)
-    {
-        var due = await scheduler.GetDueAsync(SchedulerJobType.NotificationRetry, time.GetUtcNow(), ct);
-        int handled = 0, skipped = 0, failed = 0;
-        foreach (var trigger in due.Take(Math.Max(1, options.Value.DueBatchSize)))
-        {
-            using var logScope = logScopes.Begin(jobId: trigger.Id.ToString());
-            try
-            {
-                var outcome = await DeliverAsync(trigger.TargetId, trigger.Id, beforeDue: false, ct);
-                if (outcome == DueItemOutcome.Handled)
-                    handled++;
-                else
-                    skipped++;
-            }
-            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
-            {
-                failed++;
-                log.Log(LogSeverity.Error, new LogEntry(
-                    "push.retry-failed",
-                    "Повтор доставки не выполнен; задание остаётся ожидающим и повторится"), e);
-            }
-        }
-
-        return new DueRunReport(handled, skipped, failed);
-    }
+    public Task<DueRunReport> ProcessDueRetriesAsync(CancellationToken ct) =>
+        dueBatch.RunAsync(
+            SchedulerJobType.NotificationRetry,
+            (triggerId, notificationId, token) => DeliverAsync(notificationId, triggerId, beforeDue: false, token),
+            new DueFailureLog(
+                "push.retry-failed",
+                "Повтор доставки не выполнен; задание остаётся ожидающим и повторится позже"),
+            ct);
 
     /// <summary>
     /// Одна попытка доставки по заданию повтора <paramref name="triggerId"/>. <paramref name="beforeDue"/> — первая

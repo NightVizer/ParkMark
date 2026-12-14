@@ -17,9 +17,14 @@ public interface ISchedulerRepository
     /// <summary>Возвращает задания планировщика с указанным статусом.</summary>
     Task<IReadOnlyList<ScheduledTrigger>> GetBySchedulerStatusAsync(SchedulerStatus status, CancellationToken ct = default);
 
-    /// <summary>Возвращает ожидающие задания указанного типа со сроком запуска не позже <paramref name="now"/>.</summary>
+    /// <summary>
+    /// Возвращает ожидающие задания указанного типа со сроком запуска не позже <paramref name="now"/>, кроме отложенных
+    /// после ошибки до более позднего момента. Порядок — по моменту, с которого задание можно выполнять (срок или конец
+    /// отсрочки после ошибки): задания после ошибок не вытесняют наступившие раньше. Не больше <paramref name="limit"/>,
+    /// если он задан.
+    /// </summary>
     Task<IReadOnlyList<ScheduledTrigger>> GetDueAsync(
-        SchedulerJobType jobType, DateTimeOffset now, CancellationToken ct = default);
+        SchedulerJobType jobType, DateTimeOffset now, int? limit = null, CancellationToken ct = default);
 
     /// <summary>
     /// Заменяет задание срока брони новым в текущей транзакции. Прежнее задание модель уже закрыла (Handled или

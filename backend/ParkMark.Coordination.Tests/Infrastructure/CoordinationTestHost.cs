@@ -29,7 +29,10 @@ public sealed class CoordinationTestHost : IAsyncDisposable
     private readonly string _connectionString;
     private int _floorCount;
 
-    private CoordinationTestHost(string connectionString, Action<IServiceCollection>? configure)
+    private CoordinationTestHost(
+        string connectionString,
+        Action<IServiceCollection>? configure,
+        IReadOnlyDictionary<string, string?>? settings)
     {
         _connectionString = connectionString;
         ParkingId = Guid.NewGuid();
@@ -43,6 +46,7 @@ public sealed class CoordinationTestHost : IAsyncDisposable
             {
                 ["Coordination:ParkingId"] = ParkingId.ToString()
             })
+            .AddInMemoryCollection(settings ?? new Dictionary<string, string?>())
             .Build();
 
         var services = new ServiceCollection();
@@ -86,14 +90,16 @@ public sealed class CoordinationTestHost : IAsyncDisposable
 
     /// <summary>
     /// Поднимает приложение на новой чистой базе и создаёт в ней парковку MVP. <paramref name="initialSpots"/> —
-    /// места этажа «0», созданные вместе с парковкой: только так сохраняются метки мест.
+    /// места этажа «0», созданные вместе с парковкой: только так сохраняются метки мест. <paramref name="settings"/> —
+    /// дополнительные настройки конфигурации, например «Coordination:DueBatchSize».
     /// </summary>
     public static async Task<CoordinationTestHost> StartAsync(
         PostgresDatabase database,
         Action<IServiceCollection>? configure = null,
-        IReadOnlyList<ParkingSpot>? initialSpots = null)
+        IReadOnlyList<ParkingSpot>? initialSpots = null,
+        IReadOnlyDictionary<string, string?>? settings = null)
     {
-        var host = new CoordinationTestHost(await database.CreateDatabaseAsync(), configure);
+        var host = new CoordinationTestHost(await database.CreateDatabaseAsync(), configure, settings);
         await host.SeedAsync(async services =>
         {
             var parking = new Parking(ParkingName, "Europe/Moscow", AlternativeAddress, id: host.ParkingId);
