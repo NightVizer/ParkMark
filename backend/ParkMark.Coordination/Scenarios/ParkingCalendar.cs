@@ -21,4 +21,8 @@ internal sealed class ParkingCalendar
         var localMidnight = day.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
         return new DateTimeOffset(localMidnight, zone.GetUtcOffset(localMidnight)).ToUniversalTime();
     }
+
+    /// <summary>Ближайшая полночь парковки строго после момента <paramref name="after"/>, в UTC.</summary>
+    public DateTimeOffset NextMidnightUtc(Parking parking, DateTimeOffset after) =>
+        MidnightUtc(parking, LocalDay(parking, after));
 }

@@ -63,6 +63,9 @@ public static class CoordinationErrorCodes
     /// <summary>Место занято не этим пользователем или не занято вовсе.</summary>
     public const string NotYourSpot = "not_your_spot";
 
+    /// <summary>Место не ждёт ответа на ночной вопрос: ответ устарел или вопроса не было.</summary>
+    public const string NightCheckNotPending = "night_check_not_pending";
+
     /// <summary>Открытого вопроса администратора о занятии места нет: ответ устарел или вопроса не было.</summary>
     public const string MoveQuestionNotPending = "move_question_not_pending";
 

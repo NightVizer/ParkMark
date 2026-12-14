@@ -1,15 +1,64 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using ParkMark.BusinessLogic.Parking;
 using ParkMark.DataAccess.Interfaces;
+using ParkMark.Models;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.Coordination.Scenarios;
 
 /// <summary>
 /// Хранилище вопросов администратора владельцам занятий в транзакции вызывающего сценария. Для правил ответа вопрос
-/// собирается в <see cref="OccupancyQuestion"/>. Ночной вопрос здесь не хранится: его выводит само место.
+/// собирается в <see cref="OccupancyQuestion"/>. Ночной вопрос отдельно не хранится: его выводит само место «под
+/// вопросом», а закрывает переход места (подтверждение или освобождение).
 /// </summary>
 internal sealed class OccupancyQuestionStore(IAdminQuestionRepository questions, ParkingCalendar calendar)
 {
+    /// <summary>Пространство имён UUID v5 ночных вопросов.</summary>
+    private static readonly Guid NightQuestionNamespace = new("6f1c2a52-9b7e-4d0e-8a43-3c5d1e0b7f29");
+
+    /// <summary>
+    /// Открытый ночной вопрос места или <see langword="null"/>, если место не «под вопросом». Вопрос выводится из места:
+    /// владелец — занимающий место, версия занятия — момент занятия, парковочный день — местный день вопроса.
+    /// </summary>
+    public OccupancyQuestion? FindOpenNight(ParkingSpot spot, Parking parking)
+    {
+        ArgumentNullException.ThrowIfNull(spot);
+        ArgumentNullException.ThrowIfNull(parking);
+
+        if (spot.Status != SpotStatus.Questioned
+            || ParkingSnapshot.OccupantOf(spot) is not { } ownerId
+            || spot.OccupiedAt is not { } occupiedAt
+            || spot.QuestionedAt is not { } questionedAt)
+            return null;
+
+        return new OccupancyQuestion(
+            NightQuestionId(spot.Id, occupiedAt),
+            spot.Id,
+            ownerId,
+            OccupancyQuestionKind.Night,
+            calendar.LocalDay(parking, questionedAt),
+            occupiedAt);
+    }
+
+    /// <summary>
+    /// Идентификатор ночного вопроса о занятии места: детерминированный UUID v5 места и версии занятия, одинаковый для
+    /// всех ночей одного занятия.
+    /// </summary>
+    public static Guid NightQuestionId(Guid spotId, DateTimeOffset occupancyVersion)
+    {
+        var name = Encoding.UTF8.GetBytes(
+            $"{spotId:N}:{occupancyVersion.UtcTicks.ToString(CultureInfo.InvariantCulture)}");
+        var data = new byte[16 + name.Length];
+        NightQuestionNamespace.TryWriteBytes(data, bigEndian: true, out _);
+        name.CopyTo(data, 16);
+        var hash = SHA1.HashData(data);
+        hash[6] = (byte)((hash[6] & 0x0F) | 0x50);
+        hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
+        return new Guid(hash.AsSpan(0, 16), bigEndian: true);
+    }
+
     /// <summary>
     /// Задаёт вопрос администратора <paramref name="adminId"/> владельцу занятия места <paramref name="spot"/> записью
     /// истории <paramref name="historyId"/>: версия занятия — момент занятия места, парковочный день — местный день

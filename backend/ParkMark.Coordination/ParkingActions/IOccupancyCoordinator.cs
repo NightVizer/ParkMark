@@ -29,6 +29,19 @@ public interface IOccupancyCoordinator
         CancellationToken ct);
 
     /// <summary>
+    /// Ответ владельца занятия на ночной вопрос: «ещё здесь» (<paramref name="stillHere"/>) продлевает занятие на
+    /// следующий день и снимает отметку «под вопросом» без уведомления, «уехал» освобождает место, завершает назначенную
+    /// бронь и уведомляет владельца об итоге. Ответить можно и после смены даты, пока то же занятие «под вопросом».
+    /// Место не ждёт ответа — <see cref="CoordinationErrorCodes.NightCheckNotPending"/>; отвечает не владелец занятия —
+    /// <see cref="CoordinationErrorCodes.NotYourSpot"/>; места нет — <see cref="CoordinationErrorCodes.SpotNotFound"/>.
+    /// </summary>
+    Task<ScenarioResult<OccupancyResultView>> AnswerNightCheckAsync(
+        Guid userId,
+        Guid spotId,
+        bool stillHere,
+        CancellationToken ct);
+
+    /// <summary>
     /// Ответ владельца занятия на вопрос администратора: «уберу» (<paramref name="willMove"/>) сразу освобождает место
     /// и завершает назначенную бронь, «нет» сохраняет занятие; в обоих случаях вопрос закрывается с ответом. Нет
     /// открытого вопроса о текущем занятии — <see cref="CoordinationErrorCodes.MoveQuestionNotPending"/>; отвечает не

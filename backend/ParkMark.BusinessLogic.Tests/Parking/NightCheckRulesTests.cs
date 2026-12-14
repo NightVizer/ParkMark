@@ -151,6 +151,26 @@ public sealed class NightCheckRulesTests
         }
     }
 
+    /// <summary>
+    /// Проверяет, что повтор второй полуночи без ответа ничего не меняет: отметка «под вопросом» запоминает время
+    /// вопроса каждой ночи, а не только первой (решение 21 доски координации, 2026-12-12). Иначе повтор спросил бы снова.
+    /// </summary>
+    [Fact]
+    public void RepeatedCheckOfSecondUnansweredMidnightIsUnchanged()
+    {
+        var ownerId = Guid.NewGuid();
+        var spot = TestSpots.QuestionedFor(ownerId);
+        var nextMidnight = TestSpots.Midnight.AddDays(1);
+        var nextDay = TestSpots.NightDay.AddDays(1);
+        var second = _rules.OpenNightCheck(spot, nextDay, nextMidnight);
+        spot.Spot.MarkQuestioned(second.QuestionAt!.Value);
+
+        var repeated = _rules.OpenNightCheck(spot, nextDay, nextMidnight);
+
+        Assert.Equal(NightOccupancyOutcome.NoChange, repeated.Outcome);
+        Assert.Equal(nextMidnight, spot.Spot.QuestionedAt);
+    }
+
     /// <summary>Проверяет, что без фактов о месте проверка не выполняется.</summary>
     [Fact]
     public void MissingSpotIsRejected()

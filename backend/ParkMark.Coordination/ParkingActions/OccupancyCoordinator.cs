@@ -10,8 +10,8 @@ namespace ParkMark.Coordination.ParkingActions;
 /// <summary>
 /// «Занял» и «Освободить» одним путём: блокировка парковки (её берёт исполнитель), снимок, повтор по идентификатору
 /// клиентского события, правило ручного действия, сохранённая отметка с первым результатом и согласование изменения
-/// места. Ответ владельца на вопрос администратора — тем же исполнителем: открытый вопрос места, правило ответа и
-/// согласование изменения места.
+/// места. Ответы владельца на ночной вопрос и на вопрос администратора — тем же исполнителем: открытый вопрос места,
+/// правило ответа и согласование изменения места.
 /// </summary>
 internal sealed class OccupancyCoordinator(
     ScenarioRunner runner,
@@ -38,6 +38,44 @@ internal sealed class OccupancyCoordinator(
         ManualActionCommand command,
         CancellationToken ct) =>
         RunManualAsync("occupancy.release", userId, spotId, command, OccupancyStatus.Release, ct);
+
+    /// <inheritdoc />
+    public Task<ScenarioResult<OccupancyResultView>> AnswerNightCheckAsync(
+        Guid userId,
+        Guid spotId,
+        bool stillHere,
+        CancellationToken ct) =>
+        runner.RunAsync<OccupancyResultView>("occupancy.night-answer", async (scope, token) =>
+        {
+            var user = await users.GetByIdAsync(userId, token);
+            if (user is null)
+                return Fail(CoordinationErrorCodes.Unauthenticated);
+
+            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var spot = snapshot.FindSpot(spotId);
+            if (spot is null)
+                return Fail(CoordinationErrorCodes.SpotNotFound);
+
+            var question = questions.FindOpenNight(spot, snapshot.Parking);
+            if (question is null)
+                return Fail(CoordinationErrorCodes.NightCheckNotPending);
+
+            var decision = replies.ResolveNightReply(snapshot.Facts(spot), question, user.Id, stillHere);
+            switch (decision.Outcome)
+            {
+                case NightOccupancyOutcome.Confirm or NightOccupancyOutcome.Release:
+                    await spotChanges.ApplyNightAsync(scope, snapshot, decision, token);
+                    break;
+                case NightOccupancyOutcome.Denied when decision.Denial == SpotRuleDenial.NotOwner:
+                    return Fail(CoordinationErrorCodes.NotYourSpot);
+                default:
+                    // Занятие сменилось или вопрос не того вида: ответ устарел.
+                    return Fail(CoordinationErrorCodes.NightCheckNotPending);
+            }
+
+            return ScenarioResult<OccupancyResultView>.Ok(
+                new OccupancyResultView(SyncResult.Accepted, null, snapshot.RefOf(spot), scope.Now));
+        }, ct);
 
     /// <inheritdoc />
     public Task<ScenarioResult<OccupancyResultView>> AnswerMoveRequestAsync(

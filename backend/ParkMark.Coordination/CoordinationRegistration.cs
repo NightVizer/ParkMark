@@ -52,6 +52,7 @@ public static class CoordinationRegistration
         services.TryAddScoped<IOccupancyCoordinator, OccupancyCoordinator>();
         services.TryAddScoped<IParkingMapCoordinator, ParkingMapCoordinator>();
         services.TryAddScoped<IAdminSpotCoordinator, AdminSpotCoordinator>();
+        services.TryAddScoped<IParkingDayCoordinator, ParkingDayCoordinator>();
         services.TryAddScoped<IBookingCoordinator, BookingCoordinator>();
         services.TryAddScoped<INotificationCoordinator, NotificationCoordinator>();
         return services;

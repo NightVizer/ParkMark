@@ -81,6 +81,19 @@ internal interface ISpotChangeCoordinator
         CancellationToken ct);
 
     /// <summary>
+    /// Применяет решение ночной проверки или ответа на ночной вопрос. Вопрос в полночь помечает место «под вопросом»
+    /// временем полуночи, пишет NightQuestioned без инициатора и задаёт владельцу ночной вопрос. «Ещё здесь» продлевает
+    /// занятие на следующий день и пишет NightConfirmed от имени владельца без уведомления. «Уехал» освобождает место
+    /// (SpotReleased от имени владельца, итог ответа ему), завершает назначенную бронь места и перераспределяет брони.
+    /// Сигнал карты — если статус места изменился.
+    /// </summary>
+    Task<SpotChangeResult> ApplyNightAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        NightOccupancyDecision decision,
+        CancellationToken ct);
+
+    /// <summary>
     /// Отмена или истечение брони сняли её скрытое закрепление: освободившееся место получает первая подходящая бронь
     /// виртуальной очереди. Закрепление скрыто, поэтому статус брони не меняется, в историю это не пишется, а карта не
     /// меняется.
@@ -308,6 +321,76 @@ internal sealed class SpotChangeCoordinator(
             CancelledBookingId: null,
             NoneDisplaced,
             RebalanceTrigger.SpotStateChanged), ct);
+
+        return new SpotChangeResult(historyId, [spot.Id]);
+    }
+
+    /// <inheritdoc />
+    public async Task<SpotChangeResult> ApplyNightAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        NightOccupancyDecision decision,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(decision);
+
+        var spot = SpotIn(snapshot, decision.SpotId);
+        var ownerId = decision.OwnerId
+            ?? throw new InvalidOperationException($"В решении {decision.Outcome} нет владельца занятия.");
+        var occupancyVersion = spot.OccupiedAt
+            ?? throw new InvalidOperationException($"Место {spot.Id} не занято: ночной проверки нет.");
+        var questionId = OccupancyQuestionStore.NightQuestionId(spot.Id, occupancyVersion);
+        var assignedBookingId = snapshot.Facts(spot).AssignedBookingId;
+        var previous = spot.Status;
+
+        Guid? historyId;
+        switch (decision.Outcome)
+        {
+            case NightOccupancyOutcome.MarkAndAsk:
+                spot.MarkQuestioned(decision.QuestionAt
+                    ?? throw new InvalidOperationException("У ночного вопроса нет момента вопроса."));
+                var askKey = EventKeys.Night(spot.Id, decision.ParkingDay, occupancyVersion);
+                historyId = await history.RecordNightAsync(
+                    scope, snapshot.Parking.Id, HistoryActionType.NightQuestioned, spot, previous, null, askKey, ct);
+                await notifications.AddForNightCheckAsync(scope, decision, questionId, askKey, historyId, ct);
+                break;
+            case NightOccupancyOutcome.Confirm:
+                spot.ConfirmNight(scope.Now, snapshot.Parking);
+                historyId = await history.RecordNightAsync(
+                    scope,
+                    snapshot.Parking.Id,
+                    HistoryActionType.NightConfirmed,
+                    spot,
+                    previous,
+                    ownerId,
+                    EventKeys.NightReply(questionId, decision.ParkingDay),
+                    ct);
+                break;
+            case NightOccupancyOutcome.Release:
+                spot.Release(ownerId, scope.Now);
+                var replyKey = EventKeys.NightReply(questionId, decision.ParkingDay);
+                historyId = await history.RecordNightAsync(
+                    scope, snapshot.Parking.Id, HistoryActionType.SpotReleased, spot, previous, ownerId, replyKey, ct);
+                await notifications.AddForNightCheckAsync(scope, decision, questionId: null, replyKey, historyId, ct);
+                break;
+            default:
+                throw new InvalidOperationException($"Решение {decision.Outcome} не меняет место ночью.");
+        }
+
+        if (spot.Status == previous)
+            return new SpotChangeResult(historyId, []);
+
+        PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+        if (decision.Outcome == NightOccupancyOutcome.Release)
+            await ApplyConsequencesAsync(scope, snapshot, new SpotChangeSet(
+                [spot],
+                ownerId,
+                assignedBookingId is { } assignedId ? [assignedId] : [],
+                CancelledBookingId: null,
+                NoneDisplaced,
+                RebalanceTrigger.SpotStateChanged), ct);
 
         return new SpotChangeResult(historyId, [spot.Id]);
     }

@@ -27,6 +27,13 @@ internal static class EventKeys
     /// <summary>Ответ владельца на вопрос администратора: у вопроса ответ один.</summary>
     public static string AdminReply(Guid questionId) => $"admin-reply:{questionId:N}";
 
+    /// <summary>Ночной вопрос о занятии места в полночь, которой начинается парковочный день <paramref name="day"/>.</summary>
+    public static string Night(Guid spotId, DateOnly day, DateTimeOffset occupancyVersion) =>
+        $"night:{spotId:N}:{day:yyyyMMdd}:{occupancyVersion.UtcTicks}";
+
+    /// <summary>Ответ владельца на ночной вопрос, заданный в парковочный день <paramref name="day"/>: ответ на него один.</summary>
+    public static string NightReply(Guid questionId, DateOnly day) => $"night-reply:{questionId:N}:{day:yyyyMMdd}";
+
     /// <summary>«Освободить все»: своего идентификатора у действия нет, поэтому ключ — проход сценария.</summary>
     public static string ReleaseAll(Guid operationId) => $"release-all:{operationId:N}";
 }

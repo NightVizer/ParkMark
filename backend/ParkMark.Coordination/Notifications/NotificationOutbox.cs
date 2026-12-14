@@ -40,6 +40,19 @@ internal interface INotificationOutbox
         string eventKey,
         Guid? historyId,
         CancellationToken ct);
+
+    /// <summary>
+    /// Создаёт уведомления владельцу занятия по применённому решению ночной проверки: ночной вопрос (нужен
+    /// <paramref name="questionId"/>) или итог ответа «уехал». Уведомление связано с местом и вопросом через запись
+    /// истории <paramref name="historyId"/>.
+    /// </summary>
+    Task AddForNightCheckAsync(
+        ScenarioScope scope,
+        NightOccupancyDecision decision,
+        Guid? questionId,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct);
 }
 
 /// <summary>Реализует <see cref="INotificationOutbox"/>.</summary>
@@ -71,6 +84,16 @@ internal sealed class NotificationOutbox(
         Guid? historyId,
         CancellationToken ct) =>
         AddAsync(scope, rules.ForAdminCorrection(decision, questionId, eventKey), historyId, ct);
+
+    /// <inheritdoc />
+    public Task AddForNightCheckAsync(
+        ScenarioScope scope,
+        NightOccupancyDecision decision,
+        Guid? questionId,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct) =>
+        AddAsync(scope, rules.ForNightCheck(decision, questionId, eventKey), historyId, ct);
 
     private async Task AddAsync(
         ScenarioScope scope,

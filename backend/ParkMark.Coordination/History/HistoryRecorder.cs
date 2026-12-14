@@ -85,6 +85,21 @@ internal interface IHistoryRecorder
         CancellationToken ct);
 
     /// <summary>
+    /// Пишет событие ночной проверки места: NightQuestioned (без инициатора), NightConfirmed и SpotReleased после ответа
+    /// «уехал» (инициатор — владелец занятия), со статусами места до и после и без отметки «Занял». Возвращает
+    /// идентификатор записи или <see langword="null"/>, если правила истории событие не записывают.
+    /// </summary>
+    Task<Guid?> RecordNightAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        HistoryActionType action,
+        ParkingSpot spot,
+        SpotStatus previousStatus,
+        Guid? initiatorId,
+        string eventKey,
+        CancellationToken ct);
+
+    /// <summary>
     /// Пишет действие администратора над местом — AdminCorrection: статусы места до и после, затронутого сотрудника
     /// (владельца занятия, у назначения — получателя) и причину. Возвращает идентификатор записи или
     /// <see langword="null"/>, если правила истории событие не записывают.
@@ -166,6 +181,18 @@ internal sealed class HistoryRecorder(IHistoryRecordRules rules, IHistoryReposit
             ownerId,
             occupancyEventId: null,
             ct);
+
+    /// <inheritdoc />
+    public Task<Guid?> RecordNightAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        HistoryActionType action,
+        ParkingSpot spot,
+        SpotStatus previousStatus,
+        Guid? initiatorId,
+        string eventKey,
+        CancellationToken ct) =>
+        RecordSpotAsync(scope, parkingId, action, spot, previousStatus, eventKey, initiatorId, occupancyEventId: null, ct);
 
     /// <inheritdoc />
     public async Task<Guid?> RecordAdminAsync(
