@@ -45,6 +45,32 @@ public sealed partial class OccupancyCoordinatorTests
     }
 
     /// <summary>
+    /// Проверяет, что «Занял» при своей брони, истёкшей к этому моменту (окно ответа закрыто, а срок ещё не обработан),
+    /// сохраняет истечение, а не отмену: запись BookingExpired без инициатора и уведомление об истечении.
+    /// </summary>
+    [Fact]
+    public async Task OccupyingWithOwnExpiredBookingSavesExpiry()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var spotId = await _host.AddSpotAsync();
+        var booking = await _host.CreateAcceptedBookingAsync(user.Id);
+        _host.SetTime(FirstDeadline);
+        await _host.ProcessDueDeadlinesAsync();
+        _host.SetTime(FirstDeadline.AddMinutes(10));
+
+        var result = await _host.OccupyAsync(user.Id, spotId);
+
+        Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
+        var ended = (await _host.GetBookingHistoryAsync(booking.Id))[^1];
+        Assert.Equal(HistoryActionType.BookingExpired, ended.ActionType);
+        Assert.Null(ended.InitiatorUserId);
+        Assert.Equal(FirstDeadline.AddMinutes(10), ended.CreatedAt);
+        Assert.Equal(
+            [NotificationType.BookingEnded, NotificationType.BookingExtensionOffered],
+            (await _host.NotificationsOfAsync(user.Id)).Select(notification => notification.Type));
+    }
+
+    /// <summary>
     /// Проверяет, что «Занял» другого места при своей брони со скрытым закреплением отдаёт закреплённое место первой
     /// брони виртуальной очереди.
     /// </summary>
@@ -184,6 +210,25 @@ public sealed partial class OccupancyCoordinatorTests
         Assert.Equal(BookingStatus.Completed, completed.BookingDetails.NewStatus);
         Assert.Empty(_host.Pushes.Pushes);
         Assert.Equal(SpotStatus.Free, (await _host.GetSpotAsync(user.Id, spotId)).Status);
+    }
+
+    /// <summary>
+    /// Проверяет, что «Освободить» места назначенной брони отправляет один сигнал «карта изменилась» с освобождённым
+    /// местом, хотя бронь при этом завершается.
+    /// </summary>
+    [Fact]
+    public async Task ReleasingSpotOfAssignedBookingSendsOneMapSignal()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var spotId = await _host.AddSpotAsync();
+        var booking = await _host.CreateAcceptedBookingAsync(user.Id);
+        await _host.ArriveAsync(user.Id, booking.Id);
+        var signalsBefore = _host.MapUpdates.Updates.Count;
+
+        await _host.ReleaseAsync(user.Id, spotId);
+
+        var update = Assert.Single(_host.MapUpdates.Updates.Skip(signalsBefore));
+        Assert.Equal([spotId], update.SpotIds);
     }
 
     /// <summary>

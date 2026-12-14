@@ -28,10 +28,10 @@ public interface IBookingCoordinator
 
     /// <summary>
     /// «Я приехал»: назначает брони место и занимает его; номер места и этаж видны только в ответе. Повтор по уже
-    /// назначенной брони возвращает то же назначение без записи и уведомления. Отказы:
-    /// <see cref="CoordinationErrorCodes.NoSpots"/> с запасной парковкой (места нет — бронь отменяется «Мест нет»
-    /// с уведомлением, отмена сохраняется), <see cref="CoordinationErrorCodes.BookingNotActive"/> (бронь не ждёт
-    /// прибытия или истекла к этому моменту — истечение сохраняется).
+    /// назначенной или завершённой брони возвращает сохранённое назначение (статус места — текущий) без записи
+    /// и уведомления. Отказы: <see cref="CoordinationErrorCodes.NoSpots"/> с запасной парковкой (места нет — бронь
+    /// отменяется «Мест нет» с уведомлением, отмена сохраняется), <see cref="CoordinationErrorCodes.BookingNotActive"/>
+    /// (бронь отменена, истекла или истекла к этому моменту — тогда истечение сохраняется).
     /// </summary>
     Task<ScenarioResult<ArrivalView>> ArriveAsync(Guid userId, Guid bookingId, CancellationToken ct);
 

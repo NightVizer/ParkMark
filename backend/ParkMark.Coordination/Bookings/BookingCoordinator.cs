@@ -226,20 +226,8 @@ internal sealed class BookingCoordinator(
 
             var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, token);
             var decision = rules.Cancel(booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
-            switch (decision.Outcome)
-            {
-                case BookingRuleOutcome.Cancel:
-                    await EndAsync(scope, snapshot, booking, deadline, decision, userId, token);
-                    break;
-                case BookingRuleOutcome.Expire:
-                    // Бронь истекла к моменту отмены: сохраняется истечение, а отмена — успех (решение 3).
-                    await EndAsync(scope, snapshot, booking, deadline, decision, initiatorId: null, token);
-                    break;
-                case BookingRuleOutcome.NoChange:
-                    break;
-                default:
-                    throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у отмены.");
-            }
+            if (await lifecycle.ApplyCancelAsync(scope, snapshot.Parking, booking, deadline, decision, userId, token))
+                spotChanges.ReleaseHold(scope, snapshot);
 
             return ScenarioResult.Ok();
         }, ct);

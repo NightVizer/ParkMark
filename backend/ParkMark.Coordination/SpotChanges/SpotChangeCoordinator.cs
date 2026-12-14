@@ -170,8 +170,7 @@ internal sealed class SpotChangeCoordinator(
         Guid initiatorId,
         CancellationToken ct)
     {
-        var booking = snapshot.FindBooking(bookingId)
-            ?? throw new InvalidOperationException($"Брони {bookingId} нет в снимке парковки.");
+        var booking = BookingIn(snapshot, bookingId);
         var decision = spotChangeRules.OnSpotReleased(booking);
         switch (decision.Outcome)
         {
@@ -196,20 +195,11 @@ internal sealed class SpotChangeCoordinator(
         Guid userId,
         CancellationToken ct)
     {
-        var booking = snapshot.FindBooking(bookingId)
-            ?? throw new InvalidOperationException($"Брони {bookingId} нет в снимке парковки.");
+        var booking = BookingIn(snapshot, bookingId);
         var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, ct);
         var decision = bookingRules.Cancel(
             booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
-        return decision.Outcome switch
-        {
-            BookingRuleOutcome.Cancel =>
-                await lifecycle.EndAsync(scope, snapshot.Parking, booking, deadline, decision, userId, ct),
-            BookingRuleOutcome.Expire =>
-                await lifecycle.EndAsync(scope, snapshot.Parking, booking, deadline, decision, initiatorId: null, ct),
-            BookingRuleOutcome.NoChange => false,
-            var outcome => throw new InvalidOperationException($"Решение {outcome} не бывает у отмены брони.")
-        };
+        return await lifecycle.ApplyCancelAsync(scope, snapshot.Parking, booking, deadline, decision, userId, ct);
     }
 
     /// <summary>
@@ -251,8 +241,11 @@ internal sealed class SpotChangeCoordinator(
     }
 
     private static Booking BookingOf(ParkingSnapshot snapshot, BookingDecision decision) =>
-        snapshot.FindBooking(decision.BookingId!.Value)
-            ?? throw new InvalidOperationException($"Брони {decision.BookingId} нет в снимке парковки.");
+        BookingIn(snapshot, decision.BookingId!.Value);
+
+    private static Booking BookingIn(ParkingSnapshot snapshot, Guid bookingId) =>
+        snapshot.FindBooking(bookingId)
+            ?? throw new InvalidOperationException($"Брони {bookingId} нет в снимке парковки.");
 
     private static HistoryActionType Occupy(ParkingSpot spot, User user, DateTimeOffset now)
     {

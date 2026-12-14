@@ -22,6 +22,7 @@ public sealed record BookingView(
     string? AlternativeAddress);
 
 /// <summary>Назначение места при прибытии по брони.</summary>
+/// <param name="BookingId">Бронь, по которой назначено место.</param>
 /// <param name="Spot">Назначенное место с номером и этажом.</param>
 /// <param name="AssignedAt">Когда место назначено: время первого «Я приехал».</param>
 public sealed record ArrivalView(Guid BookingId, SpotRefView Spot, DateTimeOffset AssignedAt);

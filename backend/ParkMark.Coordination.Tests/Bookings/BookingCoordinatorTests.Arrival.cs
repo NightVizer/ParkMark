@@ -95,6 +95,47 @@ public sealed partial class BookingCoordinatorTests
     }
 
     /// <summary>
+    /// Проверяет, что прибытие отправляет один сигнал «карта изменилась» с занятым местом.
+    /// </summary>
+    [Fact]
+    public async Task ArrivalSendsOneMapSignalWithOccupiedSpot()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var spotId = await _host.AddSpotAsync();
+        var booking = await _host.CreateAcceptedBookingAsync(user.Id);
+        var signalsBefore = _host.MapUpdates.Updates.Count;
+
+        await _host.ArriveAsync(user.Id, booking.Id);
+
+        var update = Assert.Single(_host.MapUpdates.Updates.Skip(signalsBefore));
+        Assert.Equal(_host.ParkingId, update.ParkingId);
+        Assert.Equal([spotId], update.SpotIds);
+    }
+
+    /// <summary>
+    /// Проверяет, что повтор «Я приехал» по уже завершённой брони, как и по назначенной, возвращает сохранённое
+    /// назначение без записи (правило прибытия бизнес-логики и контракт API: «повтор для уже реализованной брони»).
+    /// Статус места в ответе — текущий.
+    /// </summary>
+    [Fact]
+    public async Task RepeatedArrivalAfterCompletionReturnsSavedAssignment()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var spotId = await _host.AddSpotAsync();
+        var booking = await _host.CreateAcceptedBookingAsync(user.Id);
+        _host.SetTime(Start.AddMinutes(20));
+        var first = (await _host.ArriveAsync(user.Id, booking.Id)).Data!;
+        _host.SetTime(Start.AddMinutes(40));
+        await _host.ReleaseAsync(user.Id, spotId);
+        var historyCount = (await _host.GetBookingHistoryAsync(booking.Id)).Count;
+
+        var repeated = await _host.ArriveAsync(user.Id, booking.Id);
+
+        Assert.Equal(first with { Spot = first.Spot with { Status = SpotStatus.Free } }, repeated.Data);
+        Assert.Equal(historyCount, (await _host.GetBookingHistoryAsync(booking.Id)).Count);
+    }
+
+    /// <summary>
     /// Проверяет, что «Я приехал» доступно и в открытом окне ответа на предложение продления: место назначается,
     /// а задание конца окна снято.
     /// </summary>

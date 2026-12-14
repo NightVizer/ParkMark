@@ -14,8 +14,8 @@ internal sealed record StageDeadline(ScheduledTrigger? Trigger, DateTimeOffset D
 
 /// <summary>
 /// Жизненный цикл брони в транзакции вызывающего сценария: у брони, ожидающей прибытия, ровно одно ожидающее задание
-/// срока; отмена и истечение снимают его, пишут историю и уведомление. Снятое скрытое закрепление перераспределяет
-/// вызывающий.
+/// срока; отмена и истечение снимают его, пишут историю и уведомление; завершение назначенной брони пишет историю.
+/// Снятое скрытое закрепление перераспределяет вызывающий.
 /// </summary>
 internal sealed class BookingLifecycle(
     ISchedulerRepository scheduler,
@@ -93,6 +93,31 @@ internal sealed class BookingLifecycle(
             action, HistoryStatus.Succeeded, eventKey, initiatorId, booking.Id, previous, booking.Status), ct);
         await notifications.AddForBookingAsync(scope, booking, decision, parking, eventKey, historyId, ct);
         return hadHold;
+    }
+
+    /// <summary>
+    /// Применяет решение правила отмены по запросу сотрудника (отмена брони или «Занял» при своей брони): отмена — от
+    /// имени <paramref name="userId"/>, бронь, истёкшая к этому моменту, истекает без инициатора, повтор ничего не
+    /// меняет. Возвращает <see langword="true"/>, если окончание брони сняло её скрытое закрепление.
+    /// </summary>
+    public Task<bool> ApplyCancelAsync(
+        ScenarioScope scope,
+        Parking parking,
+        Booking booking,
+        StageDeadline deadline,
+        BookingDecision decision,
+        Guid userId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        return decision.Outcome switch
+        {
+            BookingRuleOutcome.Cancel => EndAsync(scope, parking, booking, deadline, decision, userId, ct),
+            // Бронь истекла к моменту отмены: сохраняется истечение, а отмена — успех (решение 3).
+            BookingRuleOutcome.Expire => EndAsync(scope, parking, booking, deadline, decision, initiatorId: null, ct),
+            BookingRuleOutcome.NoChange => Task.FromResult(false),
+            var outcome => throw new InvalidOperationException($"Решение {outcome} не бывает у отмены.")
+        };
     }
 
     /// <summary>
