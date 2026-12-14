@@ -21,6 +21,13 @@ public interface ISchedulerRepository
     Task<IReadOnlyList<ScheduledTrigger>> GetDueAsync(
         SchedulerJobType jobType, DateTimeOffset now, CancellationToken ct = default);
 
+    /// <summary>
+    /// Заменяет задание срока брони новым в текущей транзакции. Прежнее задание модель уже закрыла (Handled или
+    /// Cancel); оно сохраняется сразу, раньше вставки нового, потому что у брони может быть только одно ожидающее
+    /// задание срока (частичный UNIQUE). Новое задание сохраняется при фиксации.
+    /// </summary>
+    Task ReplaceBookingDeadlineAsync(ScheduledTrigger previous, ScheduledTrigger next, CancellationToken ct = default);
+
     /// <summary>Находит ожидающее задание проверки срока указанной брони или возвращает <see langword="null"/>, если его нет.</summary>
     Task<ScheduledTrigger?> GetPendingBookingDeadlineAsync(Guid bookingId, CancellationToken ct = default);
 }

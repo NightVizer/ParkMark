@@ -1,3 +1,4 @@
+using ParkMark.Coordination.Bookings;
 using ParkMark.Models;
 
 namespace ParkMark.Coordination.ParkingActions;
@@ -58,4 +59,5 @@ public sealed record OccupantView(Guid UserId, string EmployeeId, string FullNam
 
 /// <summary>Своё состояние пользователя на карте.</summary>
 /// <param name="OccupiedSpot">Место, которое занимает пользователь, в том числе «под вопросом».</param>
-public sealed record MyStateView(SpotRefView? OccupiedSpot);
+/// <param name="Booking">Своя бронь, ожидающая прибытия, или <see langword="null"/>.</param>
+public sealed record MyStateView(SpotRefView? OccupiedSpot, BookingView? Booking);

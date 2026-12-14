@@ -30,6 +30,21 @@ public static class CoordinationErrorCodes
     /// <summary>Свободных мест нет; вместе с кодом выдаётся запасная парковка.</summary>
     public const string NoSpots = "no_spots";
 
+    /// <summary>Брони нет или она чужая.</summary>
+    public const string BookingNotFound = "booking_not_found";
+
+    /// <summary>У сотрудника уже есть действующая бронь.</summary>
+    public const string BookingAlreadyActive = "booking_already_active";
+
+    /// <summary>Продление ещё не предложено: бронь не ждёт ответа на предложение продления.</summary>
+    public const string ExtensionNotOffered = "extension_not_offered";
+
+    /// <summary>Бронь уже продлевали; продление возможно один раз.</summary>
+    public const string ExtensionAlreadyUsed = "extension_already_used";
+
+    /// <summary>Бронь уже не ожидает прибытия: окончена, отменена или истекла, в том числе к моменту команды.</summary>
+    public const string BookingNotActive = "booking_not_active";
+
     /// <summary>Сотрудник уже занимает место.</summary>
     public const string AlreadyOccupying = "already_occupying";
 

@@ -6,6 +6,25 @@ using ParkMark.Models.Entity;
 
 namespace ParkMark.Coordination.History;
 
+/// <summary>Событие брони для истории.</summary>
+/// <param name="Action">Действие: создание, отказ в создании, предложение продления, продление, отмена, истечение.</param>
+/// <param name="Status">Исход: у отказа в создании — <see cref="HistoryStatus.Rejected"/>.</param>
+/// <param name="EventKey">Ключ события.</param>
+/// <param name="InitiatorId">Сотрудник, вызвавший событие; у переходов по сроку — нет.</param>
+/// <param name="BookingId">Бронь; у отказа в создании брони нет.</param>
+/// <param name="PreviousStatus">Статус брони до события.</param>
+/// <param name="NewStatus">Статус брони после события.</param>
+/// <param name="RefusalReasonCode">Код отказа — только у отказа в создании.</param>
+internal sealed record BookingHistoryEvent(
+    HistoryActionType Action,
+    HistoryStatus Status,
+    string EventKey,
+    Guid? InitiatorId,
+    Guid? BookingId,
+    BookingStatus? PreviousStatus,
+    BookingStatus? NewStatus,
+    string? RefusalReasonCode = null);
+
 /// <summary>Запись истории в транзакции вызывающего сценария.</summary>
 internal interface IHistoryRecorder
 {
@@ -21,6 +40,12 @@ internal interface IHistoryRecorder
         SpotStatus previousStatus,
         OccupancyEvent occupancyEvent,
         CancellationToken ct);
+
+    /// <summary>
+    /// Пишет событие брони, в том числе отказ в создании без брони. Возвращает идентификатор записи или
+    /// <see langword="null"/>, если правила истории событие не записывают.
+    /// </summary>
+    Task<Guid?> RecordBookingAsync(ScenarioScope scope, Guid parkingId, BookingHistoryEvent bookingEvent, CancellationToken ct);
 }
 
 /// <summary>
@@ -57,23 +82,73 @@ internal sealed class HistoryRecorder(IHistoryRecordRules rules, IHistoryReposit
             HistoryDetailKind.OccupancyEvent,
             occupancy: details);
 
-        var decision = rules.Record(facts);
-        switch (decision.Outcome)
-        {
-            case HistoryRecordOutcome.Skip:
-                return null;
-            case HistoryRecordOutcome.InvalidFacts:
-                throw new InvalidOperationException($"Правила истории отклонили детали записи {action}.");
-        }
+        if (!ShouldRecord(facts))
+            return null;
 
         await history.AddAsync(new HistoryEntry(
             entryId,
-            decision.ParkingId,
+            facts.ParkingId,
             action,
             facts.Status,
             facts.At,
             facts.InitiatorId,
             occupancyDetails: details), ct);
         return entryId;
+    }
+
+    /// <inheritdoc />
+    public async Task<Guid?> RecordBookingAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        BookingHistoryEvent bookingEvent,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(bookingEvent);
+
+        var entryId = Guid.NewGuid();
+        var details = new BookingHistoryDetails(
+            entryId,
+            bookingEvent.BookingId,
+            bookingEvent.PreviousStatus,
+            bookingEvent.NewStatus,
+            bookingEvent.RefusalReasonCode);
+        var facts = new HistoryFacts(
+            entryId,
+            parkingId,
+            bookingEvent.EventKey,
+            bookingEvent.Action,
+            bookingEvent.Status,
+            scope.Now,
+            bookingEvent.InitiatorId,
+            HistoryDetailKind.Booking,
+            booking: details);
+        if (!ShouldRecord(facts))
+            return null;
+
+        await history.AddAsync(new HistoryEntry(
+            entryId,
+            facts.ParkingId,
+            facts.Action,
+            facts.Status,
+            facts.At,
+            facts.InitiatorId,
+            bookingDetails: details), ct);
+        return entryId;
+    }
+
+    /// <summary>
+    /// Спрашивает правила истории: <see langword="false"/> — событие не записывается; несогласованные детали —
+    /// ошибка координации.
+    /// </summary>
+    private bool ShouldRecord(HistoryFacts facts)
+    {
+        var decision = rules.Record(facts);
+        return decision.Outcome switch
+        {
+            HistoryRecordOutcome.Record => true,
+            HistoryRecordOutcome.Skip => false,
+            _ => throw new InvalidOperationException($"Правила истории отклонили детали записи {facts.Action}.")
+        };
     }
 }

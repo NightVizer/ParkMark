@@ -1,4 +1,5 @@
 using ParkMark.BusinessLogic.Access;
+using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.Parking;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
@@ -6,19 +7,66 @@ using ParkMark.Models.Entity;
 namespace ParkMark.Coordination.Scenarios;
 
 /// <summary>
-/// Согласованное состояние парковки MVP для одного сценария: этажи и места, ожидающие и назначенные брони. Выводы
-/// пересчитываются из сущностей при каждом вызове, поэтому видят изменения, уже применённые сценарием.
+/// Согласованное состояние парковки MVP для одного сценария: этажи и места, ожидающие и назначенные брони, владельцы
+/// ожидающих броней. Выводы пересчитываются из сущностей при каждом вызове, поэтому видят изменения, уже применённые
+/// сценарием.
 /// </summary>
-internal sealed class ParkingSnapshot(Parking parking, IReadOnlyList<Booking> bookings)
+internal sealed class ParkingSnapshot(
+    Parking parking,
+    IEnumerable<Booking> bookings,
+    IReadOnlyDictionary<Guid, User> owners,
+    ParkingCalendar calendar)
 {
+    private readonly List<Booking> _bookings = bookings.ToList();
+    private readonly Dictionary<Guid, User> _owners = new(owners);
+
     /// <summary>Парковка с этажами и местами.</summary>
     public Parking Parking { get; } = parking;
 
     /// <summary>Все места парковки.</summary>
     public IReadOnlyList<ParkingSpot> Spots { get; } = parking.Floors.SelectMany(floor => floor.Spots).ToArray();
 
-    /// <summary>Брони парковки, на момент чтения ожидавшие прибытия или назначенные.</summary>
-    public IReadOnlyList<Booking> Bookings { get; } = bookings;
+    /// <summary>
+    /// Брони парковки, на момент чтения ожидавшие прибытия или назначенные, и брони, созданные сценарием; статус
+    /// каждой — текущий.
+    /// </summary>
+    public IReadOnlyList<Booking> Bookings => _bookings;
+
+    /// <summary>Бронь снимка по идентификатору или <see langword="null"/>.</summary>
+    public Booking? FindBooking(Guid bookingId) => _bookings.FirstOrDefault(booking => booking.Id == bookingId);
+
+    /// <summary>Включает в снимок бронь, созданную сценарием, вместе с её владельцем.</summary>
+    public void Track(Booking booking, User owner)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(owner);
+        if (booking.UserId != owner.Id)
+            throw new ArgumentException("Владелец должен совпадать с пользователем брони.", nameof(owner));
+
+        if (FindBooking(booking.Id) is null)
+            _bookings.Add(booking);
+        _owners[owner.Id] = owner;
+    }
+
+    /// <summary>
+    /// Снимок для правил брони на местный день момента <paramref name="dayOf"/>: места с закреплениями и брони,
+    /// ожидающие прибытия, с владельцами. Для команды по брони день — день её создания: бронь, пережившая полночь
+    /// своего дня, истекает.
+    /// </summary>
+    public BookingSnapshot BookingState(DateTimeOffset dayOf)
+    {
+        var day = calendar.LocalDay(Parking, dayOf);
+        var waiting = _bookings
+            .Where(booking => booking.IsPendingArrival)
+            .Select(booking => new WaitingBooking(booking, OwnerOf(booking)))
+            .ToArray();
+        return new BookingSnapshot(Parking.Id, day, calendar.MidnightUtc(Parking, day), AllFacts(), waiting);
+    }
+
+    private User OwnerOf(Booking booking) =>
+        booking.UserId is { } userId && _owners.TryGetValue(userId, out var owner)
+            ? owner
+            : throw new InvalidOperationException($"Владелец ожидающей брони {booking.Id} не прочитан в снимок.");
 
     /// <summary>Место парковки или <see langword="null"/>, если на этой парковке его нет.</summary>
     public ParkingSpot? FindSpot(Guid spotId) => Spots.FirstOrDefault(spot => spot.Id == spotId);

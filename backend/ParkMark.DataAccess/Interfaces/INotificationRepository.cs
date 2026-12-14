@@ -22,6 +22,11 @@ public interface INotificationRepository
     /// <summary>Подсчитывает уведомления пользователя, у которых ещё не зафиксировано прочтение.</summary>
     Task<int> CountUnreadByUserIdAsync(Guid userId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Проверяет, есть ли у получателя уведомление с этим ключом дедупликации: повтор события уведомления не создаёт.
+    /// </summary>
+    Task<bool> ExistsByDedupKeyAsync(Guid userId, string dedupKey, CancellationToken ct = default);
+
     /// <summary>Возвращает уведомления, связанные с указанной записью истории.</summary>
     Task<IReadOnlyList<Notification>> GetByHistoryIdAsync(Guid historyId, CancellationToken ct = default);
 }

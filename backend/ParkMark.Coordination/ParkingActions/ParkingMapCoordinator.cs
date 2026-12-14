@@ -1,5 +1,6 @@
 using ParkMark.BusinessLogic.Parking;
 using ParkMark.Coordination.Accounts;
+using ParkMark.Coordination.Bookings;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.Models;
@@ -16,6 +17,7 @@ internal sealed class ParkingMapCoordinator(
     IUserRepository users,
     AccessGuard guard,
     ICapacityRules capacity,
+    BookingViews bookingViews,
     TimeProvider time) : IParkingMapCoordinator
 {
     private static readonly IReadOnlyDictionary<SpotTag, string> TagNames = new Dictionary<SpotTag, string>
@@ -46,6 +48,7 @@ internal sealed class ParkingMapCoordinator(
                     .ToArray()))
             .ToArray();
         var mine = snapshot.OccupiedBy(user.Id);
+        var myBooking = snapshot.Bookings.FirstOrDefault(booking => booking.UserId == user.Id && booking.IsPendingArrival);
 
         return ScenarioResult<ParkingMapView>.Ok(new ParkingMapView(
             snapshot.Parking.Id,
@@ -53,7 +56,9 @@ internal sealed class ParkingMapCoordinator(
             now,
             capacity.CountCapacity(user, snapshot.AllFacts()),
             floors,
-            new MyStateView(mine is null ? null : snapshot.RefOf(mine))));
+            new MyStateView(
+                mine is null ? null : snapshot.RefOf(mine),
+                myBooking is null ? null : await bookingViews.ReadAsync(myBooking, snapshot.Parking, ct))));
     }
 
     private SpotView ToSpotView(

@@ -49,6 +49,27 @@ public class ScheduledTriggerRepository : ISchedulerRepository
     }
 
     /// <inheritdoc />
+    public async Task ReplaceBookingDeadlineAsync(
+        ScheduledTrigger previous, ScheduledTrigger next, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(next);
+        if (previous.JobType != SchedulerJobType.BookingDeadline || next.JobType != SchedulerJobType.BookingDeadline)
+            throw new ArgumentException("Заменить можно только задание срока брони заданием срока брони.");
+        if (previous.TargetId != next.TargetId)
+            throw new ArgumentException("Новое задание должно относиться к той же брони.", nameof(next));
+        if (previous.Status == SchedulerStatus.Pending)
+            throw new InvalidOperationException("Прежнее задание срока нужно закрыть до замены.");
+
+        var status = previous.Status;
+        await _parkMarkDbContext.ScheduledTriggers
+            .Where(x => x.Id == previous.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, status), ct);
+        _parkMarkDbContext.Entry(previous).State = EntityState.Unchanged;
+        await _parkMarkDbContext.ScheduledTriggers.AddAsync(next, ct);
+    }
+
+    /// <inheritdoc />
     public Task<ScheduledTrigger?> GetPendingBookingDeadlineAsync(Guid bookingId, CancellationToken ct = default)
     {
         return _parkMarkDbContext.ScheduledTriggers.FirstOrDefaultAsync(

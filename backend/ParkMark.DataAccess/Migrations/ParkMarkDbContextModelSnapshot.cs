@@ -733,6 +733,12 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("parking_id");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<Guid>("Status")
                         .HasColumnType("uuid")
                         .HasColumnName("booking_status");

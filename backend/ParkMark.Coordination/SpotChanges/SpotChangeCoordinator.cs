@@ -1,4 +1,5 @@
 using ParkMark.BusinessLogic.Access;
+using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.Parking;
 using ParkMark.Coordination.History;
 using ParkMark.Coordination.Scenarios;
@@ -30,14 +31,23 @@ internal interface ISpotChangeCoordinator
         SpotDecision decision,
         OccupancyEvent occupancyEvent,
         CancellationToken ct);
+
+    /// <summary>
+    /// Отмена или истечение брони сняли её скрытое закрепление: освободившееся место получает первая подходящая бронь
+    /// виртуальной очереди. Закрепление скрыто, поэтому статус брони не меняется, в историю это не пишется, а карта не
+    /// меняется.
+    /// </summary>
+    void ReleaseHold(ScenarioScope scope, ParkingSnapshot snapshot);
 }
 
 /// <summary>
-/// Реализует <see cref="ISpotChangeCoordinator"/>. Последствия для броней — отмена своей брони при «Занял»,
-/// вытеснение чужого закрепления, завершение назначенной брони и продвижение очереди — добавляются вместе
-/// с жизненным циклом брони (тикеты 04 и 06).
+/// Реализует <see cref="ISpotChangeCoordinator"/>. Последствия ручного изменения места для броней — отмена своей брони
+/// при «Занял», вытеснение чужого закрепления, завершение назначенной брони — добавляются в тикете 06.
 /// </summary>
-internal sealed class SpotChangeCoordinator(IHistoryRecorder history, IMapUpdatePublisher map) : ISpotChangeCoordinator
+internal sealed class SpotChangeCoordinator(
+    IHistoryRecorder history,
+    IBookingSpotChangeRules spotChangeRules,
+    IMapUpdatePublisher map) : ISpotChangeCoordinator
 {
     private const string MapSignalKey = "map-updated";
 
@@ -70,6 +80,25 @@ internal sealed class SpotChangeCoordinator(IHistoryRecorder history, IMapUpdate
             scope, snapshot.Parking.Id, action, spot, previous, occupancyEvent, ct);
         PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
         return new SpotChangeResult(historyId, [spot.Id]);
+    }
+
+    /// <inheritdoc />
+    public void ReleaseHold(ScenarioScope scope, ParkingSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        var plan = spotChangeRules.Rebalance(
+            snapshot.BookingState(scope.Now), new HashSet<Guid>(), RebalanceTrigger.HoldReleased, scope.Now);
+        foreach (var decision in plan)
+        {
+            if (decision.Outcome != BookingRuleOutcome.Rehold)
+                throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у повода HoldReleased.");
+
+            var booking = snapshot.FindBooking(decision.BookingId!.Value)
+                ?? throw new InvalidOperationException($"Брони {decision.BookingId} нет в снимке парковки.");
+            booking.HoldSpot(decision.SpotId!.Value);
+        }
     }
 
     private static HistoryActionType Occupy(ParkingSpot spot, User user, DateTimeOffset now)

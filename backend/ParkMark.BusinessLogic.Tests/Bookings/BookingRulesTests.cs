@@ -770,7 +770,7 @@ public sealed class BookingRulesTests
     public void BookingFromAnotherParkingIsRejected()
     {
         var user = Employee();
-        var foreign = new Booking(user.Id, Guid.NewGuid());
+        var foreign = new Booking(user.Id, Guid.NewGuid(), TestBookings.CreatedAt);
 
         Assert.Throws<ArgumentException>(() => _rules.OnDeadline(foreign, Snapshot([]), FirstDue, FirstDue));
         Assert.Throws<ArgumentException>(() => _rules.Cancel(foreign, Snapshot([]), FirstDue, Now));

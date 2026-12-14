@@ -10,6 +10,7 @@ using ParkMark.DataAccess;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.DataAccess.Transactions;
 using ParkMark.ExternalChannels.Map;
+using ParkMark.ExternalChannels.Push;
 using ParkMark.Models.Entity;
 using ParkMark.Utility.Logging;
 
@@ -17,7 +18,7 @@ namespace ParkMark.Coordination.Tests.Infrastructure;
 
 /// <summary>
 /// Приложение для одного теста: своя чистая база, настоящие координация, бизнес-логика и доступ к БД; подменена
-/// только граница — время, вывод журнала и сигнал карты.
+/// только граница — время, вывод журнала, сигнал карты и отправка push.
 /// </summary>
 public sealed class CoordinationTestHost : IAsyncDisposable
 {
@@ -35,6 +36,7 @@ public sealed class CoordinationTestHost : IAsyncDisposable
         Time = new FakeTimeProvider(StartTime);
         Log = new RecordingLoggerProvider();
         MapUpdates = new RecordingMapUpdatePublisher();
+        Pushes = new RecordingWebPushSender();
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -47,6 +49,7 @@ public sealed class CoordinationTestHost : IAsyncDisposable
         services.AddLogging(logging => logging.ClearProviders().AddProvider(Log).SetMinimumLevel(LogLevel.Trace));
         services.AddSingleton<TimeProvider>(Time);
         services.AddSingleton<IMapUpdatePublisher>(MapUpdates);
+        services.AddSingleton<IWebPushSender>(Pushes);
         services.AddDataAccess((_, options) => options.UseNpgsql(connectionString));
         services.AddBusinessLogic();
         services.AddUtilityLogging();
@@ -72,6 +75,12 @@ public sealed class CoordinationTestHost : IAsyncDisposable
     /// <summary>Все сигналы «карта изменилась», отправленные сценариями.</summary>
     public RecordingMapUpdatePublisher MapUpdates { get; }
 
+    /// <summary>Все push, отправленные после фиксации сценариев.</summary>
+    public RecordingWebPushSender Pushes { get; }
+
+    /// <summary>Запасная парковка MVP в тестах: её адрес получает отказ «Мест нет».</summary>
+    public const string AlternativeAddress = "Запасная парковка, ул. Тестовая, 1";
+
     /// <summary>Название парковки MVP в тестах.</summary>
     public const string ParkingName = "Тестовая парковка";
 
@@ -87,8 +96,7 @@ public sealed class CoordinationTestHost : IAsyncDisposable
         var host = new CoordinationTestHost(await database.CreateDatabaseAsync(), configure);
         await host.SeedAsync(async services =>
         {
-            var parking = new Parking(ParkingName, "Europe/Moscow", "Запасная парковка, ул. Тестовая, 1",
-                id: host.ParkingId);
+            var parking = new Parking(ParkingName, "Europe/Moscow", AlternativeAddress, id: host.ParkingId);
             if (initialSpots is { Count: > 0 })
                 parking.AddFloor(new Floor(parking.Id, "0", initialSpots));
             await services.GetRequiredService<IParkingRepository>().AddAsync(parking);
@@ -131,12 +139,12 @@ public sealed class CoordinationTestHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// Добавляет бронь пользователя на парковке MVP. <paramref name="prepare"/> может перевести бронь в нужный
-    /// статус до сохранения.
+    /// Добавляет бронь пользователя на парковке MVP, созданную в текущее время теста, без задания срока.
+    /// <paramref name="prepare"/> может перевести бронь в нужный статус до сохранения.
     /// </summary>
     public async Task<Guid> AddBookingAsync(Guid userId, Action<Booking>? prepare = null)
     {
-        var booking = new Booking(userId, ParkingId);
+        var booking = new Booking(userId, ParkingId, Time.GetUtcNow());
         prepare?.Invoke(booking);
         await SeedAsync(services => services.GetRequiredService<IBookingRepository>().AddAsync(booking));
         return booking.Id;

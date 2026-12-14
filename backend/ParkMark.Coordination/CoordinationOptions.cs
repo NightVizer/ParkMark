@@ -17,4 +17,7 @@ internal sealed class CoordinationOptions
 
     /// <summary>Наибольший размер страницы списка: больший запрос урезается до него.</summary>
     public int MaxPageLimit { get; set; } = 100;
+
+    /// <summary>Сколько наступивших заданий «Запуск по времени» обрабатывает за один вызов.</summary>
+    public int DueBatchSize { get; set; } = 100;
 }

@@ -31,8 +31,8 @@ public class Booking
         Id = id;
     }
 
-    /// <summary>Создаёт активную бронь для пользователя на указанной парковке.</summary>
-    public Booking(Guid userId, Guid parkingId)
+    /// <summary>Создаёт активную бронь пользователя на указанной парковке со временем создания — временем сценария.</summary>
+    public Booking(Guid userId, Guid parkingId, DateTimeOffset createdAt)
     {
         if (userId == Guid.Empty)
             throw new ArgumentException("Нужен идентификатор пользователя.", nameof(userId));
@@ -42,7 +42,7 @@ public class Booking
         Id = Guid.NewGuid();
         UserId = userId;
         ParkingId = parkingId;
-        CreatedAt = DateTime.UtcNow;
+        CreatedAt = createdAt;
         Status = BookingStatus.Active;
     }
 

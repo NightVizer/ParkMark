@@ -3,7 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using ParkMark.Coordination.Accounts;
+using ParkMark.Coordination.Bookings;
 using ParkMark.Coordination.History;
+using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.ParkingActions;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.Coordination.SpotChanges;
@@ -16,7 +18,7 @@ public static class CoordinationRegistration
     /// <summary>
     /// Регистрирует настройки из секции «Coordination», координаторы и их общие службы; повторный вызов не дублирует
     /// регистрации. Требует уже зарегистрированных бизнес-логики, доступа к БД, журнала Utility, сигнала карты
-    /// (<c>IMapUpdatePublisher</c>) и <see cref="TimeProvider"/>.
+    /// (<c>IMapUpdatePublisher</c>), отправки push (<c>IWebPushSender</c>) и <see cref="TimeProvider"/>.
     /// </summary>
     public static IServiceCollection AddCoordination(this IServiceCollection services, IConfiguration configuration)
     {
@@ -31,6 +33,11 @@ public static class CoordinationRegistration
             new ConfigurationChangeTokenSource<CoordinationOptions>(section)));
         services.TryAddScoped<ScenarioRunner>();
         services.TryAddScoped<ParkingSnapshotReader>();
+        services.TryAddSingleton<ParkingCalendar>();
+        services.TryAddScoped<BookingLifecycle>();
+        services.TryAddScoped<BookingViews>();
+        services.TryAddScoped<PushDelivery>();
+        services.TryAddScoped<INotificationOutbox, NotificationOutbox>();
         services.TryAddScoped<AccessGuard>();
         services.TryAddScoped<RefreshTokenStore>();
         services.TryAddSingleton<RefreshTokenHasher>();
@@ -41,6 +48,7 @@ public static class CoordinationRegistration
         services.TryAddScoped<ISpotChangeCoordinator, SpotChangeCoordinator>();
         services.TryAddScoped<IOccupancyCoordinator, OccupancyCoordinator>();
         services.TryAddScoped<IParkingMapCoordinator, ParkingMapCoordinator>();
+        services.TryAddScoped<IBookingCoordinator, BookingCoordinator>();
         return services;
     }
 }
