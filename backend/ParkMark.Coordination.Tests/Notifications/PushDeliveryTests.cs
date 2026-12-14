@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using ParkMark.Coordination.Bookings;
 using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Tests.Infrastructure;
 using ParkMark.ExternalChannels.Push;
@@ -120,6 +121,36 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
 
         Assert.Equal(NotificationStatus.Undelivered, (await _host.SingleNotificationOfAsync(user.Id)).Status);
         Assert.Empty(_host.Pushes.Pushes);
+    }
+
+    /// <summary>
+    /// Проверяет доставку «не реже одного раза» для первой отправки: запрос отменили сразу после фиксации, пока push
+    /// уходил, и итог первой попытки не записан. Уведомление не теряется: через 5 с его доставляет повтор.
+    /// </summary>
+    [Fact]
+    public async Task LostFirstAttemptIsRetried()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.AddPushSubscriptionAsync(user.Id);
+        await _host.AddSpotAsync();
+        await _host.CreateAcceptedBookingAsync(user.Id);
+        _host.SetTime(_host.Time.GetUtcNow().AddHours(1));
+        using var request = new CancellationTokenSource();
+        _host.Pushes.OnSend = async _ =>
+        {
+            _host.Pushes.OnSend = null;
+            await request.CancelAsync();
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            _host.CallAsync<IBookingCoordinator, DueRunReport>(bookings => bookings.ProcessDueDeadlinesAsync(request.Token)));
+
+        Assert.True((await _host.GetCurrentBookingAsync(user.Id))!.ExtensionOffered);
+        Assert.Equal(NotificationStatus.Pending, (await _host.SingleNotificationOfAsync(user.Id)).Status);
+        _host.SetTime(_host.Time.GetUtcNow() + RetryDelays[0]);
+        Assert.Equal(new DueRunReport(1, 0, 0), await _host.ProcessDueRetriesAsync());
+        Assert.Equal(2, _host.Pushes.Pushes.Count);
+        Assert.Equal(NotificationStatus.Sent, (await _host.SingleNotificationOfAsync(user.Id)).Status);
     }
 
     /// <summary>

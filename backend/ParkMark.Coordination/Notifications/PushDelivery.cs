@@ -14,8 +14,9 @@ namespace ParkMark.Coordination.Notifications;
 /// сценарии, push уходит вне транзакции на все активные подписки, итог записывается в своём сценарии. Доставка хотя бы
 /// на одно устройство — уведомление отправлено; ни одной (в том числе без подписок) — неудача и повтор по правилам
 /// повтора доставки, после шестой — недоставленное. Подписка, которую канал назвал недействительной, отзывается.
-/// Попытка по уже выполненному заданию повтора устарела и неудачей не считается. Доставка «не реже одного раза»: сбой
-/// между отправкой и записью итога даёт повторный push.
+/// Каждая попытка идёт по заданию повтора; первая — по страховочному заданию, которое ставится вместе с уведомлением,
+/// раньше его срока. Попытка по уже выполненному заданию устарела и неудачей не считается. Доставка «не реже одного
+/// раза»: если итог попытки не записан, задание остаётся ожидающим и даёт повторный push.
 /// </summary>
 internal sealed class PushDelivery(
     ScenarioRunner runner,
@@ -30,25 +31,32 @@ internal sealed class PushDelivery(
     IAppLogger<PushDelivery> log)
 {
     /// <summary>
-    /// Первая отправка новых уведомлений после фиксации сценария, по одному в указанном порядке. Сбой одного
-    /// журналируется и другим не мешает.
+    /// Срок страховочного задания повтора, которое ставится вместе с уведомлением: если итог первой отправки к этому
+    /// сроку не записан (сбой БД, отмена запроса, остановка сервиса), доставку повторит «Запуск по времени». Это не
+    /// правило повтора доставки: после записанной неудачи сроки задают правила.
     /// </summary>
-    public async Task DispatchAsync(IReadOnlyList<Guid> notificationIds, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(notificationIds);
+    public static readonly TimeSpan FirstAttemptGuardDelay = TimeSpan.FromSeconds(5);
 
-        foreach (var notificationId in notificationIds)
+    /// <summary>
+    /// Первая отправка новых уведомлений после фиксации сценария, по одному в указанном порядке, — по их страховочным
+    /// заданиям, не дожидаясь срока. Сбой одного журналируется и другим не мешает; задание остаётся ожидающим.
+    /// </summary>
+    public async Task DispatchAsync(IReadOnlyList<PendingDelivery> deliveries, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(deliveries);
+
+        foreach (var pending in deliveries)
         {
             try
             {
-                await DeliverAsync(notificationId, retryTriggerId: null, ct);
+                await DeliverAsync(pending.NotificationId, pending.GuardTriggerId, beforeDue: true, ct);
             }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 log.Log(LogSeverity.Error, new LogEntry(
                     "push.delivery-failed",
-                    "Доставка уведомления {NotificationId} не выполнена",
-                    ("NotificationId", notificationId)), e);
+                    "Доставка уведомления {NotificationId} не выполнена; её повторит задание повтора",
+                    ("NotificationId", pending.NotificationId)), e);
             }
         }
     }
@@ -63,7 +71,7 @@ internal sealed class PushDelivery(
             using var logScope = logScopes.Begin(jobId: trigger.Id.ToString());
             try
             {
-                var outcome = await DeliverAsync(trigger.TargetId, trigger.Id, ct);
+                var outcome = await DeliverAsync(trigger.TargetId, trigger.Id, beforeDue: false, ct);
                 if (outcome == DueItemOutcome.Handled)
                     handled++;
                 else
@@ -82,26 +90,26 @@ internal sealed class PushDelivery(
     }
 
     /// <summary>
-    /// Одна попытка доставки. <paramref name="retryTriggerId"/> — задание повтора, по которому идёт попытка; у первой
-    /// отправки его нет.
+    /// Одна попытка доставки по заданию повтора <paramref name="triggerId"/>. <paramref name="beforeDue"/> — первая
+    /// отправка по страховочному заданию, раньше его срока.
     /// </summary>
-    private async Task<DueItemOutcome> DeliverAsync(Guid notificationId, Guid? retryTriggerId, CancellationToken ct)
+    private async Task<DueItemOutcome> DeliverAsync(
+        Guid notificationId,
+        Guid triggerId,
+        bool beforeDue,
+        CancellationToken ct)
     {
         var plan = (await runner.RunAsync<DeliveryPlan>("notifications.prepare-delivery", async (scope, token) =>
         {
-            ScheduledTrigger? trigger = null;
-            if (retryTriggerId is { } triggerId)
-            {
-                trigger = await scheduler.GetByIdAsync(triggerId, token);
-                if (trigger is null || !trigger.IsDue(scope.Now))
-                    return ScenarioResult<DeliveryPlan>.Ok(DeliveryPlan.Done(DueItemOutcome.Skipped));
-            }
+            var trigger = await scheduler.GetByIdAsync(triggerId, token);
+            if (trigger is not { Status: SchedulerStatus.Pending } || (!beforeDue && !trigger.IsDue(scope.Now)))
+                return ScenarioResult<DeliveryPlan>.Ok(DeliveryPlan.Done(DueItemOutcome.Skipped));
 
             var notification = await FindAsync(notificationId, token);
             if (notification.Status != NotificationStatus.Pending)
             {
                 // Отправленное, прочитанное или недоставленное уведомление не повторяется.
-                trigger?.MarkHandled();
+                trigger.MarkHandled();
                 return ScenarioResult<DeliveryPlan>.Ok(DeliveryPlan.Done(DueItemOutcome.Handled));
             }
 
@@ -114,7 +122,7 @@ internal sealed class PushDelivery(
 
         var summary = await SendAsync(plan.Message!, plan.Targets, ct);
         return (await runner.RunAsync<DueItemOutcome>("notifications.record-delivery", (scope, token) =>
-            RecordAttemptAsync(scope, notificationId, retryTriggerId, summary, token), ct)).Data;
+            RecordAttemptAsync(scope, notificationId, triggerId, summary, token), ct)).Data;
     }
 
     /// <summary>Отправляет push на каждую подписку вне транзакции; сбой канала — неудачная попытка на это устройство.</summary>
@@ -157,24 +165,20 @@ internal sealed class PushDelivery(
     private async Task<ScenarioResult<DueItemOutcome>> RecordAttemptAsync(
         ScenarioScope scope,
         Guid notificationId,
-        Guid? retryTriggerId,
+        Guid triggerId,
         DeliverySummary summary,
         CancellationToken ct)
     {
         var notification = await FindAsync(notificationId, ct);
         await RevokeInvalidAsync(notification.UserId, summary.Invalid, scope.Now, ct);
 
-        ScheduledTrigger? trigger = null;
-        if (retryTriggerId is { } triggerId)
-        {
-            trigger = await scheduler.GetByIdAsync(triggerId, ct);
-            if (trigger is not { Status: SchedulerStatus.Pending })
-                return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Skipped);
-        }
+        var trigger = await scheduler.GetByIdAsync(triggerId, ct);
+        if (trigger is not { Status: SchedulerStatus.Pending })
+            return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Skipped);
 
         if (notification.Status != NotificationStatus.Pending)
         {
-            trigger?.MarkHandled();
+            trigger.MarkHandled();
             return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Skipped);
         }
 
@@ -202,7 +206,7 @@ internal sealed class PushDelivery(
             }
         }
 
-        trigger?.MarkHandled();
+        trigger.MarkHandled();
         return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Handled);
     }
 

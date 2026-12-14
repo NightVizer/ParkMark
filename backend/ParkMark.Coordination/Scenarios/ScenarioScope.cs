@@ -7,7 +7,7 @@ namespace ParkMark.Coordination.Scenarios;
 internal sealed class ScenarioScope(string operation, DateTimeOffset now)
 {
     private readonly List<Guid> _changedSpotIds = [];
-    private readonly List<Guid> _notificationIds = [];
+    private readonly List<PendingDelivery> _deliveries = [];
     private readonly List<Func<CancellationToken, Task>> _afterCommit = [];
     private readonly HashSet<string> _afterCommitKeys = new(StringComparer.Ordinal);
 
@@ -23,8 +23,11 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     /// <summary>Места, изменённые сценарием, в порядке изменения; их получает сигнал «карта изменилась».</summary>
     public IReadOnlyCollection<Guid> ChangedSpotIds => _changedSpotIds;
 
-    /// <summary>Уведомления, созданные сценарием, в порядке создания; по ним после фиксации уходит push.</summary>
-    public IReadOnlyList<Guid> NotificationIds => _notificationIds;
+    /// <summary>
+    /// Уведомления, созданные сценарием, в порядке создания, с их страховочными заданиями повтора; по ним после
+    /// фиксации уходит push.
+    /// </summary>
+    public IReadOnlyList<PendingDelivery> Deliveries => _deliveries;
 
     /// <summary>Действия после успешной фиксации в порядке регистрации.</summary>
     public IReadOnlyList<Func<CancellationToken, Task>> AfterCommitActions => _afterCommit;
@@ -42,8 +45,9 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
             _changedSpotIds.Add(spotId);
     }
 
-    /// <summary>Отмечает уведомление созданным в этом сценарии.</summary>
-    public void AddNotification(Guid notificationId) => _notificationIds.Add(notificationId);
+    /// <summary>Отмечает уведомление созданным в этом сценарии вместе с его страховочным заданием повтора.</summary>
+    public void AddNotification(Guid notificationId, Guid guardTriggerId) =>
+        _deliveries.Add(new PendingDelivery(notificationId, guardTriggerId));
 
     /// <summary>Регистрирует действие, которое выполнится только после успешной фиксации.</summary>
     public void AfterCommit(Func<CancellationToken, Task> action)
@@ -63,3 +67,9 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
             AfterCommit(action);
     }
 }
+
+/// <summary>
+/// Новое уведомление и его страховочное задание повтора доставки: первая отправка идёт по этому заданию, а если её итог
+/// не записан, задание сработает само.
+/// </summary>
+internal sealed record PendingDelivery(Guid NotificationId, Guid GuardTriggerId);

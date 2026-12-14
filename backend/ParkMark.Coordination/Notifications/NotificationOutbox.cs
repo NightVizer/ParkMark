@@ -8,7 +8,9 @@ namespace ParkMark.Coordination.Notifications;
 
 /// <summary>
 /// Исходящая очередь уведомлений: уведомления создаются в транзакции сценария по фактически применённому исходу, push
-/// по ним уходит после фиксации, один раз на сценарий. Единственный вызывающий правила уведомлений.
+/// по ним уходит после фиксации, один раз на сценарий. Вместе с уведомлением ставится страховочное задание повтора
+/// доставки: так уведомление не теряется, если итог первой отправки не записан. Единственный вызывающий правила
+/// уведомлений.
 /// </summary>
 internal interface INotificationOutbox
 {
@@ -29,6 +31,7 @@ internal interface INotificationOutbox
 /// <summary>Реализует <see cref="INotificationOutbox"/>.</summary>
 internal sealed class NotificationOutbox(
     INotificationRepository notifications,
+    ISchedulerRepository scheduler,
     INotificationRules rules,
     PushDelivery delivery) : INotificationOutbox
 {
@@ -68,10 +71,13 @@ internal sealed class NotificationOutbox(
                 historyId,
                 decision.Reason);
             await notifications.AddAsync(notification, ct);
-            scope.AddNotification(notification.Id);
+            var guard = ScheduledTrigger.ForNotificationRetry(
+                notification.Id, scope.Now + PushDelivery.FirstAttemptGuardDelay);
+            await scheduler.AddAsync(guard, ct);
+            scope.AddNotification(notification.Id, guard.Id);
         }
 
-        if (scope.NotificationIds.Count > 0)
-            scope.AfterCommitOnce(PushKey, token => delivery.DispatchAsync(scope.NotificationIds.ToArray(), token));
+        if (scope.Deliveries.Count > 0)
+            scope.AfterCommitOnce(PushKey, token => delivery.DispatchAsync(scope.Deliveries.ToArray(), token));
     }
 }
