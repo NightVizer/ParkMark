@@ -37,6 +37,7 @@ public static class CoordinationRegistration
         services.TryAddScoped<BookingLifecycle>();
         services.TryAddScoped<BookingViews>();
         services.TryAddScoped<PushDelivery>();
+        services.TryAddScoped<PushSubscriptionStore>();
         services.TryAddScoped<INotificationOutbox, NotificationOutbox>();
         services.TryAddScoped<AccessGuard>();
         services.TryAddScoped<RefreshTokenStore>();
@@ -49,6 +50,7 @@ public static class CoordinationRegistration
         services.TryAddScoped<IOccupancyCoordinator, OccupancyCoordinator>();
         services.TryAddScoped<IParkingMapCoordinator, ParkingMapCoordinator>();
         services.TryAddScoped<IBookingCoordinator, BookingCoordinator>();
+        services.TryAddScoped<INotificationCoordinator, NotificationCoordinator>();
         return services;
     }
 }

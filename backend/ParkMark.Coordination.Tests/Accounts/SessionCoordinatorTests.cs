@@ -202,5 +202,5 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
 
     private Task LogoutAsync(Guid userId, string refreshToken) =>
         _host.CallAsync<ISessionCoordinator>(
-            sessions => sessions.LogoutAsync(userId, refreshToken, CancellationToken.None));
+            sessions => sessions.LogoutAsync(userId, refreshToken, pushEndpoint: null, CancellationToken.None));
 }

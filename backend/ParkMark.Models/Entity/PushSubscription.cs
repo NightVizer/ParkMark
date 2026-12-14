@@ -42,6 +42,25 @@ public class PushSubscription
         && !string.IsNullOrWhiteSpace(P256dh)
         && !string.IsNullOrWhiteSpace(Auth);
 
+    /// <summary>
+    /// Закрепляет адрес доставки за пользователем <paramref name="userId"/> с новыми ключами устройства: так адрес
+    /// другого пользователя или отозванная подписка переходят к вошедшему без второй подписки на тот же адрес.
+    /// Подписка снова действует с момента <paramref name="at"/>.
+    /// </summary>
+    public void ReassignTo(Guid userId, string p256dh, string auth, DateTimeOffset at)
+    {
+        if (userId == Guid.Empty)
+            throw new ArgumentException("Нужен идентификатор пользователя.", nameof(userId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(p256dh);
+        ArgumentException.ThrowIfNullOrWhiteSpace(auth);
+
+        UserId = userId;
+        P256dh = p256dh;
+        Auth = auth;
+        CreatedAt = at;
+        RevokedAt = null;
+    }
+
     /// <summary>Записывает первое время отзыва push-подписки.</summary>
     public void Revoke(DateTimeOffset at)
     {

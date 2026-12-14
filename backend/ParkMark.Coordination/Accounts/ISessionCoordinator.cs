@@ -23,8 +23,11 @@ public interface ISessionCoordinator
     /// <summary>Отзывает refresh-токен; неизвестный или уже отозванный токен пропускается.</summary>
     Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct);
 
-    /// <summary>Завершает сеанс: отзывает свой refresh-токен, чужой или неизвестный пропускает.</summary>
-    Task LogoutAsync(Guid userId, string refreshToken, CancellationToken ct);
+    /// <summary>
+    /// Завершает сеанс: отзывает свой refresh-токен и, если передан <paramref name="pushEndpoint"/>, push-подписку
+    /// этого устройства. Чужие или неизвестные токен и подписка пропускаются.
+    /// </summary>
+    Task LogoutAsync(Guid userId, string refreshToken, string? pushEndpoint, CancellationToken ct);
 
     /// <summary>Возвращает текущую роль пользователя или <see langword="null"/>, если пользователя нет.</summary>
     Task<UserRole?> GetCurrentRoleAsync(Guid userId, CancellationToken ct);

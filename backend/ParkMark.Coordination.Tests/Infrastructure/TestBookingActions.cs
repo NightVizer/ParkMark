@@ -47,18 +47,6 @@ public static class TestBookingActions
     /// <summary>Переводит время теста на момент <paramref name="at"/>.</summary>
     public static void SetTime(this CoordinationTestHost host, DateTimeOffset at) => host.Time.SetUtcNow(at);
 
-    /// <summary>
-    /// Подписывает устройство пользователя на push через публичный репозиторий: сценарий подписки появится в тикете
-    /// 05. Возвращает адрес доставки.
-    /// </summary>
-    public static async Task<string> AddPushSubscriptionAsync(this CoordinationTestHost host, Guid userId)
-    {
-        var endpoint = $"https://push.example/{Guid.NewGuid():N}";
-        await host.SeedAsync(services => services.GetRequiredService<IPushSubscriptionRepository>().AddAsync(
-            new PushSubscription(userId, endpoint, "p256dh-key", "auth-key", CoordinationTestHost.StartTime.AddDays(-1))));
-        return endpoint;
-    }
-
     /// <summary>Push, ушедшие пользователю, в порядке отправки.</summary>
     public static IReadOnlyList<RecordedPush> PushesTo(this CoordinationTestHost host, Guid userId) =>
         host.Pushes.Pushes.Where(push => push.UserId == userId).ToArray();

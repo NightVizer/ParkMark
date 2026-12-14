@@ -1,3 +1,4 @@
+using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.Models;
@@ -5,11 +6,12 @@ using ParkMark.Utility.Logging;
 
 namespace ParkMark.Coordination.Accounts;
 
-/// <summary>Сценарии сеанса. Токены в журнал не пишутся.</summary>
+/// <summary>Сценарии сеанса. Токены и адреса доставки push в журнал не пишутся.</summary>
 internal sealed class SessionCoordinator(
     ScenarioRunner runner,
     IUserRepository users,
     RefreshTokenStore refreshTokens,
+    PushSubscriptionStore pushSubscriptions,
     IAppLogger<SessionCoordinator> log) : ISessionCoordinator
 {
     /// <inheritdoc />
@@ -66,12 +68,14 @@ internal sealed class SessionCoordinator(
         }, ct);
 
     /// <inheritdoc />
-    public Task LogoutAsync(Guid userId, string refreshToken, CancellationToken ct) =>
+    public Task LogoutAsync(Guid userId, string refreshToken, string? pushEndpoint, CancellationToken ct) =>
         runner.RunAsync("sessions.logout", async (scope, token) =>
         {
             var current = await refreshTokens.FindAsync(refreshToken, token);
             if (current is not null && current.UserId == userId)
                 current.Revoke(scope.Now);
+            if (pushEndpoint is not null)
+                await pushSubscriptions.RevokeOwnAsync(userId, pushEndpoint, scope.Now, token);
 
             return ScenarioResult.Ok();
         }, ct);

@@ -73,7 +73,7 @@ public sealed class ScenarioLoggingTests(PostgresDatabase database)
             a => a.ChangeLoginAsync(user.Id, "lebedev7", newPassword, CancellationToken.None));
         await host.CallAsync<ISessionCoordinator, ScenarioResult<SessionUserView>>(
             s => s.RotateRefreshTokenAsync(tokens[0], tokens[2], CancellationToken.None));
-        await host.CallAsync<ISessionCoordinator>(s => s.LogoutAsync(user.Id, tokens[1], CancellationToken.None));
+        await host.CallAsync<ISessionCoordinator>(s => s.LogoutAsync(user.Id, tokens[1], pushEndpoint: null, CancellationToken.None));
 
         Assert.Contains(host.Log.Entries, e => Equals(e.Properties.GetValueOrDefault("EventCode"), "scenario.finished"));
         foreach (var secret in tokens.Append(Password).Append(newPassword))
