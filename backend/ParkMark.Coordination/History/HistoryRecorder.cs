@@ -7,14 +7,14 @@ using ParkMark.Models.Entity;
 namespace ParkMark.Coordination.History;
 
 /// <summary>Событие брони для истории.</summary>
-/// <param name="Action">Действие: создание, отказ в создании, предложение продления, продление, отмена, истечение.</param>
-/// <param name="Status">Исход: у отказа в создании — <see cref="HistoryStatus.Rejected"/>.</param>
+/// <param name="Action">Действие: создание, отказ без брони, предложение продления, продление, отмена, истечение.</param>
+/// <param name="Status">Исход: у отказа без брони — <see cref="HistoryStatus.Rejected"/>.</param>
 /// <param name="EventKey">Ключ события.</param>
 /// <param name="InitiatorId">Сотрудник, вызвавший событие; у переходов по сроку — нет.</param>
-/// <param name="BookingId">Бронь; у отказа в создании брони нет.</param>
+/// <param name="BookingId">Бронь; у отказа без брони её нет.</param>
 /// <param name="PreviousStatus">Статус брони до события.</param>
 /// <param name="NewStatus">Статус брони после события.</param>
-/// <param name="RefusalReasonCode">Код отказа — только у отказа в создании.</param>
+/// <param name="RefusalReasonCode">Код отказа — только у отказа без брони.</param>
 internal sealed record BookingHistoryEvent(
     HistoryActionType Action,
     HistoryStatus Status,
@@ -42,7 +42,7 @@ internal interface IHistoryRecorder
         CancellationToken ct);
 
     /// <summary>
-    /// Пишет событие брони, в том числе отказ в создании без брони. Возвращает идентификатор записи или
+    /// Пишет событие брони, в том числе отказ без брони. Возвращает идентификатор записи или
     /// <see langword="null"/>, если правила истории событие не записывают.
     /// </summary>
     Task<Guid?> RecordBookingAsync(ScenarioScope scope, Guid parkingId, BookingHistoryEvent bookingEvent, CancellationToken ct);

@@ -55,7 +55,7 @@ public sealed partial class BookingCoordinatorTests
     /// а не отмена, и владельцу уходит уведомление об истечении.
     /// </summary>
     [Fact]
-    public async Task CancellingBookingExpiredByThenSucceedsAndSavesExpiry()
+    public async Task CancellingAlreadyExpiredBookingSucceedsAndSavesExpiry()
     {
         var user = await _host.RegisterAsync("EMP001");
         await _host.AddPushSubscriptionAsync(user.Id);

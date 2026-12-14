@@ -23,8 +23,9 @@ internal enum DueItemOutcome
 
 /// <summary>
 /// Реализует <see cref="IBookingCoordinator"/>. Команда по брони — одна транзакция под блокировкой парковки на снимке;
-/// срок стадии — срок ожидающего задания. Отказ, исход которого правила требуют записать (отказ в создании, истечение
-/// перед командой), фиксируется. Срок, отмену и истечение ведёт <see cref="BookingLifecycle"/>.
+/// срок стадии — срок ожидающего задания. Отказ, исход которого правила требуют записать (отказ без брони, истечение
+/// перед командой), фиксируется. Срок стадии, задание срока, отмену и истечение ведёт <see cref="BookingLifecycle"/>;
+/// продление и предложение продления координатор применяет сам.
 /// </summary>
 internal sealed class BookingCoordinator(
     ScenarioRunner runner,
@@ -61,7 +62,7 @@ internal sealed class BookingCoordinator(
                 await history.RecordBookingAsync(scope, parking.Id, new BookingHistoryEvent(
                     HistoryActionType.BookingCreated,
                     HistoryStatus.Rejected,
-                    EventKeys.BookingRefusal(user.Id, scope.Now),
+                    EventKeys.RefusalWithoutBooking(user.Id, scope.Now),
                     user.Id,
                     BookingId: null,
                     PreviousStatus: null,

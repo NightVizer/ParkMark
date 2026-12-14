@@ -9,12 +9,12 @@ internal static class EventKeys
     public static string Occupancy(Guid occupancyEventId) => $"occupancy:{occupancyEventId:N}";
 
     /// <summary>
-    /// Исход брони на стадии <paramref name="stage"/>: срок задания стадии или время команды. Один и тот же исход
-    /// одной стадии — по сроку или перед командой — даёт один ключ.
+    /// Исход брони на стадии, которую задаёт <paramref name="stageAt"/>: срок задания стадии или время команды. Один
+    /// и тот же исход одной стадии — по сроку или перед командой — даёт один ключ.
     /// </summary>
-    public static string Booking(Guid bookingId, BookingRuleOutcome outcome, DateTimeOffset stage) =>
-        $"booking:{bookingId:N}:{outcome}:{stage.UtcTicks}";
+    public static string Booking(Guid bookingId, BookingRuleOutcome outcome, DateTimeOffset stageAt) =>
+        $"booking:{bookingId:N}:{outcome}:{stageAt.UtcTicks}";
 
-    /// <summary>Отказ в создании брони: брони нет, поэтому ключ — сотрудник и время запроса.</summary>
-    public static string BookingRefusal(Guid userId, DateTimeOffset at) => $"booking-refusal:{userId:N}:{at.UtcTicks}";
+    /// <summary>Отказ без брони: брони нет, поэтому ключ — сотрудник и время запроса.</summary>
+    public static string RefusalWithoutBooking(Guid userId, DateTimeOffset at) => $"booking-refusal:{userId:N}:{at.UtcTicks}";
 }

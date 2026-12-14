@@ -88,8 +88,9 @@ internal sealed class SpotChangeCoordinator(
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(snapshot);
 
+        var noneDisplaced = new HashSet<Guid>();
         var plan = spotChangeRules.Rebalance(
-            snapshot.BookingState(scope.Now), new HashSet<Guid>(), RebalanceTrigger.HoldReleased, scope.Now);
+            snapshot.BookingState(scope.Now), noneDisplaced, RebalanceTrigger.HoldReleased, scope.Now);
         foreach (var decision in plan)
         {
             if (decision.Outcome != BookingRuleOutcome.Rehold)
