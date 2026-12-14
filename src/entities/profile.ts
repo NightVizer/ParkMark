@@ -23,7 +23,6 @@ export function isProfile(value: unknown): value is Profile {
 }
 
 export function isAdministrator(profile: Profile | null): boolean {
-  // The backend currently declares Role as a string without an enum.
   const role = profile?.role.toLowerCase()
   return role === 'admin' || role === 'administrator'
 }
