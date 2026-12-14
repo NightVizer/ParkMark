@@ -48,6 +48,52 @@ public class HistoryRepository : IHistoryRepository
         return ReadPageAsync(query, cursor, limit, ct);
     }
 
+    /// <inheritdoc />
+    public Task<RepositoryPage<HistoryEntry>> GetConflictsAsync(
+        bool? open, string? cursor, int limit, CancellationToken ct = default)
+    {
+        var query = Conflicts();
+        var resolutions = _parkMarkDbContext.OccupancyEventHistoryDetails;
+        query = open switch
+        {
+            true => query.Where(entry => !resolutions.Any(details => details.ResolvesHistoryId == entry.Id)),
+            false => query.Where(entry => resolutions.Any(details => details.ResolvesHistoryId == entry.Id)),
+            null => query
+        };
+        return ReadPageAsync(query, cursor, limit, ct);
+    }
+
+    /// <inheritdoc />
+    public Task<HistoryEntry?> GetConflictResolutionAsync(Guid conflictHistoryId, CancellationToken ct = default)
+    {
+        return WithDetails(_parkMarkDbContext.HistoryEntries)
+            .FirstOrDefaultAsync(entry => entry.ActionType == HistoryActionType.OfflineConflictResolved
+                && entry.OccupancyDetails!.ResolvesHistoryId == conflictHistoryId, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<HistoryEntry>> GetOpenConflictsBySpotAsync(
+        Guid spotId, DateTimeOffset since, CancellationToken ct = default)
+    {
+        var from = since.ToUniversalTime();
+        return await WithDetails(Conflicts())
+            .Where(entry => entry.OccupancyDetails!.SpotId == spotId
+                && entry.CreatedAt >= from
+                && !_parkMarkDbContext.OccupancyEventHistoryDetails.Any(details => details.ResolvesHistoryId == entry.Id))
+            .OrderBy(entry => entry.CreatedAt)
+            .ThenBy(entry => entry.Id)
+            .ToListAsync(ct);
+    }
+
+    private IQueryable<HistoryEntry> Conflicts() =>
+        _parkMarkDbContext.HistoryEntries.Where(entry => entry.ActionType == HistoryActionType.OfflineConflictDetected);
+
+    private static IQueryable<HistoryEntry> WithDetails(IQueryable<HistoryEntry> query) =>
+        query
+            .Include(entry => entry.BookingDetails)
+            .Include(entry => entry.OccupancyDetails)
+            .Include(entry => entry.AdminDetails);
+
     private static async Task<RepositoryPage<HistoryEntry>> ReadPageAsync(
         IQueryable<HistoryEntry> query, string? cursor, int limit, CancellationToken ct)
     {

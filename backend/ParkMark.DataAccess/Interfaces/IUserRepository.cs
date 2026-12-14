@@ -25,6 +25,9 @@ public interface IUserRepository
     /// </summary>
     Task<RepositoryPage<User>> SearchAsync(string search, string? cursor, int limit, CancellationToken ct = default);
 
+    /// <summary>Возвращает всех пользователей с ролью <paramref name="role"/>, упорядоченных по идентификатору.</summary>
+    Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role, CancellationToken ct = default);
+
     /// <summary>Добавляет учётную запись пользователя для сохранения при фиксации транзакции.</summary>
     Task AddAsync(User user, CancellationToken ct = default);
 

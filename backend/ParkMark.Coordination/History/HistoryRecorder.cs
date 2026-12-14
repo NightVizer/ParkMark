@@ -40,6 +40,23 @@ internal sealed record AdminHistoryEvent(
     Guid AdminId,
     string EventKey);
 
+/// <summary>Разрешение офлайн-конфликта для истории.</summary>
+/// <param name="Spot">Место после разрешения.</param>
+/// <param name="PreviousStatus">Статус места до разрешения (у решения администратора — до исправления).</param>
+/// <param name="Action">Исходное офлайн-действие конфликта.</param>
+/// <param name="ConflictHistoryId">Запись истории о конфликте.</param>
+/// <param name="AdminId">Администратор, разрешивший конфликт; у автоматического разрешения — нет.</param>
+/// <param name="Reason">Причина решения администратора.</param>
+/// <param name="CorrectionHistoryId">Запись об исправлении места, на которую ссылается решение администратора.</param>
+internal sealed record ConflictResolutionEvent(
+    ParkingSpot Spot,
+    SpotStatus PreviousStatus,
+    OccupancyEvent Action,
+    Guid ConflictHistoryId,
+    Guid? AdminId,
+    string? Reason,
+    Guid? CorrectionHistoryId);
+
 /// <summary>Запись истории в транзакции вызывающего сценария.</summary>
 internal interface IHistoryRecorder
 {
@@ -97,6 +114,30 @@ internal interface IHistoryRecorder
         SpotStatus previousStatus,
         Guid? initiatorId,
         string eventKey,
+        CancellationToken ct);
+
+    /// <summary>
+    /// Пишет регистрацию офлайн-конфликта — OfflineConflictDetected со статусом Conflict: место не меняется, статус до
+    /// и после один; ссылка на сохранённое действие; инициатор — автор действия. Возвращает идентификатор записи или
+    /// <see langword="null"/>, если правила истории событие не записывают.
+    /// </summary>
+    Task<Guid?> RecordConflictDetectedAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ParkingSpot spot,
+        OccupancyEvent occupancyEvent,
+        CancellationToken ct);
+
+    /// <summary>
+    /// Пишет разрешение офлайн-конфликта — OfflineConflictResolved: ссылки на конфликт и исходное действие, статусы
+    /// места до и после; у решения администратора — инициатор, причина и ссылка на исправление места, у
+    /// автоматического разрешения инициатора нет. Возвращает идентификатор записи или <see langword="null"/>, если
+    /// правила истории событие не записывают.
+    /// </summary>
+    Task<Guid?> RecordConflictResolvedAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ConflictResolutionEvent resolution,
         CancellationToken ct);
 
     /// <summary>
@@ -236,8 +277,61 @@ internal sealed class HistoryRecorder(IHistoryRecordRules rules, IHistoryReposit
         return entryId;
     }
 
+    /// <inheritdoc />
+    public Task<Guid?> RecordConflictDetectedAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ParkingSpot spot,
+        OccupancyEvent occupancyEvent,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(spot);
+        ArgumentNullException.ThrowIfNull(occupancyEvent);
+
+        var entryId = Guid.NewGuid();
+        return RecordOccupancyDetailsAsync(
+            scope,
+            parkingId,
+            HistoryActionType.OfflineConflictDetected,
+            HistoryStatus.Conflict,
+            new OccupancyEventHistoryDetails(
+                entryId, spot.Id, spot.Status, spot.Status, occupancyEventId: occupancyEvent.Id),
+            EventKeys.ConflictDetected(occupancyEvent.Id),
+            occupancyEvent.UserId,
+            ct);
+    }
+
+    /// <inheritdoc />
+    public Task<Guid?> RecordConflictResolvedAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ConflictResolutionEvent resolution,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(resolution);
+
+        var entryId = Guid.NewGuid();
+        return RecordOccupancyDetailsAsync(
+            scope,
+            parkingId,
+            HistoryActionType.OfflineConflictResolved,
+            HistoryStatus.Succeeded,
+            new OccupancyEventHistoryDetails(
+                entryId,
+                resolution.Spot.Id,
+                resolution.PreviousStatus,
+                resolution.Spot.Status,
+                resolution.Action.Id,
+                resolution.ConflictHistoryId,
+                resolution.CorrectionHistoryId,
+                resolution.Reason),
+            EventKeys.ConflictResolved(resolution.ConflictHistoryId),
+            resolution.AdminId,
+            ct);
+    }
+
     /// <summary>Пишет изменение места с деталями занятия: статусы до и после и, если есть, ссылку на отметку.</summary>
-    private async Task<Guid?> RecordSpotAsync(
+    private Task<Guid?> RecordSpotAsync(
         ScenarioScope scope,
         Guid parkingId,
         HistoryActionType action,
@@ -248,18 +342,41 @@ internal sealed class HistoryRecorder(IHistoryRecordRules rules, IHistoryReposit
         Guid? occupancyEventId,
         CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(spot);
 
         var entryId = Guid.NewGuid();
-        var details = new OccupancyEventHistoryDetails(
-            entryId, spot.Id, previousStatus, spot.Status, occupancyEventId: occupancyEventId);
+        return RecordOccupancyDetailsAsync(
+            scope,
+            parkingId,
+            action,
+            HistoryStatus.Succeeded,
+            new OccupancyEventHistoryDetails(
+                entryId, spot.Id, previousStatus, spot.Status, occupancyEventId: occupancyEventId),
+            eventKey,
+            initiatorId,
+            ct);
+    }
+
+    /// <summary>Пишет запись с деталями занятия, если правила истории её записывают; идентификатор записи — из деталей.</summary>
+    private async Task<Guid?> RecordOccupancyDetailsAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        HistoryActionType action,
+        HistoryStatus status,
+        OccupancyEventHistoryDetails details,
+        string eventKey,
+        Guid? initiatorId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        var entryId = details.HistoryId;
         var facts = new HistoryFacts(
             entryId,
             parkingId,
             eventKey,
             action,
-            HistoryStatus.Succeeded,
+            status,
             scope.Now,
             initiatorId,
             HistoryDetailKind.OccupancyEvent,

@@ -75,6 +75,12 @@ public static class CoordinationErrorCodes
     /// <summary>Пользователя, которому назначается место, нет.</summary>
     public const string UserNotFound = "user_not_found";
 
+    /// <summary>Офлайн-конфликта нет.</summary>
+    public const string ConflictNotFound = "conflict_not_found";
+
+    /// <summary>Офлайн-конфликт уже разрешён администратором или автоматически.</summary>
+    public const string ConflictAlreadyResolved = "conflict_already_resolved";
+
     /// <summary>Уведомления нет или оно чужое.</summary>
     public const string NotificationNotFound = "notification_not_found";
 

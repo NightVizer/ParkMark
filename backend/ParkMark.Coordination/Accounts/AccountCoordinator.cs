@@ -219,7 +219,7 @@ internal sealed class AccountCoordinator(
         }
 
         return ScenarioResult<PageView<UserSummaryView>>.Ok(
-            new PageView<UserSummaryView>(page.Items.Select(ToSummary).ToArray(), page.NextCursor));
+            new PageView<UserSummaryView>(page.Items.Select(UserNames.Summary).ToArray(), page.NextCursor));
     }
 
     private static ProfileView ToProfile(User user) => new(
@@ -229,13 +229,6 @@ internal sealed class AccountCoordinator(
         user.FirstName,
         user.LastName,
         user.MiddleName,
-        user.Role,
-        user.Tags.Order().ToArray());
-
-    private static UserSummaryView ToSummary(User user) => new(
-        user.Id,
-        user.EmployeeId,
-        UserNames.FullName(user),
         user.Role,
         user.Tags.Order().ToArray());
 }

@@ -88,6 +88,17 @@ public class UserRepository : IUserRepository
         return new RepositoryPage<User>(users, nextCursor);
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role, CancellationToken ct = default)
+    {
+        var users = await _parkmarkDbContext.Users
+            .Where(x => x.Role == role)
+            .OrderBy(x => x.Id)
+            .ToListAsync(ct);
+        await RefreshTagsAsync(users, ct);
+        return users;
+    }
+
     public async Task AddAsync(User user, CancellationToken ct = default)
     {
         if (_parkmarkDbContext.Users.Local.Any(x => x.Id == user.Id)

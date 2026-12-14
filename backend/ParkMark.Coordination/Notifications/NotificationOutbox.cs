@@ -1,8 +1,10 @@
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.Notifications;
+using ParkMark.BusinessLogic.Offline;
 using ParkMark.BusinessLogic.Parking;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess.Interfaces;
+using ParkMark.Models;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.Coordination.Notifications;
@@ -53,6 +55,18 @@ internal interface INotificationOutbox
         string eventKey,
         Guid? historyId,
         CancellationToken ct);
+
+    /// <summary>
+    /// Создаёт уведомления всем администраторам по применённому исходу офлайн-конфликта: регистрация конфликта или его
+    /// автоматическое разрешение; у решения администратора уведомлений нет. Уведомление связано с местом через запись
+    /// истории <paramref name="historyId"/>.
+    /// </summary>
+    Task AddForConflictAsync(
+        ScenarioScope scope,
+        OfflineActionDecision decision,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct);
 }
 
 /// <summary>Реализует <see cref="INotificationOutbox"/>.</summary>
@@ -60,6 +74,7 @@ internal sealed class NotificationOutbox(
     INotificationRepository notifications,
     ISchedulerRepository scheduler,
     INotificationRules rules,
+    IUserRepository users,
     PushDelivery delivery) : INotificationOutbox
 {
     private const string PushKey = "push";
@@ -94,6 +109,21 @@ internal sealed class NotificationOutbox(
         Guid? historyId,
         CancellationToken ct) =>
         AddAsync(scope, rules.ForNightCheck(decision, questionId, eventKey), historyId, ct);
+
+    /// <inheritdoc />
+    public async Task AddForConflictAsync(
+        ScenarioScope scope,
+        OfflineActionDecision decision,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+
+        var admins = await users.GetByRoleAsync(UserRole.Admin, ct);
+        var adminIds = admins.Select(admin => admin.Id).ToHashSet();
+        await AddAsync(scope, rules.ForConflict(decision, adminIds, eventKey), historyId, ct);
+    }
 
     private async Task AddAsync(
         ScenarioScope scope,

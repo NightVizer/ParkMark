@@ -17,7 +17,9 @@ internal sealed record SpotChangeResult(Guid? HistoryId, IReadOnlyList<Guid> Cha
 
 /// <summary>
 /// Согласование изменений места: изменение и его последствия применяются в транзакции вызывающего сценария, а сигнал
-/// «карта изменилась» уходит один раз на сценарий после фиксации. Транзакцию не открывает и не фиксирует.
+/// «карта изменилась» уходит один раз на сценарий после фиксации. Транзакцию не открывает и не фиксирует. После
+/// последствий для броней открытые офлайн-конфликты изменённого места перепроверяются: первый разрешимый применяется
+/// автоматически, не больше одного на место за сценарий.
 /// </summary>
 internal interface ISpotChangeCoordinator
 {
@@ -124,6 +126,7 @@ internal sealed class SpotChangeCoordinator(
     BookingLifecycle lifecycle,
     OccupancyQuestionStore questions,
     INotificationOutbox notifications,
+    OfflineConflictRechecker rechecker,
     IMapUpdatePublisher map) : ISpotChangeCoordinator
 {
     private const string MapSignalKey = "map-updated";
@@ -145,19 +148,39 @@ internal sealed class SpotChangeCoordinator(
         ArgumentNullException.ThrowIfNull(decision);
         ArgumentNullException.ThrowIfNull(occupancyEvent);
 
-        var spot = snapshot.FindSpot(decision.SpotId)
-            ?? throw new InvalidOperationException($"Места {decision.SpotId} нет в снимке парковки.");
+        return await ApplyManualDecisionAsync(
+            scope,
+            snapshot,
+            actor.User,
+            decision,
+            (spot, previous, action) => history.RecordOccupancyAsync(
+                scope, snapshot.Parking.Id, action, spot, previous, occupancyEvent, ct),
+            ct);
+    }
+
+    /// <summary>
+    /// Меняет место по решению правил «Занял» или «Освободить» от имени <paramref name="user"/>, пишет историю через
+    /// <paramref name="record"/> (место, статус до, действие) и применяет последствия, как у ручного действия.
+    /// </summary>
+    private async Task<SpotChangeResult> ApplyManualDecisionAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        User user,
+        SpotDecision decision,
+        Func<ParkingSpot, SpotStatus, HistoryActionType, Task<Guid?>> record,
+        CancellationToken ct)
+    {
+        var spot = SpotIn(snapshot, decision.SpotId);
         var assignedBookingId = snapshot.Facts(spot).AssignedBookingId;
         var previous = spot.Status;
         var (action, trigger) = decision.Outcome switch
         {
-            SpotRuleOutcome.Occupy => (Occupy(spot, actor.User, scope.Now), RebalanceTrigger.ManualOccupy),
-            SpotRuleOutcome.Release => (Release(spot, actor.User, scope.Now), RebalanceTrigger.SpotStateChanged),
+            SpotRuleOutcome.Occupy => (Occupy(spot, user, scope.Now), RebalanceTrigger.ManualOccupy),
+            SpotRuleOutcome.Release => (Release(spot, user, scope.Now), RebalanceTrigger.SpotStateChanged),
             var outcome => throw new InvalidOperationException($"Решение {outcome} не меняет место вручную.")
         };
 
-        var historyId = await history.RecordOccupancyAsync(
-            scope, snapshot.Parking.Id, action, spot, previous, occupancyEvent, ct);
+        var historyId = await record(spot, previous, action);
         PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
 
         IReadOnlyList<Guid> completed = decision.Outcome == SpotRuleOutcome.Release && assignedBookingId is { } assignedId
@@ -165,9 +188,49 @@ internal sealed class SpotChangeCoordinator(
             : [];
         var displaced = decision.DisplacedBookingId is { } displacedId ? new HashSet<Guid> { displacedId } : NoneDisplaced;
         await ApplyConsequencesAsync(scope, snapshot, new SpotChangeSet(
-            [spot], actor.User.Id, completed, decision.CancelledBookingId, displaced, trigger), ct);
+            [spot], user.Id, completed, decision.CancelledBookingId, displaced, trigger), ct);
 
         return new SpotChangeResult(historyId, [spot.Id]);
+    }
+
+    /// <summary>
+    /// Шаг 5 последствий: перепроверяет открытые конфликты изменённых мест и применяет первое автоматическое
+    /// разрешение каждого места — как «Занял» или «Освободить» автора конфликта: OfflineConflictResolved без
+    /// инициатора со ссылкой на конфликт, уведомление администраторам и последствия для броней.
+    /// </summary>
+    private async Task RecheckConflictsAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        IReadOnlyList<ParkingSpot> spots,
+        CancellationToken ct)
+    {
+        foreach (var changed in spots)
+        {
+            if (await rechecker.FindResolvableAsync(scope, snapshot, changed.Id, ct) is not { } recheck)
+                continue;
+
+            var conflict = recheck.Conflict;
+            var decision = recheck.Decision.Spot
+                ?? throw new InvalidOperationException($"У разрешения конфликта {conflict.ConflictHistoryId} нет решения места.");
+            await ApplyManualDecisionAsync(
+                scope,
+                snapshot,
+                recheck.Author.User,
+                decision,
+                async (spot, previous, _) =>
+                {
+                    var historyId = await history.RecordConflictResolvedAsync(
+                        scope,
+                        snapshot.Parking.Id,
+                        new ConflictResolutionEvent(
+                            spot, previous, conflict.Action, conflict.ConflictHistoryId, null, null, null),
+                        ct);
+                    await notifications.AddForConflictAsync(
+                        scope, recheck.Decision, EventKeys.ConflictResolved(conflict.ConflictHistoryId), historyId, ct);
+                    return historyId;
+                },
+                ct);
+        }
     }
 
     /// <inheritdoc />
@@ -199,6 +262,7 @@ internal sealed class SpotChangeCoordinator(
         holdReleased |= await RebalanceAsync(scope, snapshot, NoneDisplaced, RebalanceTrigger.ManualOccupy, ct);
         if (holdReleased)
             ReleaseHold(scope, snapshot);
+        await RecheckConflictsAsync(scope, snapshot, [spot], ct);
         await questions.CloseStaleAsync(spot, scope.Now, ct);
 
         return new SpotChangeResult(historyId, [spot.Id]);
@@ -461,7 +525,8 @@ internal sealed class SpotChangeCoordinator(
     /// <summary>
     /// Последствия изменения мест по порядку: назначенные брони освобождённых мест завершаются от имени инициатора;
     /// отменяется бронь действующего лица («Занял») или получателя назначения; брони перераспределяются по поводу;
-    /// закрепления, снятые отменой, получает очередь; вопросы администратора о сменившемся занятии закрываются.
+    /// закрепления, снятые отменой, получает очередь; открытые конфликты мест перепроверяются; вопросы администратора о
+    /// сменившемся занятии закрываются.
     /// </summary>
     private async Task ApplyConsequencesAsync(ScenarioScope scope, ParkingSnapshot snapshot, SpotChangeSet change, CancellationToken ct)
     {
@@ -473,6 +538,7 @@ internal sealed class SpotChangeCoordinator(
         holdReleased |= await RebalanceAsync(scope, snapshot, change.Displaced, change.Trigger, ct);
         if (holdReleased)
             ReleaseHold(scope, snapshot);
+        await RecheckConflictsAsync(scope, snapshot, change.Spots, ct);
         foreach (var spot in change.Spots)
             await questions.CloseStaleAsync(spot, scope.Now, ct);
     }

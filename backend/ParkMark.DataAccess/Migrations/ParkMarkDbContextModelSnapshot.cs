@@ -1088,6 +1088,10 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("history_id");
 
+                    b.Property<Guid?>("CorrectionHistoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correction_history_id");
+
                     b.Property<Guid>("DetailKind")
                         .HasColumnType("uuid")
                         .HasColumnName("history_detail_kind");
@@ -1104,6 +1108,10 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("spot_previous_state_status");
 
+                    b.Property<string>("ResolutionReason")
+                        .HasColumnType("text")
+                        .HasColumnName("resolution_reason");
+
                     b.Property<Guid?>("ResolvesHistoryId")
                         .HasColumnType("uuid")
                         .HasColumnName("resolves_history_id");
@@ -1113,6 +1121,8 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnName("spot_id");
 
                     b.HasKey("HistoryId");
+
+                    b.HasIndex("CorrectionHistoryId");
 
                     b.HasIndex("DetailKind");
 
@@ -1672,6 +1682,11 @@ namespace ParkMark.DataAccess.Migrations
 
             modelBuilder.Entity("ParkMark.Models.Entity.OccupancyEventHistoryDetails", b =>
                 {
+                    b.HasOne("ParkMark.Models.Entity.HistoryEntry", null)
+                        .WithMany()
+                        .HasForeignKey("CorrectionHistoryId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("ParkMark.DataAccess.Lookups.HistoryDetailKindLookup", null)
                         .WithMany()
                         .HasForeignKey("DetailKind")

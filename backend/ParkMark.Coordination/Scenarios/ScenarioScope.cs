@@ -10,6 +10,8 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     private readonly List<PendingDelivery> _deliveries = [];
     private readonly List<Func<CancellationToken, Task>> _afterCommit = [];
     private readonly HashSet<string> _afterCommitKeys = new(StringComparer.Ordinal);
+    private readonly HashSet<Guid> _suppressedConflicts = [];
+    private readonly HashSet<Guid> _recheckedSpots = [];
 
     /// <summary>Код операции сценария.</summary>
     public string Operation { get; } = operation;
@@ -50,6 +52,21 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
         if (!_changedSpotIds.Contains(spotId))
             _changedSpotIds.Add(spotId);
     }
+
+    /// <summary>
+    /// Исключает конфликт из перепроверки в этом сценарии: администратор разбирает его сам, и его исправление места
+    /// не должно разрешить этот же конфликт автоматически.
+    /// </summary>
+    public void SuppressRecheck(Guid conflictHistoryId) => _suppressedConflicts.Add(conflictHistoryId);
+
+    /// <summary>Конфликт исключён из перепроверки в этом сценарии.</summary>
+    public bool IsRecheckSuppressed(Guid conflictHistoryId) => _suppressedConflicts.Contains(conflictHistoryId);
+
+    /// <summary>
+    /// Отмечает, что конфликты места перепроверяются в этом сценарии. <see langword="false"/> — место уже
+    /// перепроверено: не больше одной перепроверки и одного разрешения на место за сценарий.
+    /// </summary>
+    public bool MarkRechecked(Guid spotId) => _recheckedSpots.Add(spotId);
 
     /// <summary>Отмечает уведомление созданным в этом сценарии вместе с его страховочным заданием повтора.</summary>
     public void AddNotification(Guid notificationId, Guid guardTriggerId) =>

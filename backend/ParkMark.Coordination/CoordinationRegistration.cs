@@ -6,6 +6,7 @@ using ParkMark.Coordination.Accounts;
 using ParkMark.Coordination.Bookings;
 using ParkMark.Coordination.History;
 using ParkMark.Coordination.Notifications;
+using ParkMark.Coordination.Offline;
 using ParkMark.Coordination.ParkingActions;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.Coordination.SpotChanges;
@@ -37,6 +38,8 @@ public static class CoordinationRegistration
         services.TryAddSingleton<ParkingCalendar>();
         services.TryAddScoped<BookingLifecycle>();
         services.TryAddScoped<OccupancyQuestionStore>();
+        services.TryAddScoped<OfflineConflictReader>();
+        services.TryAddScoped<OfflineConflictRechecker>();
         services.TryAddScoped<SpotViews>();
         services.TryAddScoped<BookingViews>();
         services.TryAddScoped<PushDelivery>();
@@ -56,6 +59,8 @@ public static class CoordinationRegistration
         services.TryAddScoped<IParkingDayCoordinator, ParkingDayCoordinator>();
         services.TryAddScoped<IBookingCoordinator, BookingCoordinator>();
         services.TryAddScoped<INotificationCoordinator, NotificationCoordinator>();
+        services.TryAddScoped<IOfflineSyncCoordinator, OfflineSyncCoordinator>();
+        services.TryAddScoped<IConflictAdminCoordinator, ConflictAdminCoordinator>();
         return services;
     }
 }

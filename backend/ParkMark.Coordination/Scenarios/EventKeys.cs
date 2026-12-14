@@ -34,6 +34,12 @@ internal static class EventKeys
     /// <summary>Ответ владельца на ночной вопрос, заданный в парковочный день <paramref name="day"/>: ответ на него один.</summary>
     public static string NightReply(Guid questionId, DateOnly day) => $"night-reply:{questionId:N}:{day:yyyyMMdd}";
 
+    /// <summary>Регистрация офлайн-конфликта по сохранённому офлайн-действию: конфликт у действия один.</summary>
+    public static string ConflictDetected(Guid occupancyEventId) => $"offline-conflict:{occupancyEventId:N}";
+
+    /// <summary>Разрешение офлайн-конфликта — администратором или автоматически: разрешение у конфликта одно.</summary>
+    public static string ConflictResolved(Guid conflictHistoryId) => $"offline-conflict-resolved:{conflictHistoryId:N}";
+
     /// <summary>«Освободить все»: своего идентификатора у действия нет, поэтому ключ — проход сценария.</summary>
     public static string ReleaseAll(Guid operationId) => $"release-all:{operationId:N}";
 }
