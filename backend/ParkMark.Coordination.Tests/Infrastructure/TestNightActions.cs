@@ -44,7 +44,7 @@ public static class TestNightActions
 
     /// <summary>
     /// Кладёт задание полуночи прямо в БД: второе задание на ту же полночь и задание чужой парковки сценарием не
-    /// создать (исключение по образцу тикета 04).
+    /// создать (исключение тестов тикета 08 в спецификации).
     /// </summary>
     public static Task AddMidnightTriggerAsync(this CoordinationTestHost host, DateTimeOffset runAt, Guid? parkingId = null) =>
         host.SeedAsync(services => services.GetRequiredService<ISchedulerRepository>()

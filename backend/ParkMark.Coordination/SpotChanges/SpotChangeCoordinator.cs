@@ -342,6 +342,7 @@ internal sealed class SpotChangeCoordinator(
         var occupancyVersion = spot.OccupiedAt
             ?? throw new InvalidOperationException($"Место {spot.Id} не занято: ночной проверки нет.");
         var questionId = OccupancyQuestionStore.NightQuestionId(spot.Id, occupancyVersion);
+        var replyKey = EventKeys.NightReply(questionId, decision.ParkingDay);
         var assignedBookingId = snapshot.Facts(spot).AssignedBookingId;
         var previous = spot.Status;
 
@@ -359,18 +360,10 @@ internal sealed class SpotChangeCoordinator(
             case NightOccupancyOutcome.Confirm:
                 spot.ConfirmNight(scope.Now, snapshot.Parking);
                 historyId = await history.RecordNightAsync(
-                    scope,
-                    snapshot.Parking.Id,
-                    HistoryActionType.NightConfirmed,
-                    spot,
-                    previous,
-                    ownerId,
-                    EventKeys.NightReply(questionId, decision.ParkingDay),
-                    ct);
+                    scope, snapshot.Parking.Id, HistoryActionType.NightConfirmed, spot, previous, ownerId, replyKey, ct);
                 break;
             case NightOccupancyOutcome.Release:
                 spot.Release(ownerId, scope.Now);
-                var replyKey = EventKeys.NightReply(questionId, decision.ParkingDay);
                 historyId = await history.RecordNightAsync(
                     scope, snapshot.Parking.Id, HistoryActionType.SpotReleased, spot, previous, ownerId, replyKey, ct);
                 await notifications.AddForNightCheckAsync(scope, decision, questionId: null, replyKey, historyId, ct);
