@@ -136,6 +136,10 @@ internal sealed class AccountCoordinator(
             if (!user.VerifyPassword(currentPassword))
                 return ScenarioResult.Fail(CoordinationErrorCodes.WrongCurrentPassword);
 
+            // Свой текущий логин — менять нечего (решение 14.12.2026).
+            if (string.Equals(newLogin, user.Login, StringComparison.Ordinal))
+                return ScenarioResult.Ok();
+
             // Одновременную смену на тот же логин отсекает UNIQUE: повтор сценария увидит логин занятым.
             if (await users.ExistsByLoginAsync(newLogin, token))
                 return ScenarioResult.Fail(CoordinationErrorCodes.LoginTaken);

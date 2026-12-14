@@ -122,6 +122,18 @@ public sealed partial class AccountCoordinatorTests
         Assert.Equal("ivanov7", (await GetProfileAsync(user.Id)).Data?.Login);
     }
 
+    /// <summary>Проверяет, что смена логина на свой же текущий — успех без изменений.</summary>
+    [Fact]
+    public async Task ChangingLoginToOwnCurrentLoginSucceedsWithoutChange()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+
+        var result = await ChangeLoginAsync(user.Id, "EMP001", TestAccounts.Password);
+
+        Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
+        Assert.Equal(user.Id, (await LoginAsync("EMP001", TestAccounts.Password)).Data?.Id);
+    }
+
     /// <summary>Проверяет, что смена логина с неверным паролем отклоняется, а логин остаётся прежним.</summary>
     [Fact]
     public async Task ChangingLoginWithWrongPasswordIsRefused()
