@@ -10,6 +10,9 @@ public sealed class HistoryRetentionRulesTests
 {
     private static readonly DateTimeOffset CreatedAt = new(2020, 3, 1, 10, 0, 0, TimeSpan.FromHours(3));
 
+    /// <summary>Парковка, к которой относятся записи теста.</summary>
+    private static readonly Guid ParkingId = Guid.NewGuid();
+
     /// <summary>Пять лет после <see cref="CreatedAt"/>: момент, когда срок хранения истёк.</summary>
     private static readonly DateTimeOffset RetentionEnd = new(2025, 3, 1, 10, 0, 0, TimeSpan.FromHours(3));
 
@@ -102,7 +105,7 @@ public sealed class HistoryRetentionRulesTests
         var entryId = Guid.NewGuid();
         var spotId = Guid.NewGuid();
         var conflictEntryId = Guid.NewGuid();
-        var entry = new HistoryEntry(entryId, HistoryActionType.OfflineConflictResolved, HistoryStatus.Succeeded, CreatedAt,
+        var entry = new HistoryEntry(entryId, ParkingId, HistoryActionType.OfflineConflictResolved, HistoryStatus.Succeeded, CreatedAt,
             Guid.NewGuid(), occupancyDetails: new OccupancyEventHistoryDetails(entryId, spotId, SpotStatus.Occupied,
                 SpotStatus.Free, occupancyEventId: Guid.NewGuid(), resolvesHistoryId: conflictEntryId));
 
@@ -128,7 +131,7 @@ public sealed class HistoryRetentionRulesTests
     {
         var entryId = Guid.NewGuid();
         var spotId = Guid.NewGuid();
-        var entry = new HistoryEntry(entryId, HistoryActionType.AdminCorrection, HistoryStatus.Succeeded, CreatedAt,
+        var entry = new HistoryEntry(entryId, ParkingId, HistoryActionType.AdminCorrection, HistoryStatus.Succeeded, CreatedAt,
             Guid.NewGuid(), adminDetails: new AdminActionHistoryDetails(entryId, spotId, SpotStatus.Occupied,
                 SpotStatus.Free, affectedUserId: Guid.NewGuid(), reason: "Иванов уехал в 18:00"));
 
@@ -145,6 +148,15 @@ public sealed class HistoryRetentionRulesTests
         Assert.Equal(spotId, details.SpotId);
         Assert.Equal(SpotStatus.Occupied, details.PreviousSpotStatus);
         Assert.Equal(SpotStatus.Free, details.NewSpotStatus);
+    }
+
+    /// <summary>Проверяет, что обезличенная запись остаётся записью той же парковки: парковка личность не раскрывает.</summary>
+    [Fact]
+    public void AnonymizedEntryKeepsParking()
+    {
+        var anonymized = _rules.Anonymize(BookingEntry(), RetentionEnd).AnonymizedEntry!;
+
+        Assert.Equal(ParkingId, anonymized.ParkingId);
     }
 
     /// <summary>Проверяет, что обезличивание строит новую запись и не меняет переданную.</summary>
@@ -173,7 +185,7 @@ public sealed class HistoryRetentionRulesTests
     private static HistoryEntry BookingEntry(Guid? initiatorId = null, Guid? bookingId = null)
     {
         var entryId = Guid.NewGuid();
-        return new HistoryEntry(entryId, HistoryActionType.BookingCancelled, HistoryStatus.Succeeded, CreatedAt,
+        return new HistoryEntry(entryId, ParkingId, HistoryActionType.BookingCancelled, HistoryStatus.Succeeded, CreatedAt,
             initiatorId ?? Guid.NewGuid(), bookingDetails: new BookingHistoryDetails(entryId, bookingId ?? Guid.NewGuid(),
                 BookingStatus.Active, BookingStatus.Cancelled, refusalReasonCode: "NoSpots"));
     }

@@ -13,7 +13,15 @@ internal sealed class ParkingSnapshotReader(
     /// Читает для пишущего сценария парковку с этажами и местами, её ожидающие и назначенные брони. В транзакции
     /// сценария сущности отслеживаются, и их изменения сохраняются при фиксации.
     /// </summary>
-    public async Task<ParkingSnapshot> ReadForChangeAsync(CancellationToken ct)
+    public Task<ParkingSnapshot> ReadForChangeAsync(CancellationToken ct) => ReadCoreAsync(ct);
+
+    /// <summary>
+    /// Читает снимок только для показа, без транзакции и блокировки, например для карты. Снимок может не совпасть
+    /// с тем, что увидит следующий пишущий сценарий.
+    /// </summary>
+    public Task<ParkingSnapshot> ReadAsync(CancellationToken ct) => ReadCoreAsync(ct);
+
+    private async Task<ParkingSnapshot> ReadCoreAsync(CancellationToken ct)
     {
         var parkingId = options.Value.ParkingId;
         var parking = await parkings.GetByIdAsync(parkingId, ct)

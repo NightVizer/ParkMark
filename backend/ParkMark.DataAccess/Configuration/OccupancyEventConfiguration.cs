@@ -40,6 +40,7 @@ internal sealed class OccupancyEventConfiguration : IEntityTypeConfiguration<Occ
         builder.Property(x => x.ClientEventId).HasColumnName("client_event_id").IsRequired();
         builder.Property(x => x.ServerReceivedAt).HasColumnName("server_received_at").IsRequired();
         builder.Property(x => x.ResultRecordedAt).HasColumnName("result_recorded_at");
+        builder.Property(x => x.ReasonCode).HasColumnName("reason_code");
 
         builder.HasOne<User>()
             .WithMany()

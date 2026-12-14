@@ -4,10 +4,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 using ParkMark.BusinessLogic;
 using ParkMark.DataAccess;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.DataAccess.Transactions;
+using ParkMark.ExternalChannels.Map;
 using ParkMark.Models.Entity;
 using ParkMark.Utility.Logging;
 
@@ -15,7 +17,7 @@ namespace ParkMark.Coordination.Tests.Infrastructure;
 
 /// <summary>
 /// Приложение для одного теста: своя чистая база, настоящие координация, бизнес-логика и доступ к БД; подменена
-/// только граница — время и вывод журнала.
+/// только граница — время, вывод журнала и сигнал карты.
 /// </summary>
 public sealed class CoordinationTestHost : IAsyncDisposable
 {
@@ -23,13 +25,16 @@ public sealed class CoordinationTestHost : IAsyncDisposable
     public static readonly DateTimeOffset StartTime = new(2026, 12, 14, 6, 0, 0, TimeSpan.Zero);
 
     private readonly ServiceProvider _provider;
+    private readonly string _connectionString;
     private int _floorCount;
 
     private CoordinationTestHost(string connectionString, Action<IServiceCollection>? configure)
     {
+        _connectionString = connectionString;
         ParkingId = Guid.NewGuid();
         Time = new FakeTimeProvider(StartTime);
         Log = new RecordingLoggerProvider();
+        MapUpdates = new RecordingMapUpdatePublisher();
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -41,6 +46,7 @@ public sealed class CoordinationTestHost : IAsyncDisposable
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.ClearProviders().AddProvider(Log).SetMinimumLevel(LogLevel.Trace));
         services.AddSingleton<TimeProvider>(Time);
+        services.AddSingleton<IMapUpdatePublisher>(MapUpdates);
         services.AddDataAccess((_, options) => options.UseNpgsql(connectionString));
         services.AddBusinessLogic();
         services.AddUtilityLogging();
@@ -63,16 +69,28 @@ public sealed class CoordinationTestHost : IAsyncDisposable
     /// <summary>Всё, что сценарии записали в журнал.</summary>
     public RecordingLoggerProvider Log { get; }
 
-    /// <summary>Поднимает приложение на новой чистой базе и создаёт в ней парковку MVP.</summary>
+    /// <summary>Все сигналы «карта изменилась», отправленные сценариями.</summary>
+    public RecordingMapUpdatePublisher MapUpdates { get; }
+
+    /// <summary>Название парковки MVP в тестах.</summary>
+    public const string ParkingName = "Тестовая парковка";
+
+    /// <summary>
+    /// Поднимает приложение на новой чистой базе и создаёт в ней парковку MVP. <paramref name="initialSpots"/> —
+    /// места этажа «0», созданные вместе с парковкой: только так сохраняются метки мест.
+    /// </summary>
     public static async Task<CoordinationTestHost> StartAsync(
         PostgresDatabase database,
-        Action<IServiceCollection>? configure = null)
+        Action<IServiceCollection>? configure = null,
+        IReadOnlyList<ParkingSpot>? initialSpots = null)
     {
         var host = new CoordinationTestHost(await database.CreateDatabaseAsync(), configure);
         await host.SeedAsync(async services =>
         {
-            var parking = new Parking("Тестовая парковка", "Europe/Moscow", "Запасная парковка, ул. Тестовая, 1",
+            var parking = new Parking(ParkingName, "Europe/Moscow", "Запасная парковка, ул. Тестовая, 1",
                 id: host.ParkingId);
+            if (initialSpots is { Count: > 0 })
+                parking.AddFloor(new Floor(parking.Id, "0", initialSpots));
             await services.GetRequiredService<IParkingRepository>().AddAsync(parking);
         });
         return host;
@@ -124,6 +142,9 @@ public sealed class CoordinationTestHost : IAsyncDisposable
         return booking.Id;
     }
 
+    /// <summary>Открывает область DI, как один HTTP-запрос, для работы с репозиториями напрямую.</summary>
+    public AsyncServiceScope CreateScope() => _provider.CreateAsyncScope();
+
     /// <summary>Готовит данные теста через публичные репозитории в одной транзакции.</summary>
     public async Task SeedAsync(Func<IServiceProvider, Task> seed)
     {
@@ -139,6 +160,14 @@ public sealed class CoordinationTestHost : IAsyncDisposable
     public T GetRequiredService<T>()
         where T : notnull => _provider.GetRequiredService<T>();
 
-    /// <summary>Освобождает контейнер зависимостей.</summary>
-    public ValueTask DisposeAsync() => _provider.DisposeAsync();
+    /// <summary>
+    /// Освобождает контейнер зависимостей и закрывает соединения своей базы: иначе простаивающие соединения пулов
+    /// всех тестов упираются в предел подключений PostgreSQL.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        await _provider.DisposeAsync();
+        await using var connection = new NpgsqlConnection(_connectionString);
+        NpgsqlConnection.ClearPool(connection);
+    }
 }

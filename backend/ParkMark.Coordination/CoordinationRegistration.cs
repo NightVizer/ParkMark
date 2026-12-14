@@ -3,7 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using ParkMark.Coordination.Accounts;
+using ParkMark.Coordination.History;
+using ParkMark.Coordination.ParkingActions;
 using ParkMark.Coordination.Scenarios;
+using ParkMark.Coordination.SpotChanges;
 
 namespace ParkMark.Coordination;
 
@@ -12,8 +15,8 @@ public static class CoordinationRegistration
 {
     /// <summary>
     /// Регистрирует настройки из секции «Coordination», координаторы и их общие службы; повторный вызов не дублирует
-    /// регистрации. Требует уже зарегистрированных бизнес-логики, доступа к БД,
-    /// журнала Utility и <see cref="TimeProvider"/>.
+    /// регистрации. Требует уже зарегистрированных бизнес-логики, доступа к БД, журнала Utility, сигнала карты
+    /// (<c>IMapUpdatePublisher</c>) и <see cref="TimeProvider"/>.
     /// </summary>
     public static IServiceCollection AddCoordination(this IServiceCollection services, IConfiguration configuration)
     {
@@ -34,6 +37,10 @@ public static class CoordinationRegistration
         services.TryAddSingleton<IEmployeeDirectory, InCodeEmployeeDirectory>();
         services.TryAddScoped<IAccountCoordinator, AccountCoordinator>();
         services.TryAddScoped<ISessionCoordinator, SessionCoordinator>();
+        services.TryAddScoped<IHistoryRecorder, HistoryRecorder>();
+        services.TryAddScoped<ISpotChangeCoordinator, SpotChangeCoordinator>();
+        services.TryAddScoped<IOccupancyCoordinator, OccupancyCoordinator>();
+        services.TryAddScoped<IParkingMapCoordinator, ParkingMapCoordinator>();
         return services;
     }
 }

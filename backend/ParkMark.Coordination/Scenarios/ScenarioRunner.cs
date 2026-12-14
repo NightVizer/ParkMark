@@ -6,12 +6,15 @@ using ParkMark.Utility.Logging;
 namespace ParkMark.Coordination.Scenarios;
 
 /// <summary>
-/// Выполняет пишущий сценарий в одной транзакции: успех фиксируется, отказ откатывается, исключение откатывает
-/// транзакцию и пробрасывается. Отказ, помеченный <see cref="ScenarioScope.KeepOnDenial"/>, фиксируется. Если БД
-/// отклонила фиксацию, сценарий выполняется заново на свежих данных.
+/// Выполняет пишущий сценарий в одной транзакции: сразу после её открытия берёт блокировку парковки MVP (ADR-0002),
+/// поэтому пишущие сценарии одной парковки идут по очереди. Успех фиксируется, отказ откатывается, исключение
+/// откатывает транзакцию и пробрасывается. Отказ, помеченный <see cref="ScenarioScope.KeepOnDenial"/>, фиксируется.
+/// Если БД отклонила фиксацию, сценарий выполняется заново на свежих данных. После фиксации действия сценария
+/// выполняются по порядку; сбой действия журналируется и результата не меняет.
 /// </summary>
 internal sealed class ScenarioRunner(
     IUnitOfWork unitOfWork,
+    IParkingRepository parkings,
     ILogContextScopeFactory logScopes,
     TimeProvider time,
     IOptions<CoordinationOptions> options,
@@ -47,6 +50,7 @@ internal sealed class ScenarioRunner(
             TResult result;
             try
             {
+                await parkings.LockAsync(options.Value.ParkingId, ct);
                 result = await body(scope, ct);
             }
             catch
@@ -65,12 +69,30 @@ internal sealed class ScenarioRunner(
             if (await unitOfWork.CommitAsync(ct) == CommitResult.Succeeded)
             {
                 LogFinished(result, attempt);
+                await RunAfterCommitAsync(scope, ct);
                 return result;
             }
         }
 
         throw new InvalidOperationException(
             $"Сценарий {operation} не зафиксирован за {attempts} попытки: БД отклоняла фиксацию.");
+    }
+
+    private async Task RunAfterCommitAsync(ScenarioScope scope, CancellationToken ct)
+    {
+        foreach (var action in scope.AfterCommitActions)
+        {
+            try
+            {
+                await action(ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                log.Log(LogSeverity.Error, new LogEntry(
+                    "scenario.after-commit-failed",
+                    "Действие после фиксации не выполнено; сохранённый результат не меняется"), e);
+            }
+        }
     }
 
     private void LogFinished(IScenarioResult result, int attempt) =>

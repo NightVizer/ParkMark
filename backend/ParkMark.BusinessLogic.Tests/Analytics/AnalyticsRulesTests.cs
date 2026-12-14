@@ -1,4 +1,5 @@
 using ParkMark.BusinessLogic.Analytics;
+using ParkMark.BusinessLogic.Tests.Parking;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
 using Xunit;
@@ -391,7 +392,7 @@ public sealed class AnalyticsRulesTests
     {
         var id = Guid.NewGuid();
         return new HistoryEntry(
-            id, HistoryActionType.BookingCreated, HistoryStatus.Succeeded, at, Guid.NewGuid(),
+            id, TestSpots.ParkingId, HistoryActionType.BookingCreated, HistoryStatus.Succeeded, at, Guid.NewGuid(),
             bookingDetails: new BookingHistoryDetails(id, Guid.NewGuid(), newStatus: BookingStatus.Active));
     }
 
@@ -400,7 +401,7 @@ public sealed class AnalyticsRulesTests
     {
         var id = Guid.NewGuid();
         return new HistoryEntry(
-            id, HistoryActionType.BookingCreated, HistoryStatus.Rejected, at, Guid.NewGuid(),
+            id, TestSpots.ParkingId, HistoryActionType.BookingCreated, HistoryStatus.Rejected, at, Guid.NewGuid(),
             bookingDetails: new BookingHistoryDetails(
                 id, withBooking ? Guid.NewGuid() : null, refusalReasonCode: refusalCode));
     }
@@ -411,7 +412,7 @@ public sealed class AnalyticsRulesTests
     {
         var id = Guid.NewGuid();
         return new HistoryEntry(
-            id, action, HistoryStatus.Succeeded, at, Guid.NewGuid(),
+            id, TestSpots.ParkingId, action, HistoryStatus.Succeeded, at, Guid.NewGuid(),
             bookingDetails: new BookingHistoryDetails(id, Guid.NewGuid(), previous, current, refusalReasonCode: NoSpotsCode));
     }
 
@@ -420,7 +421,7 @@ public sealed class AnalyticsRulesTests
     {
         var id = Guid.NewGuid();
         return new HistoryEntry(
-            id, HistoryActionType.SpotOccupied, HistoryStatus.Succeeded, at, Guid.NewGuid(),
+            id, TestSpots.ParkingId, HistoryActionType.SpotOccupied, HistoryStatus.Succeeded, at, Guid.NewGuid(),
             occupancyDetails: new OccupancyEventHistoryDetails(id, Guid.NewGuid(), SpotStatus.Free, SpotStatus.Occupied));
     }
 }

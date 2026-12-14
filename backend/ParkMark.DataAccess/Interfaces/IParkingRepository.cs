@@ -7,6 +7,13 @@ public interface IParkingRepository
     /// <summary>Добавляет парковку для сохранения при фиксации транзакции.</summary>
     Task AddAsync(Parking parking, CancellationToken ct = default);
 
+    /// <summary>
+    /// Блокирует строку парковки до конца текущей транзакции (<c>SELECT … FOR UPDATE</c>): пишущие сценарии одной
+    /// парковки идут по очереди (ADR-0002). Вызывается в открытой транзакции; другая транзакция с той же блокировкой
+    /// ждёт её фиксации или отката.
+    /// </summary>
+    Task LockAsync(Guid parkingId, CancellationToken ct = default);
+
     /// <summary>Загружает парковку со всеми её этажами и местами.</summary>
     Task<Parking?> GetByIdAsync(Guid parkingId, CancellationToken ct = default);
 

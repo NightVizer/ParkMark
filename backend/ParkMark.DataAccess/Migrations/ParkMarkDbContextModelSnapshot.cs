@@ -759,7 +759,7 @@ namespace ParkMark.DataAccess.Migrations
 
                     b.HasIndex(new[] { "UserId" }, "ux_booking_active_user_id")
                         .IsUnique()
-                        .HasFilter("user_id IS NOT NULL\r\nAND booking_status IN ('47b02d9b-ecae-4eff-9b94-1ef21669c1cc'::uuid, '75f6dba1-8599-455d-8d7f-eb4b84012cdb'::uuid)");
+                        .HasFilter("user_id IS NOT NULL\nAND booking_status IN ('47b02d9b-ecae-4eff-9b94-1ef21669c1cc'::uuid, '75f6dba1-8599-455d-8d7f-eb4b84012cdb'::uuid)");
 
                     b.ToTable("booking", (string)null);
                 });
@@ -848,6 +848,10 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<Guid>("ParkingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parking_id");
+
                     b.Property<Guid>("Status")
                         .HasColumnType("uuid")
                         .HasColumnName("history_status_type");
@@ -859,6 +863,8 @@ namespace ParkMark.DataAccess.Migrations
                     b.HasIndex("DetailKind");
 
                     b.HasIndex("InitiatorUserId");
+
+                    b.HasIndex("ParkingId");
 
                     b.HasIndex("Status");
 
@@ -951,6 +957,10 @@ namespace ParkMark.DataAccess.Migrations
                     b.Property<DateTimeOffset>("DeviceCreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("device_created_at");
+
+                    b.Property<string>("ReasonCode")
+                        .HasColumnType("text")
+                        .HasColumnName("reason_code");
 
                     b.Property<DateTimeOffset?>("ResultRecordedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1111,6 +1121,12 @@ namespace ParkMark.DataAccess.Migrations
                     b.Property<DateTimeOffset?>("QuestionedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("questioned_at");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.Property<Guid>("Status")
                         .HasColumnType("uuid")
@@ -1477,6 +1493,12 @@ namespace ParkMark.DataAccess.Migrations
                         .WithMany()
                         .HasForeignKey("InitiatorUserId")
                         .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("ParkMark.Models.Entity.Parking", null)
+                        .WithMany()
+                        .HasForeignKey("ParkingId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
 
                     b.HasOne("ParkMark.DataAccess.Lookups.HistoryStatusTypeLookup", null)
                         .WithMany()

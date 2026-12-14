@@ -235,11 +235,7 @@ internal sealed class AccountCoordinator(
     private static UserSummaryView ToSummary(User user) => new(
         user.Id,
         user.EmployeeId,
-        FullName(user),
+        UserNames.FullName(user),
         user.Role,
         user.Tags.Order().ToArray());
-
-    /// <summary>«Фамилия Имя Отчество»; без отчества — «Фамилия Имя».</summary>
-    private static string FullName(User user) =>
-        string.Join(' ', new[] { user.LastName, user.FirstName, user.MiddleName }.Where(p => !string.IsNullOrWhiteSpace(p)));
 }

@@ -4,6 +4,9 @@ public class HistoryEntry
 {
     public Guid Id { get; }
 
+    /// <summary>Парковка, к которой относится запись, в том числе отказ без брони.</summary>
+    public Guid ParkingId { get; private set; }
+
     public HistoryActionType ActionType { get; private set; }
 
     public HistoryDetailKind DetailKind { get; private set; }
@@ -27,6 +30,7 @@ public class HistoryEntry
     }
     public HistoryEntry(
         Guid id,
+        Guid parkingId,
         HistoryActionType actionType,
         HistoryStatus status,
         DateTimeOffset createdAt,
@@ -37,6 +41,8 @@ public class HistoryEntry
     {
         if (id == Guid.Empty)
             throw new ArgumentException("Нужен идентификатор записи истории.", nameof(id));
+        if (parkingId == Guid.Empty)
+            throw new ArgumentException("Нужна парковка записи истории.", nameof(parkingId));
         if (initiatorUserId == Guid.Empty)
             throw new ArgumentException("Нужен идентификатор инициатора.", nameof(initiatorUserId));
         if (!Enum.IsDefined(actionType))
@@ -70,6 +76,7 @@ public class HistoryEntry
             throw new ArgumentException("Тип деталей не соответствует действию в истории.", nameof(actionType));
 
         Id = id;
+        ParkingId = parkingId;
         ActionType = actionType;
         DetailKind = detailKind;
         Status = status;

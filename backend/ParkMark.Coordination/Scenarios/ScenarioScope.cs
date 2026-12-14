@@ -1,8 +1,15 @@
 namespace ParkMark.Coordination.Scenarios;
 
-/// <summary>Состояние одного прохода сценария; создаёт <see cref="ScenarioRunner"/>.</summary>
+/// <summary>
+/// Состояние одного прохода сценария; создаёт <see cref="ScenarioRunner"/>. Повтор после отклонённой фиксации
+/// получает новую область: накопленное прежним проходом отбрасывается.
+/// </summary>
 internal sealed class ScenarioScope(string operation, DateTimeOffset now)
 {
+    private readonly List<Guid> _changedSpotIds = [];
+    private readonly List<Func<CancellationToken, Task>> _afterCommit = [];
+    private readonly HashSet<string> _afterCommitKeys = new(StringComparer.Ordinal);
+
     /// <summary>Код операции сценария.</summary>
     public string Operation { get; } = operation;
 
@@ -12,9 +19,40 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     /// <summary>Отказ сценария фиксируется, а не откатывается: см. <see cref="KeepOnDenial"/>.</summary>
     public bool KeepsOnDenial { get; private set; }
 
+    /// <summary>Места, изменённые сценарием, в порядке изменения; их получает сигнал «карта изменилась».</summary>
+    public IReadOnlyCollection<Guid> ChangedSpotIds => _changedSpotIds;
+
+    /// <summary>Действия после успешной фиксации в порядке регистрации.</summary>
+    public IReadOnlyList<Func<CancellationToken, Task>> AfterCommitActions => _afterCommit;
+
     /// <summary>
     /// Помечает отказ, исход которого правила требуют сохранить, например отзыв всех токенов при повторе заменённого
     /// refresh-токена: исполнитель фиксирует транзакцию и возвращает отказ.
     /// </summary>
     public void KeepOnDenial() => KeepsOnDenial = true;
+
+    /// <summary>Отмечает место изменённым в этом сценарии.</summary>
+    public void AddChangedSpot(Guid spotId)
+    {
+        if (!_changedSpotIds.Contains(spotId))
+            _changedSpotIds.Add(spotId);
+    }
+
+    /// <summary>Регистрирует действие, которое выполнится только после успешной фиксации.</summary>
+    public void AfterCommit(Func<CancellationToken, Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        _afterCommit.Add(action);
+    }
+
+    /// <summary>
+    /// Регистрирует действие после фиксации один раз на сценарий: повтор с тем же ключом игнорируется. Так уходит
+    /// один сигнал карты, сколько бы мест ни изменил сценарий.
+    /// </summary>
+    public void AfterCommitOnce(string key, Func<CancellationToken, Task> action)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (_afterCommitKeys.Add(key))
+            AfterCommit(action);
+    }
 }
