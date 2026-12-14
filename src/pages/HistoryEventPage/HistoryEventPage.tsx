@@ -26,19 +26,19 @@ export function HistoryEventPage() {
           <p>
             Статус: {event.fromStatus} → {event.toStatus}
             <br />
-              Причина: {event.detailReason}.
+            Причина: {event.detailReason}.
           </p>
           <p>
             Инициатор
             <br />
             {event.initiator}
             <br />
-              Администратор · ID {event.employeeId}
+            Администратор · ID {event.employeeId}
           </p>
           <p>
             Сотрудник
             <br />
-              {event.subject} · ID {event.subjectId}
+            {event.subject} · ID {event.subjectId}
           </p>
           <p>Изменение подтверждено сервером.</p>
         </div>

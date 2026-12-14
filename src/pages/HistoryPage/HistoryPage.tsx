@@ -95,9 +95,7 @@ export function HistoryPage() {
             value={`${floor}_${day}`}
             onChange={(event) => {
               const [selectedFloor, selectedDay] = event.target.value.split('_')
-              setFloor(
-                selectedFloor === '1' || selectedFloor === '2' ? selectedFloor : 'all',
-              )
+              setFloor(selectedFloor === '1' || selectedFloor === '2' ? selectedFloor : 'all')
               setDay(selectedDay === 'yesterday' ? 'yesterday' : 'today')
               setSearch('')
             }}
