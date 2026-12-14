@@ -10,8 +10,9 @@ namespace ParkMark.Coordination.Notifications;
 internal sealed class PushSubscriptionStore(IPushSubscriptionRepository subscriptions)
 {
     /// <summary>
-    /// Подписывает устройство: новый адрес — новая подписка; своя активная — без изменений; адрес другого пользователя
-    /// или отозванная подписка переходит к <paramref name="userId"/> с новыми ключами, второй строки не появляется.
+    /// Подписывает устройство: новый адрес — новая подписка; своя активная с теми же ключами — без изменений; своя с
+    /// новыми ключами браузера, адрес другого пользователя или отозванная подписка переходит к
+    /// <paramref name="userId"/> с новыми ключами, второй строки не появляется.
     /// </summary>
     public async Task AttachAsync(Guid userId, PushSubscriptionCommand command, DateTimeOffset at, CancellationToken ct)
     {
@@ -23,7 +24,10 @@ internal sealed class PushSubscriptionStore(IPushSubscriptionRepository subscrip
             return;
         }
 
-        if (existing.UserId == userId && existing.IsActive())
+        if (existing.UserId == userId
+            && existing.IsActive()
+            && existing.P256dh == command.P256dh
+            && existing.Auth == command.Auth)
             return;
 
         existing.ReassignTo(userId, command.P256dh, command.Auth, at);

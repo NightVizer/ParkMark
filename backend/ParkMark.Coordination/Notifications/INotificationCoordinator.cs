@@ -31,9 +31,9 @@ public interface INotificationCoordinator
     Task<ScenarioResult> MarkReadAsync(Guid userId, Guid notificationId, CancellationToken ct);
 
     /// <summary>
-    /// Подписывает устройство на push. Новый адрес доставки — новая подписка; своя активная — без изменений; адрес
-    /// другого пользователя или отозванная подписка переходит к <paramref name="userId"/> с новыми ключами. Пустой
-    /// адрес или ключ — <see cref="CoordinationErrorCodes.ValidationFailed"/>.
+    /// Подписывает устройство на push. Новый адрес доставки — новая подписка; своя активная с теми же ключами — без
+    /// изменений; своя с новыми ключами, адрес другого пользователя или отозванная подписка переходит к
+    /// <paramref name="userId"/> с новыми ключами. Пустой адрес или ключ — <see cref="CoordinationErrorCodes.ValidationFailed"/>.
     /// </summary>
     Task<ScenarioResult> SubscribeAsync(Guid userId, PushSubscriptionCommand command, CancellationToken ct);
 

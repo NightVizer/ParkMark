@@ -20,9 +20,11 @@ public sealed partial class NotificationCoordinatorTests
         Assert.Equal((user.Id, endpoint, "key-1", "auth-1"), (push.UserId!.Value, push.Endpoint, push.P256dh, push.Auth));
     }
 
-    /// <summary>Проверяет, что повторная подписка своего активного устройства ничего не меняет: push уходит один.</summary>
+    /// <summary>
+    /// Проверяет, что повторная подписка своего активного устройства с теми же ключами ничего не меняет: push уходит один.
+    /// </summary>
     [Fact]
-    public async Task RepeatedOwnSubscriptionChangesNothing()
+    public async Task RepeatedOwnSubscriptionWithSameKeysChangesNothing()
     {
         var user = await _host.RegisterAsync("EMP001");
         var endpoint = await _host.AddPushSubscriptionAsync(user.Id);
@@ -32,6 +34,25 @@ public sealed partial class NotificationCoordinatorTests
 
         Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
         Assert.Equal(endpoint, Assert.Single(_host.Pushes.Pushes).Endpoint);
+    }
+
+    /// <summary>
+    /// Проверяет, что своя активная подписка с новыми ключами браузера обновляет ключи: push уходит один и уже с новыми
+    /// ключами (решение пользователя 14.12.2026, риск Р6).
+    /// </summary>
+    [Fact]
+    public async Task OwnSubscriptionWithNewKeysUpdatesKeys()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var endpoint = TestNotificationActions.NewEndpoint();
+        await _host.SubscribeAsync(user.Id, endpoint, "old-key", "old-auth");
+
+        var result = await _host.SubscribeAsync(user.Id, endpoint, "new-key", "new-auth");
+        await _host.OfferExtensionAsync(user.Id);
+
+        Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
+        var push = Assert.Single(_host.Pushes.Pushes);
+        Assert.Equal((endpoint, "new-key", "new-auth"), (push.Endpoint, push.P256dh, push.Auth));
     }
 
     /// <summary>
