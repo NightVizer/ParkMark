@@ -3,15 +3,13 @@ import { Button } from '@/UI/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ProfileInfo } from '@/components/ProfileInfo/ProfileInfo'
 import styles from './ProfilePage.module.scss'
-
-const PROFILE = {
-  fullName: 'Иванова Мария Сергеевна',
-  id: '1002',
-}
+import { clearSession } from '@/api/session'
+import { useProfile } from '@/hooks/useProfile'
 
 export function ProfilePage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { profile, loading, error, isAdmin, retry } = useProfile()
 
   function handleBack() {
     if (location.key === 'default') {
@@ -26,14 +24,30 @@ export function ProfilePage() {
   }
 
   function handleLogout() {
+    clearSession()
     void navigate('/login', { replace: true })
   }
 
   return (
     <main className={styles.page}>
       <PageHeader title="Профиль" onBack={handleBack} />
-      <ProfileInfo fullName={PROFILE.fullName} id={PROFILE.id} />
+      {loading && <p role="status">Загружаем профиль…</p>}
+      {error && (
+        <div>
+          <p role="alert">{error}</p>
+          <Button onClick={retry}>Повторить</Button>
+        </div>
+      )}
+      {profile && (
+        <ProfileInfo
+          fullName={[profile.lastName, profile.firstName, profile.middleName]
+            .filter(Boolean)
+            .join(' ')}
+          id={profile.employeeId}
+        />
+      )}
       <div className={styles.actions}>
+        {isAdmin && <Button onClick={() => void navigate('/history')}>История действий</Button>}
         <Button onClick={handleChangePassword}>Сменить пароль</Button>
         <Button className={styles.logout} onClick={handleLogout}>
           Выйти

@@ -5,15 +5,32 @@ import { useChangePasswordForm } from '@/hooks/useChangePasswordForm'
 import styles from './ChangePasswordForm.module.scss'
 
 export function ChangePasswordForm() {
-  const { values, errors, touched, canSubmit, changeField, blurField, handleSubmit } =
-    useChangePasswordForm()
+  const {
+    values,
+    errors,
+    touched,
+    canSubmit,
+    submitted,
+    pending,
+    serverError,
+    changeField,
+    blurField,
+    handleSubmit,
+  } = useChangePasswordForm()
 
   return (
     <Card>
-      <form className={styles.form} aria-label="Смена пароля" onSubmit={handleSubmit} noValidate>
+      <form
+        className={styles.form}
+        aria-label="Смена пароля"
+        aria-busy={pending}
+        onSubmit={handleSubmit}
+        noValidate
+      >
         <TextField
           label="Текущий пароль"
           name="currentPassword"
+          disabled={pending}
           type="password"
           placeholder="Введите текущий пароль"
           autoComplete="current-password"
@@ -26,6 +43,7 @@ export function ChangePasswordForm() {
         <TextField
           label="Новый пароль"
           name="newPassword"
+          disabled={pending}
           type="password"
           placeholder="Введите новый пароль"
           autoComplete="new-password"
@@ -38,6 +56,7 @@ export function ChangePasswordForm() {
         <TextField
           label="Повторите новый пароль"
           name="confirmPassword"
+          disabled={pending}
           type="password"
           placeholder="Повторите новый пароль"
           autoComplete="new-password"
@@ -47,9 +66,17 @@ export function ChangePasswordForm() {
           onBlur={() => blurField('confirmPassword')}
           error={touched.confirmPassword ? errors.confirmPassword : undefined}
         />
-        <Button type="submit" disabled={!canSubmit}>
-          Сменить пароль
+        <Button type="submit" disabled={!canSubmit || pending}>
+          {pending ? 'Сохраняем…' : 'Сменить пароль'}
         </Button>
+        {serverError && (
+          <p className={styles.status} role="alert">
+            {serverError}
+          </p>
+        )}
+        <div role="status" aria-live="polite">
+          {submitted && 'Пароль изменён'}
+        </div>
       </form>
     </Card>
   )

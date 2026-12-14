@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { changePassword } from '@/api/accounts'
+import { ApiError, apiErrorMessage } from '@/api/client'
 
 type PasswordField = 'currentPassword' | 'newPassword' | 'confirmPassword'
 
@@ -15,9 +17,14 @@ export function useChangePasswordForm() {
     confirmPassword: false,
   })
   const [submitted, setSubmitted] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [serverError, setServerError] = useState('')
+  const [passwordError, setPasswordError] = useState('')
+  const activeRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => activeRequest.current?.abort(), [])
 
   const errors = {
-    currentPassword: values.currentPassword ? '' : 'Введите текущий пароль',
+    currentPassword: values.currentPassword ? passwordError : 'Введите текущий пароль',
     newPassword: values.newPassword ? '' : 'Введите новый пароль',
     confirmPassword: !values.confirmPassword
       ? 'Повторите новый пароль'
@@ -28,16 +35,20 @@ export function useChangePasswordForm() {
   const canSubmit = Object.values(errors).every((error) => !error)
 
   function changeField(field: PasswordField, value: string) {
+    if (activeRequest.current) return
     setValues((previous) => ({ ...previous, [field]: value }))
     setSubmitted(false)
+    setServerError('')
+    if (field === 'currentPassword') setPasswordError('')
   }
 
   function blurField(field: PasswordField) {
     setTouched((previous) => ({ ...previous, [field]: true }))
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (activeRequest.current) return
     setTouched({ currentPassword: true, newPassword: true, confirmPassword: true })
     if (!canSubmit) {
       const firstInvalid = (Object.keys(errors) as PasswordField[]).find((field) => errors[field])
@@ -47,8 +58,38 @@ export function useChangePasswordForm() {
       }
       return
     }
-    setSubmitted(true)
+    const controller = new AbortController()
+    activeRequest.current = controller
+    setPending(true)
+    setServerError('')
+    setSubmitted(false)
+    try {
+      await changePassword(values.currentPassword, values.newPassword, controller.signal)
+      if (controller.signal.aborted) return
+      setSubmitted(true)
+      setValues({ currentPassword: '', newPassword: '', confirmPassword: '' })
+      setTouched({ currentPassword: false, newPassword: false, confirmPassword: false })
+    } catch (error) {
+      if (controller.signal.aborted) return
+      if (error instanceof ApiError && error.code === 'wrong_current_password')
+        setPasswordError('Неверный текущий пароль')
+      else setServerError(apiErrorMessage(error))
+    } finally {
+      activeRequest.current = null
+      if (!controller.signal.aborted) setPending(false)
+    }
   }
 
-  return { values, errors, touched, canSubmit, submitted, changeField, blurField, handleSubmit }
+  return {
+    values,
+    errors,
+    touched,
+    canSubmit,
+    submitted,
+    pending,
+    serverError,
+    changeField,
+    blurField,
+    handleSubmit,
+  }
 }
