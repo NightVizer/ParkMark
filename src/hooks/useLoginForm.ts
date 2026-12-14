@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router'
+import { useMutation } from '@tanstack/react-query'
 import { login } from '@/api/accounts'
 import { apiErrorMessage } from '@/api/client'
 
@@ -10,8 +11,10 @@ export function useLoginForm() {
   const navigate = useNavigate()
   const [values, setValues] = useState({ userId: '', password: '' })
   const [touched, setTouched] = useState({ userId: false, password: false })
-  const [pending, setPending] = useState(false)
-  const [serverError, setServerError] = useState('')
+  const mutation = useMutation({
+    mutationFn: (input: { login: string; password: string; signal: AbortSignal }) =>
+      login(input.login, input.password, input.signal),
+  })
   const activeRequest = useRef<AbortController | null>(null)
   useEffect(() => () => activeRequest.current?.abort(), [])
 
@@ -24,7 +27,7 @@ export function useLoginForm() {
   function changeField(field: LoginField, value: string) {
     if (activeRequest.current) return
     setValues((previous) => ({ ...previous, [field]: value }))
-    setServerError('')
+    mutation.reset()
   }
 
   function blurField(field: LoginField) {
@@ -38,19 +41,19 @@ export function useLoginForm() {
     if (!canSubmit) return
     const controller = new AbortController()
     activeRequest.current = controller
-    setPending(true)
-    setServerError('')
     try {
-      await login(values.userId.trim(), values.password, controller.signal)
+      await mutation.mutateAsync({
+        login: values.userId.trim(),
+        password: values.password,
+        signal: controller.signal,
+      })
       if (!controller.signal.aborted) {
         setValues({ userId: '', password: '' })
         void navigate('/profile')
       }
-    } catch (error) {
-      if (!controller.signal.aborted) setServerError(apiErrorMessage(error))
+    } catch {
     } finally {
       activeRequest.current = null
-      if (!controller.signal.aborted) setPending(false)
     }
   }
 
@@ -59,8 +62,8 @@ export function useLoginForm() {
     touched,
     errors,
     canSubmit,
-    pending,
-    serverError,
+    pending: mutation.isPending,
+    serverError: mutation.isError ? apiErrorMessage(mutation.error) : '',
     changeField,
     blurField,
     handleSubmit,

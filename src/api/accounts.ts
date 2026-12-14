@@ -11,7 +11,10 @@ export async function login(login: string, password: string, signal?: AbortSigna
   ) {
     throw new ApiError(200, 'invalid_response')
   }
-  if (!signal?.aborted) setSession(result.tokens)
+  if (!signal?.aborted) {
+    clearSession()
+    setSession(result.tokens)
+  }
 }
 
 export async function changePassword(

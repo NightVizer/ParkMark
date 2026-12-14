@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import { changePassword } from '@/api/accounts'
 import { ApiError, apiErrorMessage } from '@/api/client'
 
@@ -16,10 +17,13 @@ export function useChangePasswordForm() {
     newPassword: false,
     confirmPassword: false,
   })
-  const [submitted, setSubmitted] = useState(false)
-  const [pending, setPending] = useState(false)
-  const [serverError, setServerError] = useState('')
-  const [passwordError, setPasswordError] = useState('')
+  const mutation = useMutation({
+    mutationFn: (input: { currentPassword: string; newPassword: string; signal: AbortSignal }) =>
+      changePassword(input.currentPassword, input.newPassword, input.signal),
+  })
+  const wrongPassword =
+    mutation.error instanceof ApiError && mutation.error.code === 'wrong_current_password'
+  const passwordError = wrongPassword ? 'Неверный текущий пароль' : ''
   const activeRequest = useRef<AbortController | null>(null)
   useEffect(() => () => activeRequest.current?.abort(), [])
 
@@ -37,9 +41,7 @@ export function useChangePasswordForm() {
   function changeField(field: PasswordField, value: string) {
     if (activeRequest.current) return
     setValues((previous) => ({ ...previous, [field]: value }))
-    setSubmitted(false)
-    setServerError('')
-    if (field === 'currentPassword') setPasswordError('')
+    mutation.reset()
   }
 
   function blurField(field: PasswordField) {
@@ -60,23 +62,18 @@ export function useChangePasswordForm() {
     }
     const controller = new AbortController()
     activeRequest.current = controller
-    setPending(true)
-    setServerError('')
-    setSubmitted(false)
     try {
-      await changePassword(values.currentPassword, values.newPassword, controller.signal)
+      await mutation.mutateAsync({
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
+        signal: controller.signal,
+      })
       if (controller.signal.aborted) return
-      setSubmitted(true)
       setValues({ currentPassword: '', newPassword: '', confirmPassword: '' })
       setTouched({ currentPassword: false, newPassword: false, confirmPassword: false })
-    } catch (error) {
-      if (controller.signal.aborted) return
-      if (error instanceof ApiError && error.code === 'wrong_current_password')
-        setPasswordError('Неверный текущий пароль')
-      else setServerError(apiErrorMessage(error))
+    } catch {
     } finally {
       activeRequest.current = null
-      if (!controller.signal.aborted) setPending(false)
     }
   }
 
@@ -85,9 +82,9 @@ export function useChangePasswordForm() {
     errors,
     touched,
     canSubmit,
-    submitted,
-    pending,
-    serverError,
+    submitted: mutation.isSuccess,
+    pending: mutation.isPending,
+    serverError: mutation.isError && !wrongPassword ? apiErrorMessage(mutation.error) : '',
     changeField,
     blurField,
     handleSubmit,

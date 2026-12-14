@@ -1,6 +1,7 @@
+import { queryClient } from './queryClient'
+
 export type TokenPair = { accessToken: string; refreshToken: string; accessTokenExpiresAt: string }
 
-// Tokens live only in memory. Reloading the page requires signing in again.
 let tokens: TokenPair | null = null
 const listeners = new Set<() => void>()
 
@@ -24,6 +25,7 @@ export function setSession(value: TokenPair) {
 }
 export function clearSession() {
   tokens = null
+  queryClient.clear()
   listeners.forEach((listener) => listener())
 }
 
