@@ -32,6 +32,7 @@ public static class DataAccessRegistration
         services.TryAddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
         services.TryAddScoped<ISchedulerRepository, ScheduledTriggerRepository>();
         services.TryAddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.TryAddScoped<IAdminQuestionRepository, AdminQuestionRepository>();
         return services;
     }
 }

@@ -8,6 +8,7 @@ using ParkMark.Models.Entity;
 namespace ParkMark.Coordination.ParkingActions;
 
 /// <summary>
+/// Ответ владельца на вопрос администратора: открытый вопрос места, правило ответа и согласование изменения места.
 /// «Занял» и «Освободить» одним путём: блокировка парковки (её берёт исполнитель), снимок, повтор по идентификатору
 /// клиентского события, правило ручного действия, сохранённая отметка с первым результатом и согласование изменения
 /// места.
@@ -18,6 +19,8 @@ internal sealed class OccupancyCoordinator(
     ParkingSnapshotReader snapshots,
     IOccupancyEventRepository events,
     IManualSpotRules manual,
+    IOccupancyReplyRules replies,
+    OccupancyQuestionStore questions,
     ISpotChangeCoordinator spotChanges) : IOccupancyCoordinator
 {
     /// <inheritdoc />
@@ -35,6 +38,45 @@ internal sealed class OccupancyCoordinator(
         ManualActionCommand command,
         CancellationToken ct) =>
         RunManualAsync("occupancy.release", userId, spotId, command, OccupancyStatus.Release, ct);
+
+    /// <inheritdoc />
+    public Task<ScenarioResult<OccupancyResultView>> AnswerMoveRequestAsync(
+        Guid userId,
+        Guid spotId,
+        bool willMove,
+        CancellationToken ct) =>
+        runner.RunAsync<OccupancyResultView>("occupancy.move-answer", async (scope, token) =>
+        {
+            var user = await users.GetByIdAsync(userId, token);
+            if (user is null)
+                return Fail(CoordinationErrorCodes.Unauthenticated);
+
+            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var spot = snapshot.FindSpot(spotId);
+            if (spot is null)
+                return Fail(CoordinationErrorCodes.SpotNotFound);
+
+            var question = await questions.FindOpenAdminAsync(spot.Id, token);
+            if (question is null)
+                return Fail(CoordinationErrorCodes.MoveQuestionNotPending);
+
+            var decision = replies.ResolveAdminReply(
+                snapshot.Facts(spot), OccupancyQuestionStore.ToRuleQuestion(question), user.Id, willMove);
+            switch (decision.Outcome)
+            {
+                case AdminCorrectionOutcome.Release or AdminCorrectionOutcome.OwnerDeclined:
+                    await spotChanges.ApplyOwnerReplyAsync(scope, snapshot, user, question, decision, token);
+                    break;
+                case AdminCorrectionOutcome.Denied when decision.Denial == SpotRuleDenial.NotOwner:
+                    return Fail(CoordinationErrorCodes.NotYourSpot);
+                default:
+                    // Занятие сменилось или вопрос не того вида: ответ устарел.
+                    return Fail(CoordinationErrorCodes.MoveQuestionNotPending);
+            }
+
+            return ScenarioResult<OccupancyResultView>.Ok(
+                new OccupancyResultView(SyncResult.Accepted, null, snapshot.RefOf(spot), scope.Now));
+        }, ct);
 
     private Task<ScenarioResult<OccupancyResultView>> RunManualAsync(
         string operation,

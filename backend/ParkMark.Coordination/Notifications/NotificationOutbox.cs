@@ -1,5 +1,6 @@
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.Notifications;
+using ParkMark.BusinessLogic.Parking;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.Models.Entity;
@@ -26,6 +27,19 @@ internal interface INotificationOutbox
         string eventKey,
         Guid? historyId,
         CancellationToken ct);
+
+    /// <summary>
+    /// Создаёт уведомления владельцам занятий по применённому решению администратора или ответу владельца: вопрос
+    /// администратора (нужен <paramref name="questionId"/>), сообщения об освобождении места. Уведомление связано с
+    /// местом и вопросом через запись истории <paramref name="historyId"/>.
+    /// </summary>
+    Task AddForAdminCorrectionAsync(
+        ScenarioScope scope,
+        AdminCorrectionDecision decision,
+        Guid? questionId,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct);
 }
 
 /// <summary>Реализует <see cref="INotificationOutbox"/>.</summary>
@@ -47,6 +61,16 @@ internal sealed class NotificationOutbox(
         Guid? historyId,
         CancellationToken ct) =>
         AddAsync(scope, rules.ForBooking(booking, decision, parking, eventKey), historyId, ct);
+
+    /// <inheritdoc />
+    public Task AddForAdminCorrectionAsync(
+        ScenarioScope scope,
+        AdminCorrectionDecision decision,
+        Guid? questionId,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct) =>
+        AddAsync(scope, rules.ForAdminCorrection(decision, questionId, eventKey), historyId, ct);
 
     private async Task AddAsync(
         ScenarioScope scope,

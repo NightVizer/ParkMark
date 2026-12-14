@@ -695,6 +695,73 @@ namespace ParkMark.DataAccess.Migrations
                     b.ToTable("admin_action_history_details", (string)null);
                 });
 
+            modelBuilder.Entity("ParkMark.Models.Entity.AdminQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AdminActionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_action_id");
+
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_user_id");
+
+                    b.Property<bool?>("Answer")
+                        .HasColumnType("boolean")
+                        .HasColumnName("answer");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("HistoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("history_id");
+
+                    b.Property<DateTimeOffset>("OccupancyVersion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occupancy_version");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<DateOnly>("ParkingDay")
+                        .HasColumnType("date")
+                        .HasColumnName("parking_day");
+
+                    b.Property<Guid>("SpotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parking_spot_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminId");
+
+                    b.HasIndex("HistoryId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("SpotId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_admin_question_open_spot")
+                        .HasFilter("closed_at IS NULL");
+
+                    b.ToTable("admin_question", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_admin_question_answer_closed", "answer IS NULL OR closed_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_admin_question_times", "created_at >= occupancy_version AND (closed_at IS NULL OR closed_at >= created_at)");
+                        });
+                });
+
             modelBuilder.Entity("ParkMark.Models.Entity.Booking", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1402,6 +1469,33 @@ namespace ParkMark.DataAccess.Migrations
                     b.HasOne("ParkMark.DataAccess.Lookups.SpotStatusLookup", null)
                         .WithMany()
                         .HasForeignKey("PreviousSpotStatus")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ParkMark.Models.Entity.ParkingSpot", null)
+                        .WithMany()
+                        .HasForeignKey("SpotId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ParkMark.Models.Entity.AdminQuestion", b =>
+                {
+                    b.HasOne("ParkMark.Models.Entity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AdminId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ParkMark.Models.Entity.HistoryEntry", null)
+                        .WithMany()
+                        .HasForeignKey("HistoryId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ParkMark.Models.Entity.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 

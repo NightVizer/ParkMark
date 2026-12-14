@@ -20,4 +20,13 @@ internal static class EventKeys
 
     /// <summary>Отказ без брони: брони нет, поэтому ключ — сотрудник и время запроса.</summary>
     public static string RefusalWithoutBooking(Guid userId, DateTimeOffset at) => $"booking-refusal:{userId:N}:{at.UtcTicks}";
+
+    /// <summary>Действие администратора над одним местом.</summary>
+    public static string AdminAction(Guid actionId) => $"admin-action:{actionId:N}";
+
+    /// <summary>Ответ владельца на вопрос администратора: у вопроса ответ один.</summary>
+    public static string AdminReply(Guid questionId) => $"admin-reply:{questionId:N}";
+
+    /// <summary>«Освободить все»: своего идентификатора у действия нет, поэтому ключ — проход сценария.</summary>
+    public static string ReleaseAll(Guid operationId) => $"release-all:{operationId:N}";
 }

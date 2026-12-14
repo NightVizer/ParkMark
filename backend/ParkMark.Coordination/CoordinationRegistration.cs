@@ -35,6 +35,8 @@ public static class CoordinationRegistration
         services.TryAddScoped<ParkingSnapshotReader>();
         services.TryAddSingleton<ParkingCalendar>();
         services.TryAddScoped<BookingLifecycle>();
+        services.TryAddScoped<OccupancyQuestionStore>();
+        services.TryAddScoped<SpotViews>();
         services.TryAddScoped<BookingViews>();
         services.TryAddScoped<PushDelivery>();
         services.TryAddScoped<PushSubscriptionStore>();
@@ -49,6 +51,7 @@ public static class CoordinationRegistration
         services.TryAddScoped<ISpotChangeCoordinator, SpotChangeCoordinator>();
         services.TryAddScoped<IOccupancyCoordinator, OccupancyCoordinator>();
         services.TryAddScoped<IParkingMapCoordinator, ParkingMapCoordinator>();
+        services.TryAddScoped<IAdminSpotCoordinator, AdminSpotCoordinator>();
         services.TryAddScoped<IBookingCoordinator, BookingCoordinator>();
         services.TryAddScoped<INotificationCoordinator, NotificationCoordinator>();
         return services;

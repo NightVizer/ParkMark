@@ -27,4 +27,16 @@ public interface IOccupancyCoordinator
         Guid spotId,
         ManualActionCommand command,
         CancellationToken ct);
+
+    /// <summary>
+    /// Ответ владельца занятия на вопрос администратора: «уберу» (<paramref name="willMove"/>) сразу освобождает место
+    /// и завершает назначенную бронь, «нет» сохраняет занятие; в обоих случаях вопрос закрывается с ответом. Нет
+    /// открытого вопроса о текущем занятии — <see cref="CoordinationErrorCodes.MoveQuestionNotPending"/>; отвечает не
+    /// адресат — <see cref="CoordinationErrorCodes.NotYourSpot"/>; места нет — <see cref="CoordinationErrorCodes.SpotNotFound"/>.
+    /// </summary>
+    Task<ScenarioResult<OccupancyResultView>> AnswerMoveRequestAsync(
+        Guid userId,
+        Guid spotId,
+        bool willMove,
+        CancellationToken ct);
 }

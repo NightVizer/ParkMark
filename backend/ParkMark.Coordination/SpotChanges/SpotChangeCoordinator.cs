@@ -2,6 +2,7 @@ using ParkMark.BusinessLogic.Access;
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.BusinessLogic.Parking;
 using ParkMark.Coordination.History;
+using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.ExternalChannels.Map;
 using ParkMark.Models;
@@ -50,6 +51,36 @@ internal interface ISpotChangeCoordinator
         CancellationToken ct);
 
     /// <summary>
+    /// Применяет решение правил о действии администратора <paramref name="admin"/> (<paramref name="actionId"/> — его
+    /// действие над одним местом; у «Освободить все» нет): меняет места, пишет AdminCorrection на каждое место от имени
+    /// администратора, уведомляет владельцев занятий и регистрирует сигнал карты. Вопрос владельцу место не меняет:
+    /// пишется запись, сохраняется вопрос, уходит уведомление. Последствия для броней — как у изменения места:
+    /// освобождение завершает назначенные брони от имени администратора, назначение отменяет бронь получателя
+    /// <paramref name="assignee"/>, брони перераспределяются, снятые закрепления получает очередь.
+    /// </summary>
+    Task<SpotChangeResult> ApplyAdminAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        User admin,
+        Guid? actionId,
+        AdminCorrectionDecision decision,
+        User? assignee,
+        CancellationToken ct);
+
+    /// <summary>
+    /// Применяет ответ владельца на вопрос администратора <paramref name="question"/>: «уберу» освобождает место
+    /// (SpotReleased от имени владельца, уведомление ему, назначенная бронь завершается, брони перераспределяются),
+    /// «нет» ничего не меняет и в историю не пишется. В обоих случаях вопрос закрывается с ответом.
+    /// </summary>
+    Task<SpotChangeResult> ApplyOwnerReplyAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        User owner,
+        AdminQuestion question,
+        AdminCorrectionDecision decision,
+        CancellationToken ct);
+
+    /// <summary>
     /// Отмена или истечение брони сняли её скрытое закрепление: освободившееся место получает первая подходящая бронь
     /// виртуальной очереди. Закрепление скрыто, поэтому статус брони не меняется, в историю это не пишется, а карта не
     /// меняется.
@@ -63,6 +94,8 @@ internal sealed class SpotChangeCoordinator(
     IBookingSpotChangeRules spotChangeRules,
     IBookingRules bookingRules,
     BookingLifecycle lifecycle,
+    OccupancyQuestionStore questions,
+    INotificationOutbox notifications,
     IMapUpdatePublisher map) : ISpotChangeCoordinator
 {
     private const string MapSignalKey = "map-updated";
@@ -108,6 +141,7 @@ internal sealed class SpotChangeCoordinator(
         holdReleased |= await RebalanceAsync(scope, snapshot, displaced, trigger, ct);
         if (holdReleased)
             ReleaseHold(scope, snapshot);
+        await questions.CloseStaleAsync(spot, scope.Now, ct);
 
         return new SpotChangeResult(historyId, [spot.Id]);
     }
@@ -141,9 +175,217 @@ internal sealed class SpotChangeCoordinator(
         holdReleased |= await RebalanceAsync(scope, snapshot, NoneDisplaced, RebalanceTrigger.ManualOccupy, ct);
         if (holdReleased)
             ReleaseHold(scope, snapshot);
+        await questions.CloseStaleAsync(spot, scope.Now, ct);
 
         return new SpotChangeResult(historyId, [spot.Id]);
     }
+
+    /// <inheritdoc />
+    public async Task<SpotChangeResult> ApplyAdminAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        User admin,
+        Guid? actionId,
+        AdminCorrectionDecision decision,
+        User? assignee,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(admin);
+        ArgumentNullException.ThrowIfNull(decision);
+
+        var reason = decision.Reason
+            ?? throw new InvalidOperationException("У действия администратора нет причины.");
+        if (decision.Outcome == AdminCorrectionOutcome.ReleaseAll)
+            return await ReleaseAllAsync(scope, snapshot, admin, decision, reason, ct);
+
+        var eventKey = EventKeys.AdminAction(actionId
+            ?? throw new InvalidOperationException("Действию администратора над местом нужен идентификатор."));
+        var spot = SpotIn(snapshot, decision.SpotIds.Single());
+        var previous = spot.Status;
+        var owner = ParkingSnapshot.OccupantOf(spot);
+        if (decision.Outcome == AdminCorrectionOutcome.AskOwner)
+            return await AskOwnerAsync(scope, snapshot, admin, actionId.Value, decision, spot, owner, ct);
+
+        var affected = owner;
+        var holdReleased = false;
+        var displaced = NoneDisplaced;
+        switch (decision.Outcome)
+        {
+            case AdminCorrectionOutcome.Close:
+                spot.SetActive(false);
+                displaced = decision.DisplacedBookingIds.ToHashSet();
+                break;
+            case AdminCorrectionOutcome.Reopen:
+                spot.SetActive(true);
+                break;
+            case AdminCorrectionOutcome.Assign:
+                var recipient = assignee is not null && assignee.Id == decision.AssigneeId
+                    ? assignee
+                    : throw new InvalidOperationException("Назначению нужен получатель из решения.");
+                spot.Occupy(recipient.Id, scope.Now, recipient.Tags);
+                affected = recipient.Id;
+                displaced = decision.DisplacedBookingIds.ToHashSet();
+                break;
+            case AdminCorrectionOutcome.Release:
+                spot.Release(SingleOwner(decision), scope.Now);
+                break;
+            default:
+                throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у действия администратора.");
+        }
+
+        var historyId = await history.RecordAdminAsync(
+            scope,
+            snapshot.Parking.Id,
+            new AdminHistoryEvent(spot, previous, affected, reason, admin.Id, eventKey),
+            ct);
+        await notifications.AddForAdminCorrectionAsync(scope, decision, questionId: null, eventKey, historyId, ct);
+        PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+
+        await CompleteAllAsync(scope, snapshot, decision.CompletedBookingIds, admin.Id, ct);
+        if (decision.CancelledBookingId is { } recipientBookingId)
+            holdReleased |= await CancelOwnBookingAsync(scope, snapshot, recipientBookingId, admin.Id, ct);
+        holdReleased |= await RebalanceAsync(scope, snapshot, displaced, RebalanceTrigger.SpotStateChanged, ct);
+        if (holdReleased)
+            ReleaseHold(scope, snapshot);
+        await questions.CloseStaleAsync(spot, scope.Now, ct);
+
+        return new SpotChangeResult(historyId, [spot.Id]);
+    }
+
+    /// <inheritdoc />
+    public async Task<SpotChangeResult> ApplyOwnerReplyAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        User owner,
+        AdminQuestion question,
+        AdminCorrectionDecision decision,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(question);
+        ArgumentNullException.ThrowIfNull(decision);
+
+        var spot = SpotIn(snapshot, question.SpotId);
+        switch (decision.Outcome)
+        {
+            case AdminCorrectionOutcome.OwnerDeclined:
+                // «Нет»: занятие сохраняется, вида действия для истории нет; уведомление администратору отложено.
+                question.Close(scope.Now, answer: false);
+                return new SpotChangeResult(null, []);
+            case AdminCorrectionOutcome.Release:
+                break;
+            default:
+                throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у ответа владельца.");
+        }
+
+        var previous = spot.Status;
+        spot.Release(owner.Id, scope.Now);
+        question.Close(scope.Now, answer: true);
+        var historyId = await history.RecordOwnerReplyAsync(
+            scope, snapshot.Parking.Id, spot, previous, question.Id, owner.Id, ct);
+        await notifications.AddForAdminCorrectionAsync(
+            scope, decision, questionId: null, EventKeys.AdminReply(question.Id), historyId, ct);
+        PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+
+        await CompleteAllAsync(scope, snapshot, decision.CompletedBookingIds, owner.Id, ct);
+        if (await RebalanceAsync(scope, snapshot, NoneDisplaced, RebalanceTrigger.SpotStateChanged, ct))
+            ReleaseHold(scope, snapshot);
+        await questions.CloseStaleAsync(spot, scope.Now, ct);
+
+        return new SpotChangeResult(historyId, [spot.Id]);
+    }
+
+    /// <summary>
+    /// Вопрос владельцу: место не меняется, пишется AdminCorrection со статусом до и после, сохраняется вопрос и уходит
+    /// уведомление с вопросом. Вопрос о прежнем занятии, если он ещё открыт, закрывается без ответа. Последствий для
+    /// броней и сигнала карты нет.
+    /// </summary>
+    private async Task<SpotChangeResult> AskOwnerAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        User admin,
+        Guid actionId,
+        AdminCorrectionDecision decision,
+        ParkingSpot spot,
+        Guid? owner,
+        CancellationToken ct)
+    {
+        await questions.CloseStaleAsync(spot, scope.Now, ct);
+        var eventKey = EventKeys.AdminAction(actionId);
+        var historyId = await history.RecordAdminAsync(
+            scope,
+            snapshot.Parking.Id,
+            new AdminHistoryEvent(spot, spot.Status, owner, decision.Reason!, admin.Id, eventKey),
+            ct) ?? throw new InvalidOperationException("Вопрос владельцу нельзя задать без записи истории.");
+        var question = await questions.OpenAdminAsync(
+            scope, snapshot.Parking, spot, admin.Id, actionId, historyId, ct);
+        await notifications.AddForAdminCorrectionAsync(scope, decision, question.Id, eventKey, historyId, ct);
+        return new SpotChangeResult(historyId, []);
+    }
+
+    /// <summary>
+    /// «Освободить все»: занятия снимаются со всех мест решения, на каждое место — своя запись AdminCorrection и
+    /// уведомление владельцу со ссылкой на неё; назначенные брони завершаются; затем одно перераспределение.
+    /// </summary>
+    private async Task<SpotChangeResult> ReleaseAllAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        User admin,
+        AdminCorrectionDecision decision,
+        string reason,
+        CancellationToken ct)
+    {
+        var eventKey = EventKeys.ReleaseAll(scope.OperationId);
+        var released = new List<ParkingSpot>();
+        foreach (var (spotId, ownerId) in decision.SpotIds.Zip(decision.RecipientIds))
+        {
+            var spot = SpotIn(snapshot, spotId);
+            var previous = spot.Status;
+            spot.Release(ownerId, scope.Now);
+            var historyId = await history.RecordAdminAsync(
+                scope,
+                snapshot.Parking.Id,
+                new AdminHistoryEvent(spot, previous, ownerId, reason, admin.Id, eventKey),
+                ct);
+            var single = AdminCorrectionDecision.ReleaseAll([spotId], reason, [ownerId], []);
+            await notifications.AddForAdminCorrectionAsync(scope, single, questionId: null, eventKey, historyId, ct);
+            PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+            released.Add(spot);
+        }
+
+        await CompleteAllAsync(scope, snapshot, decision.CompletedBookingIds, admin.Id, ct);
+        if (released.Count > 0
+            && await RebalanceAsync(scope, snapshot, NoneDisplaced, RebalanceTrigger.SpotStateChanged, ct))
+            ReleaseHold(scope, snapshot);
+        foreach (var spot in released)
+            await questions.CloseStaleAsync(spot, scope.Now, ct);
+
+        return new SpotChangeResult(null, released.Select(spot => spot.Id).ToArray());
+    }
+
+    /// <summary>Освобождены места назначенных броней: каждая завершается от имени <paramref name="initiatorId"/>.</summary>
+    private async Task CompleteAllAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        IReadOnlyList<Guid> bookingIds,
+        Guid initiatorId,
+        CancellationToken ct)
+    {
+        foreach (var bookingId in bookingIds)
+            await CompleteAssignedAsync(scope, snapshot, bookingId, initiatorId, ct);
+    }
+
+    private static Guid SingleOwner(AdminCorrectionDecision decision) =>
+        decision.RecipientIds.Count == 1
+            ? decision.RecipientIds[0]
+            : throw new InvalidOperationException("Освобождение одного места должно называть одного владельца.");
+
+    private static ParkingSpot SpotIn(ParkingSnapshot snapshot, Guid spotId) =>
+        snapshot.FindSpot(spotId) ?? throw new InvalidOperationException($"Места {spotId} нет в снимке парковки.");
 
     /// <inheritdoc />
     public void ReleaseHold(ScenarioScope scope, ParkingSnapshot snapshot)
@@ -185,21 +427,22 @@ internal sealed class SpotChangeCoordinator(
     }
 
     /// <summary>
-    /// «Занял» отменяет свою бронь сотрудника без уведомления; бронь, истёкшая к этому моменту, истекает. Возвращает
-    /// <see langword="true"/>, если окончание брони сняло её скрытое закрепление.
+    /// «Занял» или назначение места отменяет бронь сотрудника без уведомления от имени <paramref name="initiatorId"/>
+    /// (сотрудника или администратора); бронь, истёкшая к этому моменту, истекает. Возвращает <see langword="true"/>,
+    /// если окончание брони сняло её скрытое закрепление.
     /// </summary>
     private async Task<bool> CancelOwnBookingAsync(
         ScenarioScope scope,
         ParkingSnapshot snapshot,
         Guid bookingId,
-        Guid userId,
+        Guid initiatorId,
         CancellationToken ct)
     {
         var booking = BookingIn(snapshot, bookingId);
         var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, ct);
         var decision = bookingRules.Cancel(
             booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
-        return await lifecycle.ApplyCancelAsync(scope, snapshot.Parking, booking, deadline, decision, userId, ct);
+        return await lifecycle.ApplyCancelAsync(scope, snapshot.Parking, booking, deadline, decision, initiatorId, ct);
     }
 
     /// <summary>

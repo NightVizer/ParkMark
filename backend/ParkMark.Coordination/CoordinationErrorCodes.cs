@@ -63,12 +63,21 @@ public static class CoordinationErrorCodes
     /// <summary>Место занято не этим пользователем или не занято вовсе.</summary>
     public const string NotYourSpot = "not_your_spot";
 
+    /// <summary>Открытого вопроса администратора о занятии места нет: ответ устарел или вопроса не было.</summary>
+    public const string MoveQuestionNotPending = "move_question_not_pending";
+
+    /// <summary>Действие администратора ничего не меняет или недопустимо в текущем состоянии места.</summary>
+    public const string TransitionNotAllowed = "transition_not_allowed";
+
+    /// <summary>Пользователя, которому назначается место, нет.</summary>
+    public const string UserNotFound = "user_not_found";
+
     /// <summary>Уведомления нет или оно чужое.</summary>
     public const string NotificationNotFound = "notification_not_found";
 
     /// <summary>
     /// Входные данные не прошли проверку: формат логина, пустой пароль, размер страницы, курсор, чужой идентификатор
-    /// клиентского события.
+    /// клиентского события, пустая причина действия администратора.
     /// </summary>
     public const string ValidationFailed = "validation_failed";
 

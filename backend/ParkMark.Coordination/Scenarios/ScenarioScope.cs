@@ -14,6 +14,12 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     /// <summary>Код операции сценария.</summary>
     public string Operation { get; } = operation;
 
+    /// <summary>
+    /// Идентификатор прохода сценария, новый на каждый проход: ключ событий, у которых нет собственного идентификатора,
+    /// например «Освободить все».
+    /// </summary>
+    public Guid OperationId { get; } = Guid.NewGuid();
+
     /// <summary>Одно время на все записи сценария, взятое из управляемых часов.</summary>
     public DateTimeOffset Now { get; } = now;
 

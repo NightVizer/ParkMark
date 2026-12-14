@@ -26,4 +26,14 @@ internal static class SpotDenialCodes
             _ => throw new InvalidOperationException($"Отказ {denial} не бывает у ручного действия с местом.")
         };
     }
+
+    /// <summary>
+    /// Код отказа действия администратора: место не подходит получателю по меткам — <c>spot_not_allowed</c>; любой
+    /// другой отказ (недопустимый переход, место не во вместимости, получатель уже занимает место) —
+    /// <c>transition_not_allowed</c>.
+    /// </summary>
+    public static string ForAdmin(SpotRuleDenial denial) =>
+        denial == SpotRuleDenial.MissingTag
+            ? CoordinationErrorCodes.SpotNotAllowed
+            : CoordinationErrorCodes.TransitionNotAllowed;
 }

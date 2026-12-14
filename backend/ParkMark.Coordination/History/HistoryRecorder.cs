@@ -25,6 +25,21 @@ internal sealed record BookingHistoryEvent(
     BookingStatus? NewStatus,
     string? RefusalReasonCode = null);
 
+/// <summary>Действие администратора над местом для истории.</summary>
+/// <param name="Spot">Место после действия.</param>
+/// <param name="PreviousStatus">Статус места до действия.</param>
+/// <param name="AffectedUserId">Затронутый сотрудник: владелец занятия до действия, у назначения — получатель.</param>
+/// <param name="Reason">Причина, указанная администратором.</param>
+/// <param name="AdminId">Администратор — инициатор записи.</param>
+/// <param name="EventKey">Ключ события.</param>
+internal sealed record AdminHistoryEvent(
+    ParkingSpot Spot,
+    SpotStatus PreviousStatus,
+    Guid? AffectedUserId,
+    string Reason,
+    Guid AdminId,
+    string EventKey);
+
 /// <summary>Запись истории в транзакции вызывающего сценария.</summary>
 internal interface IHistoryRecorder
 {
@@ -54,6 +69,27 @@ internal interface IHistoryRecorder
         Guid bookingId,
         Guid userId,
         CancellationToken ct);
+
+    /// <summary>
+    /// Пишет освобождение места ответом владельца «уберу» на вопрос администратора <paramref name="questionId"/>:
+    /// SpotReleased со статусами места до и после, без отметки; инициатор — владелец <paramref name="ownerId"/>.
+    /// Возвращает идентификатор записи или <see langword="null"/>, если правила истории событие не записывают.
+    /// </summary>
+    Task<Guid?> RecordOwnerReplyAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ParkingSpot spot,
+        SpotStatus previousStatus,
+        Guid questionId,
+        Guid ownerId,
+        CancellationToken ct);
+
+    /// <summary>
+    /// Пишет действие администратора над местом — AdminCorrection: статусы места до и после, затронутого сотрудника
+    /// (владельца занятия, у назначения — получателя) и причину. Возвращает идентификатор записи или
+    /// <see langword="null"/>, если правила истории событие не записывают.
+    /// </summary>
+    Task<Guid?> RecordAdminAsync(ScenarioScope scope, Guid parkingId, AdminHistoryEvent adminEvent, CancellationToken ct);
 
     /// <summary>
     /// Пишет событие брони, в том числе отказ без брони. Возвращает идентификатор записи или
@@ -110,6 +146,68 @@ internal sealed class HistoryRecorder(IHistoryRecordRules rules, IHistoryReposit
             userId,
             occupancyEventId: null,
             ct);
+
+    /// <inheritdoc />
+    public Task<Guid?> RecordOwnerReplyAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ParkingSpot spot,
+        SpotStatus previousStatus,
+        Guid questionId,
+        Guid ownerId,
+        CancellationToken ct) =>
+        RecordSpotAsync(
+            scope,
+            parkingId,
+            HistoryActionType.SpotReleased,
+            spot,
+            previousStatus,
+            EventKeys.AdminReply(questionId),
+            ownerId,
+            occupancyEventId: null,
+            ct);
+
+    /// <inheritdoc />
+    public async Task<Guid?> RecordAdminAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        AdminHistoryEvent adminEvent,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(adminEvent);
+
+        var entryId = Guid.NewGuid();
+        var details = new AdminActionHistoryDetails(
+            entryId,
+            adminEvent.Spot.Id,
+            adminEvent.PreviousStatus,
+            adminEvent.Spot.Status,
+            adminEvent.AffectedUserId,
+            adminEvent.Reason);
+        var facts = new HistoryFacts(
+            entryId,
+            parkingId,
+            adminEvent.EventKey,
+            HistoryActionType.AdminCorrection,
+            HistoryStatus.Succeeded,
+            scope.Now,
+            adminEvent.AdminId,
+            HistoryDetailKind.AdminAction,
+            admin: details);
+        if (!ShouldRecord(facts))
+            return null;
+
+        await history.AddAsync(new HistoryEntry(
+            entryId,
+            facts.ParkingId,
+            facts.Action,
+            facts.Status,
+            facts.At,
+            facts.InitiatorId,
+            adminDetails: details), ct);
+        return entryId;
+    }
 
     /// <summary>Пишет изменение места с деталями занятия: статусы до и после и, если есть, ссылку на отметку.</summary>
     private async Task<Guid?> RecordSpotAsync(

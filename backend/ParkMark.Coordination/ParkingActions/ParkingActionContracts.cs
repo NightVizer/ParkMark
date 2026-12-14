@@ -61,3 +61,13 @@ public sealed record OccupantView(Guid UserId, string EmployeeId, string FullNam
 /// <param name="OccupiedSpot">Место, которое занимает пользователь, в том числе «под вопросом».</param>
 /// <param name="Booking">Своя бронь, ожидающая прибытия, или <see langword="null"/>.</param>
 public sealed record MyStateView(SpotRefView? OccupiedSpot, BookingView? Booking);
+
+/// <summary>Итог действия администратора над местом.</summary>
+/// <param name="Spot">Место после действия глазами администратора.</param>
+/// <param name="HistoryId">Запись истории AdminCorrection; при повторе вопроса — запись прежнего вопроса.</param>
+/// <param name="OwnerNotified">Владельцу занятия ушёл вопрос администратора.</param>
+public sealed record AdminSpotActionView(SpotView Spot, Guid HistoryId, bool OwnerNotified);
+
+/// <summary>Итог «Освободить все».</summary>
+/// <param name="ReleasedCount">Сколько занятых мест освобождено.</param>
+public sealed record ReleaseAllView(int ReleasedCount);
