@@ -58,8 +58,13 @@ internal sealed class ParkingSnapshot(Parking parking, IReadOnlyList<Booking> bo
     }
 
     /// <summary>Место, которое занимает пользователь, в том числе «под вопросом», или <see langword="null"/>.</summary>
-    public ParkingSpot? OccupiedBy(Guid userId) => Spots.FirstOrDefault(spot => spot.OccupantUserId == userId
-        && spot.Status is SpotStatus.Occupied or SpotStatus.Questioned);
+    public ParkingSpot? OccupiedBy(Guid userId) => Spots.FirstOrDefault(spot => OccupantOf(spot) == userId);
+
+    /// <summary>
+    /// Кто занимает место, в том числе «под вопросом» или закрытое без освобождения, или <see langword="null"/>.
+    /// </summary>
+    public static Guid? OccupantOf(ParkingSpot spot) =>
+        spot.Status is SpotStatus.Occupied or SpotStatus.Questioned ? spot.OccupantUserId : null;
 
     /// <summary>Ссылка на место с этажом и текущим статусом.</summary>
     public SpotRefView RefOf(ParkingSpot spot)

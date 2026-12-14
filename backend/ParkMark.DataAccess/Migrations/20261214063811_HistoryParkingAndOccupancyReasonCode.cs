@@ -32,6 +32,10 @@ namespace ParkMark.DataAccess.Migrations
                 nullable: false,
                 defaultValue: new Guid("00000000-0000-0000-0000-000000000000"));
 
+            // Парковка в MVP одна: прежние записи истории относятся к ней.
+            migrationBuilder.Sql(
+                "UPDATE history_entry SET parking_id = (SELECT id FROM parking ORDER BY id LIMIT 1);");
+
             migrationBuilder.CreateIndex(
                 name: "IX_history_entry_parking_id",
                 table: "history_entry",

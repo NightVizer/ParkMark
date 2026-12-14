@@ -62,7 +62,7 @@ internal sealed class ParkingMapCoordinator(
         User user,
         IReadOnlyDictionary<Guid, User>? occupants)
     {
-        var occupantId = OccupantOf(spot);
+        var occupantId = ParkingSnapshot.OccupantOf(spot);
         return new SpotView(
             spot.Id,
             spot.Number,
@@ -80,7 +80,7 @@ internal sealed class ParkingMapCoordinator(
     private async Task<IReadOnlyDictionary<Guid, User>> ReadOccupantsAsync(ParkingSnapshot snapshot, CancellationToken ct)
     {
         var occupants = new Dictionary<Guid, User>();
-        foreach (var occupantId in snapshot.Spots.Select(OccupantOf).OfType<Guid>().Distinct())
+        foreach (var occupantId in snapshot.Spots.Select(ParkingSnapshot.OccupantOf).OfType<Guid>().Distinct())
         {
             if (await users.GetByIdAsync(occupantId, ct) is { } occupant)
                 occupants[occupantId] = occupant;
@@ -88,8 +88,4 @@ internal sealed class ParkingMapCoordinator(
 
         return occupants;
     }
-
-    /// <summary>Кто занимает место, в том числе «под вопросом», или <see langword="null"/>.</summary>
-    private static Guid? OccupantOf(ParkingSpot spot) =>
-        spot.Status is SpotStatus.Occupied or SpotStatus.Questioned ? spot.OccupantUserId : null;
 }

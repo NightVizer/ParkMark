@@ -372,7 +372,10 @@ public sealed class OccupancyCoordinatorTests(PostgresDatabase database) : IAsyn
         Assert.Equal("occupancy.occupy", logged.Properties["Operation"]);
     }
 
-    /// <summary>Проверяет, что из двух одновременных «Занял» на одно место его получает ровно один сотрудник.</summary>
+    /// <summary>
+    /// Проверяет, что из двух одновременных «Занял» на одно место его получает ровно один сотрудник, и оба сценария
+    /// завершаются с первой попытки: их выстраивает блокировка парковки, а не отклонённая фиксация и повтор.
+    /// </summary>
     [Fact]
     public async Task OfTwoConcurrentOccupiesOfOneSpotExactlyOneSucceeds()
     {
@@ -386,6 +389,11 @@ public sealed class OccupancyCoordinatorTests(PostgresDatabase database) : IAsyn
 
         Assert.Single(results, r => r.Outcome == ScenarioOutcome.Succeeded);
         Assert.Single(results, r => r.Error?.Code == CoordinationErrorCodes.SpotNotFree);
+        var occupyAttempts = _host.Log.Entries
+            .Where(e => Equals(e.Properties.GetValueOrDefault("EventCode"), "scenario.finished")
+                && Equals(e.Properties.GetValueOrDefault("Operation"), "occupancy.occupy"))
+            .Select(e => e.Properties["Attempt"]);
+        Assert.Equal(new object?[] { 1, 1 }, occupyAttempts);
         var winner = results[0].Outcome == ScenarioOutcome.Succeeded ? first : second;
         Assert.True((await _host.GetSpotAsync(winner.Id, spotId)).IsMine);
     }
