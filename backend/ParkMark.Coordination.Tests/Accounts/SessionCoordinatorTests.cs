@@ -6,7 +6,10 @@ using ParkMark.Models.Entity;
 
 namespace ParkMark.Coordination.Tests.Accounts;
 
-/// <summary>Проверяет сеанс: хранение, ротацию и отзыв refresh-токенов, выход и текущую роль.</summary>
+/// <summary>
+/// Проверяет сеанс: хранение, ротацию и отзыв refresh-токенов, выход (вместе с отпиской устройства от push) и текущую
+/// роль.
+/// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncLifetime
 {
@@ -172,6 +175,39 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
         Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("token-1", "token-2")).Outcome);
     }
 
+    /// <summary>Проверяет, что выход с адресом доставки отписывает это устройство, а другое остаётся.</summary>
+    [Fact]
+    public async Task LogoutWithEndpointRevokesThisDevice()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
+        var phone = await _host.AddPushSubscriptionAsync(user.Id);
+        var laptop = await _host.AddPushSubscriptionAsync(user.Id);
+
+        await LogoutAsync(user.Id, "token-1", phone);
+        await _host.OfferExtensionAsync(user.Id);
+
+        Assert.Equal(laptop, Assert.Single(_host.Pushes.Pushes).Endpoint);
+    }
+
+    /// <summary>Проверяет, что выход без адреса доставки и выход с чужим адресом подписок не трогают.</summary>
+    [Fact]
+    public async Task LogoutWithoutOwnEndpointLeavesSubscriptions()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var other = await _host.RegisterAsync("EMP002");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-2");
+        var own = await _host.AddPushSubscriptionAsync(user.Id);
+        var foreign = await _host.AddPushSubscriptionAsync(other.Id);
+
+        await LogoutAsync(user.Id, "token-1", pushEndpoint: null);
+        await LogoutAsync(user.Id, "token-2", foreign);
+        await _host.OfferExtensionsAsync(user.Id, other.Id);
+
+        Assert.Equal([own, foreign], _host.Pushes.Pushes.Select(p => p.Endpoint));
+    }
+
     /// <summary>Проверяет, что текущая роль пользователя берётся из его учётной записи.</summary>
     [Theory]
     [InlineData("EMP001", UserRole.Employee)]
@@ -200,7 +236,7 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
         _host.CallAsync<ISessionCoordinator>(
             sessions => sessions.RevokeRefreshTokenAsync(refreshToken, CancellationToken.None));
 
-    private Task LogoutAsync(Guid userId, string refreshToken) =>
+    private Task LogoutAsync(Guid userId, string refreshToken, string? pushEndpoint = null) =>
         _host.CallAsync<ISessionCoordinator>(
-            sessions => sessions.LogoutAsync(userId, refreshToken, pushEndpoint: null, CancellationToken.None));
+            sessions => sessions.LogoutAsync(userId, refreshToken, pushEndpoint, CancellationToken.None));
 }

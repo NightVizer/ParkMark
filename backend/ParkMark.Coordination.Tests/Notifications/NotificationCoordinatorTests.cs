@@ -6,10 +6,10 @@ namespace ParkMark.Coordination.Tests.Notifications;
 
 /// <summary>
 /// Проверяет уведомления сотрудника через <see cref="INotificationCoordinator"/>: список, число непрочитанных,
-/// открытие и прочтение. Доставка push — <see cref="PushDeliveryTests"/>, подписка — <see cref="PushSubscriptionTests"/>.
+/// открытие, прочтение, подписку и отписку устройства. Доставка push и её повторы — <see cref="PushDeliveryTests"/>.
 /// </summary>
 [Collection(PostgresCollection.Name)]
-public sealed class NotificationCoordinatorTests(PostgresDatabase database) : IAsyncLifetime
+public sealed partial class NotificationCoordinatorTests(PostgresDatabase database) : IAsyncLifetime
 {
     private CoordinationTestHost _host = null!;
 
@@ -69,6 +69,25 @@ public sealed class NotificationCoordinatorTests(PostgresDatabase database) : IA
         Assert.Equal("1-1", notification.Spot.Number);
         Assert.Equal("1", notification.Spot.FloorNumber);
         Assert.Equal(SpotStatus.Free, notification.Spot.Status);
+    }
+
+    /// <summary>
+    /// Проверяет ссылку уведомления о брони, назначенной при прибытии: бронь и её назначенное место.
+    /// </summary>
+    [Fact]
+    public async Task NotificationAboutAssignedBookingLinksToAssignedSpot()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var spotId = await _host.AddSpotAsync();
+        var bookingId = await _host.AddBookingAsync(user.Id, b => b.AssignOnArrival(spotId, _host.Time.GetUtcNow()));
+        var historyId = await _host.AddBookingAssignedHistoryAsync(bookingId);
+        await _host.AddNotificationAsync(user.Id, NotificationType.BookingReminder, historyId);
+
+        var notification = await _host.SingleNotificationOfAsync(user.Id);
+
+        Assert.Equal(bookingId, notification.BookingId);
+        Assert.Equal(spotId, notification.Spot?.SpotId);
+        Assert.Equal("1-1", notification.Spot!.Number);
     }
 
     /// <summary>Проверяет страницы: по умолчанию 20 уведомлений, следующая страница продолжает без повторов.</summary>

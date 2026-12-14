@@ -149,6 +149,24 @@ public static class TestNotificationActions
             .AddAsync(ScheduledTrigger.ForNotificationRetry(notificationId, at)));
 
     /// <summary>
+    /// Кладёт запись истории о назначении брони при прибытии через публичный репозиторий: «Я приехал» появится в
+    /// тикете 06. Возвращает запись.
+    /// </summary>
+    public static async Task<Guid> AddBookingAssignedHistoryAsync(this CoordinationTestHost host, Guid bookingId)
+    {
+        var historyId = Guid.NewGuid();
+        await host.SeedAsync(services => services.GetRequiredService<IHistoryRepository>().AddAsync(new HistoryEntry(
+            historyId,
+            host.ParkingId,
+            HistoryActionType.BookingAssigned,
+            HistoryStatus.Succeeded,
+            host.Time.GetUtcNow(),
+            bookingDetails: new BookingHistoryDetails(
+                historyId, bookingId, BookingStatus.Active, BookingStatus.Assigned))));
+        return historyId;
+    }
+
+    /// <summary>
     /// Кладёт запись истории о действии администратора над местом через публичный репозиторий: сценарии
     /// администратора появятся в тикете 07. Возвращает запись.
     /// </summary>

@@ -1,24 +1,10 @@
-using ParkMark.Coordination.Accounts;
-using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Tests.Infrastructure;
 
 namespace ParkMark.Coordination.Tests.Notifications;
 
-/// <summary>
-/// Проверяет push-подписку устройства через <see cref="INotificationCoordinator"/> и отписку при выходе через
-/// <see cref="ISessionCoordinator"/>. Куда ушёл push, видно по отправке push после уведомления.
-/// </summary>
-[Collection(PostgresCollection.Name)]
-public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLifetime
+/// <summary>Подписка и отписка устройства: куда ушёл push, видно по отправке push после уведомления.</summary>
+public sealed partial class NotificationCoordinatorTests
 {
-    private CoordinationTestHost _host = null!;
-
-    /// <summary>Поднимает приложение на чистой базе.</summary>
-    public async Task InitializeAsync() => _host = await CoordinationTestHost.StartAsync(database);
-
-    /// <summary>Освобождает приложение.</summary>
-    public async Task DisposeAsync() => await _host.DisposeAsync();
-
     /// <summary>Проверяет, что новый адрес доставки становится подпиской: push уходит на него с ключами устройства.</summary>
     [Fact]
     public async Task NewEndpointBecomesSubscription()
@@ -125,41 +111,4 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
 
         Assert.Equal(endpoint, Assert.Single(_host.Pushes.Pushes).Endpoint);
     }
-
-    /// <summary>Проверяет, что выход с адресом доставки отписывает это устройство, а другое остаётся.</summary>
-    [Fact]
-    public async Task LogoutWithEndpointRevokesThisDevice()
-    {
-        var user = await _host.RegisterAsync("EMP001");
-        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
-        var phone = await _host.AddPushSubscriptionAsync(user.Id);
-        var laptop = await _host.AddPushSubscriptionAsync(user.Id);
-
-        await LogoutAsync(user.Id, "token-1", phone);
-        await _host.OfferExtensionAsync(user.Id);
-
-        Assert.Equal(laptop, Assert.Single(_host.Pushes.Pushes).Endpoint);
-    }
-
-    /// <summary>Проверяет, что выход без адреса доставки и выход с чужим адресом подписок не трогают.</summary>
-    [Fact]
-    public async Task LogoutWithoutOwnEndpointLeavesSubscriptions()
-    {
-        var user = await _host.RegisterAsync("EMP001");
-        var other = await _host.RegisterAsync("EMP002");
-        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
-        await _host.StoreRefreshTokenAsync(user.Id, "token-2");
-        var own = await _host.AddPushSubscriptionAsync(user.Id);
-        var foreign = await _host.AddPushSubscriptionAsync(other.Id);
-
-        await LogoutAsync(user.Id, "token-1", pushEndpoint: null);
-        await LogoutAsync(user.Id, "token-2", foreign);
-        await _host.OfferExtensionsAsync(user.Id, other.Id);
-
-        Assert.Equal([own, foreign], _host.Pushes.Pushes.Select(p => p.Endpoint));
-    }
-
-    private Task LogoutAsync(Guid userId, string refreshToken, string? pushEndpoint) =>
-        _host.CallAsync<ISessionCoordinator>(
-            sessions => sessions.LogoutAsync(userId, refreshToken, pushEndpoint, CancellationToken.None));
 }

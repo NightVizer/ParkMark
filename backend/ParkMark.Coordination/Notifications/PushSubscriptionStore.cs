@@ -30,16 +30,13 @@ internal sealed class PushSubscriptionStore(IPushSubscriptionRepository subscrip
     }
 
     /// <summary>Отзывает подписку устройства, если она принадлежит <paramref name="userId"/>; чужую или неизвестную пропускает.</summary>
-    public async Task<bool> RevokeOwnAsync(Guid userId, string endpoint, DateTimeOffset at, CancellationToken ct)
+    public async Task RevokeOwnAsync(Guid userId, string endpoint, DateTimeOffset at, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(endpoint))
-            return false;
+            return;
 
         var existing = await subscriptions.GetByEndpointAsync(endpoint, ct);
-        if (existing is null || existing.UserId != userId || existing.RevokedAt is not null)
-            return false;
-
-        existing.Revoke(at);
-        return true;
+        if (existing is not null && existing.UserId == userId)
+            existing.Revoke(at);
     }
 }
