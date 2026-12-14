@@ -5,8 +5,8 @@ using ParkMark.Models;
 namespace ParkMark.Coordination.Tests.Bookings;
 
 /// <summary>
-/// Проверяет бронь до прибытия через <see cref="IBookingCoordinator"/>: создание и отказы, текущую бронь, отмену,
-/// сроки и продление. «Я приехал» и последствия изменения мест для броней — тикет 06.
+/// Проверяет бронь через <see cref="IBookingCoordinator"/>: создание и отказы, текущую бронь, отмену, сроки,
+/// продление и «Я приехал». Последствия «Занял» и «Освободить» для броней — в тестах занятия.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed partial class BookingCoordinatorTests(PostgresDatabase database) : IAsyncLifetime

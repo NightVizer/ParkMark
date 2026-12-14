@@ -136,6 +136,86 @@ internal sealed class BookingCoordinator(
         }, ct);
 
     /// <inheritdoc />
+    public Task<ScenarioResult<ArrivalView>> ArriveAsync(Guid userId, Guid bookingId, CancellationToken ct) =>
+        runner.RunAsync<ArrivalView>("bookings.arrive", async (scope, token) =>
+        {
+            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var booking = await FindOwnBookingAsync(snapshot, userId, bookingId, token);
+            if (booking is null)
+                return ScenarioResult<ArrivalView>.Fail(CoordinationErrorCodes.BookingNotFound);
+
+            var user = await users.GetByIdAsync(userId, token);
+            if (user is null)
+                return ScenarioResult<ArrivalView>.Fail(CoordinationErrorCodes.Unauthenticated);
+
+            var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, token);
+            var decision = rules.Arrive(user, booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
+            switch (decision.Outcome)
+            {
+                case BookingRuleOutcome.Assign:
+                    return ScenarioResult<ArrivalView>.Ok(
+                        await AssignAsync(scope, snapshot, user, booking, deadline, decision, token));
+                case BookingRuleOutcome.AlreadyAssigned:
+                    // Повтор «Я приехал»: то же назначение без записи и уведомления.
+                    return ScenarioResult<ArrivalView>.Ok(ToArrival(snapshot, booking, decision.SpotId!.Value));
+                case BookingRuleOutcome.Cancel:
+                    // Места нет: отмена «Мест нет» с уведомлением сохраняется вместе с отказом.
+                    await EndAsync(scope, snapshot, booking, deadline, decision, userId, token);
+                    scope.KeepOnDenial();
+                    return ScenarioResult<ArrivalView>.Fail(
+                        new ScenarioError(CoordinationErrorCodes.NoSpots, snapshot.Parking.AlternativeAddress));
+                case BookingRuleOutcome.Expire:
+                    await EndAsync(scope, snapshot, booking, deadline, decision, initiatorId: null, token);
+                    scope.KeepOnDenial();
+                    return ScenarioResult<ArrivalView>.Fail(CoordinationErrorCodes.BookingNotActive);
+                case BookingRuleOutcome.Denied:
+                    return ScenarioResult<ArrivalView>.Fail(ToError(decision.Rejection!.Value, snapshot.Parking));
+                default:
+                    throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у прибытия.");
+            }
+        }, ct);
+
+    /// <summary>
+    /// Прибытие с местом: бронь назначается, прежнее задание срока снимается, в историю пишется BookingAssigned, затем
+    /// место занимается со всеми последствиями для других броней.
+    /// </summary>
+    private async Task<ArrivalView> AssignAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        User user,
+        Booking booking,
+        StageDeadline deadline,
+        BookingDecision decision,
+        CancellationToken ct)
+    {
+        var previous = booking.Status;
+        var previousHeldSpotId = booking.HeldSpotId;
+        var spotId = decision.SpotId!.Value;
+        booking.AssignOnArrival(spotId, scope.Now);
+        deadline.Trigger!.Cancel();
+        await history.RecordBookingAsync(scope, snapshot.Parking.Id, new BookingHistoryEvent(
+            HistoryActionType.BookingAssigned,
+            HistoryStatus.Succeeded,
+            EventKeys.Booking(booking.Id, decision.Outcome, deadline.DueAt),
+            user.Id,
+            booking.Id,
+            previous,
+            booking.Status), ct);
+        await spotChanges.ApplyArrivalAsync(scope, snapshot, user, booking, previousHeldSpotId, ct);
+        return ToArrival(snapshot, booking, spotId);
+    }
+
+    /// <summary>Назначение брони: место с этажом и текущим статусом и время назначения.</summary>
+    private static ArrivalView ToArrival(ParkingSnapshot snapshot, Booking booking, Guid spotId)
+    {
+        var spot = snapshot.FindSpot(spotId)
+            ?? throw new InvalidOperationException($"Места {spotId} брони {booking.Id} нет в снимке парковки.");
+        var assignedAt = booking.AssignedAt
+            ?? throw new InvalidOperationException($"У назначенной брони {booking.Id} нет времени назначения.");
+        return new ArrivalView(booking.Id, snapshot.RefOf(spot), assignedAt);
+    }
+
+    /// <inheritdoc />
     public Task<ScenarioResult> CancelAsync(Guid userId, Guid bookingId, CancellationToken ct) =>
         runner.RunAsync("bookings.cancel", async (scope, token) =>
         {

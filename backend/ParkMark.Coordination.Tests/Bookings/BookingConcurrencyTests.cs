@@ -102,6 +102,33 @@ public sealed class BookingConcurrencyTests(PostgresDatabase database) : IAsyncL
     }
 
     /// <summary>
+    /// Проверяет, что одновременные «Я приехал» по брони с закреплением единственного места и «Занял» на это место
+    /// не отдают его двоим: успешен ровно один сценарий, и место занимает ровно один сотрудник.
+    /// </summary>
+    [Fact]
+    public async Task ConcurrentArrivalAndOccupyDoNotGiveSpotToBoth()
+    {
+        var arriving = await _host.RegisterAsync("EMP001");
+        var occupant = await _host.RegisterAsync("EMP002");
+        var spotId = await _host.AddSpotAsync();
+        var booking = await _host.CreateAcceptedBookingAsync(arriving.Id);
+
+        var arrive = Task.Run(() => _host.ArriveAsync(arriving.Id, booking.Id));
+        var occupy = Task.Run(() => _host.OccupyAsync(occupant.Id, spotId));
+        await Task.WhenAll(arrive, occupy);
+
+        Assert.Single(
+            [(await arrive).Outcome, (await occupy).Outcome],
+            outcome => outcome == ScenarioOutcome.Succeeded);
+        var owners = new[]
+        {
+            (await _host.GetSpotAsync(arriving.Id, spotId)).IsMine,
+            (await _host.GetSpotAsync(occupant.Id, spotId)).IsMine
+        };
+        Assert.Single(owners, isMine => isMine);
+    }
+
+    /// <summary>
     /// Проверяет страховку: если две транзакции без блокировки изменили одну и ту же бронь, вторая фиксация отклонена
     /// (<see cref="CommitResult.Failed"/>), а не перезаписывает первую. Гонка сценариев этого не различает: их
     /// выстраивает блокировка, поэтому тест работает двумя транзакциями через публичные репозитории (как у места).

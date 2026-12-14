@@ -20,3 +20,8 @@ public sealed record BookingView(
     bool ExtensionOffered,
     bool IsVirtual,
     string? AlternativeAddress);
+
+/// <summary>Назначение места при прибытии по брони.</summary>
+/// <param name="Spot">Назначенное место с номером и этажом.</param>
+/// <param name="AssignedAt">Когда место назначено: время первого «Я приехал».</param>
+public sealed record ArrivalView(Guid BookingId, SpotRefView Spot, DateTimeOffset AssignedAt);

@@ -22,7 +22,10 @@ internal interface ISpotChangeCoordinator
 {
     /// <summary>
     /// Применяет решение правил о «Занял» или «Освободить» по сохранённой отметке <paramref name="occupancyEvent"/>:
-    /// меняет место, пишет историю SpotOccupied или SpotReleased и регистрирует сигнал карты.
+    /// меняет место, пишет историю SpotOccupied или SpotReleased и регистрирует сигнал карты. Последствия для броней
+    /// по порядку: освобождение завершает назначенную бронь места; «Занял» отменяет свою бронь сотрудника; брони
+    /// перераспределяются (отмена «Мест нет» при вместимости 0, замена вытесненного закрепления, а при освобождении —
+    /// продвижение очереди); снятые отменой закрепления получает очередь.
     /// </summary>
     Task<SpotChangeResult> ApplyManualAsync(
         ScenarioScope scope,
@@ -33,6 +36,20 @@ internal interface ISpotChangeCoordinator
         CancellationToken ct);
 
     /// <summary>
+    /// «Я приехал»: занимает место, уже назначенное брони <paramref name="booking"/>, и пишет SpotOccupied. Последствия —
+    /// как у ручного занятия без вытесненных (отмена «Мест нет» броней, у владельцев которых вместимость стала 0),
+    /// затем собственное закрепление на другом месте <paramref name="previousHeldSpotId"/> и закрепления, снятые
+    /// отменой, получает очередь.
+    /// </summary>
+    Task<SpotChangeResult> ApplyArrivalAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        User user,
+        Booking booking,
+        Guid? previousHeldSpotId,
+        CancellationToken ct);
+
+    /// <summary>
     /// Отмена или истечение брони сняли её скрытое закрепление: освободившееся место получает первая подходящая бронь
     /// виртуальной очереди. Закрепление скрыто, поэтому статус брони не меняется, в историю это не пишется, а карта не
     /// меняется.
@@ -40,16 +57,17 @@ internal interface ISpotChangeCoordinator
     void ReleaseHold(ScenarioScope scope, ParkingSnapshot snapshot);
 }
 
-/// <summary>
-/// Реализует <see cref="ISpotChangeCoordinator"/>. Последствия ручного изменения места для броней — отмена своей брони
-/// при «Занял», вытеснение чужого закрепления, завершение назначенной брони — добавляются в тикете 06.
-/// </summary>
+/// <summary>Реализует <see cref="ISpotChangeCoordinator"/>.</summary>
 internal sealed class SpotChangeCoordinator(
     IHistoryRecorder history,
     IBookingSpotChangeRules spotChangeRules,
+    IBookingRules bookingRules,
+    BookingLifecycle lifecycle,
     IMapUpdatePublisher map) : ISpotChangeCoordinator
 {
     private const string MapSignalKey = "map-updated";
+
+    private static readonly IReadOnlySet<Guid> NoneDisplaced = new HashSet<Guid>();
 
     /// <inheritdoc />
     public async Task<SpotChangeResult> ApplyManualAsync(
@@ -68,17 +86,62 @@ internal sealed class SpotChangeCoordinator(
 
         var spot = snapshot.FindSpot(decision.SpotId)
             ?? throw new InvalidOperationException($"Места {decision.SpotId} нет в снимке парковки.");
+        var assignedBookingId = snapshot.Facts(spot).AssignedBookingId;
         var previous = spot.Status;
-        var action = decision.Outcome switch
+        var (action, trigger) = decision.Outcome switch
         {
-            SpotRuleOutcome.Occupy => Occupy(spot, actor.User, scope.Now),
-            SpotRuleOutcome.Release => Release(spot, actor.User, scope.Now),
+            SpotRuleOutcome.Occupy => (Occupy(spot, actor.User, scope.Now), RebalanceTrigger.ManualOccupy),
+            SpotRuleOutcome.Release => (Release(spot, actor.User, scope.Now), RebalanceTrigger.SpotStateChanged),
             var outcome => throw new InvalidOperationException($"Решение {outcome} не меняет место вручную.")
         };
 
         var historyId = await history.RecordOccupancyAsync(
             scope, snapshot.Parking.Id, action, spot, previous, occupancyEvent, ct);
         PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+
+        if (decision.Outcome == SpotRuleOutcome.Release && assignedBookingId is { } assignedId)
+            await CompleteAssignedAsync(scope, snapshot, assignedId, actor.User.Id, ct);
+
+        var holdReleased = decision.CancelledBookingId is { } ownBookingId
+            && await CancelOwnBookingAsync(scope, snapshot, ownBookingId, actor.User.Id, ct);
+        var displaced = decision.DisplacedBookingId is { } displacedId ? new HashSet<Guid> { displacedId } : NoneDisplaced;
+        holdReleased |= await RebalanceAsync(scope, snapshot, displaced, trigger, ct);
+        if (holdReleased)
+            ReleaseHold(scope, snapshot);
+
+        return new SpotChangeResult(historyId, [spot.Id]);
+    }
+
+    /// <inheritdoc />
+    public async Task<SpotChangeResult> ApplyArrivalAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        User user,
+        Booking booking,
+        Guid? previousHeldSpotId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(booking);
+
+        var spotId = booking.AssignedSpotId
+            ?? throw new InvalidOperationException($"Брони {booking.Id} не назначено место.");
+        var spot = snapshot.FindSpot(spotId)
+            ?? throw new InvalidOperationException($"Места {spotId} нет в снимке парковки.");
+        var previous = spot.Status;
+        Occupy(spot, user, scope.Now);
+
+        var historyId = await history.RecordArrivalAsync(
+            scope, snapshot.Parking.Id, spot, previous, booking.Id, user.Id, ct);
+        PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+
+        var holdReleased = previousHeldSpotId is { } heldSpotId && heldSpotId != spot.Id;
+        holdReleased |= await RebalanceAsync(scope, snapshot, NoneDisplaced, RebalanceTrigger.ManualOccupy, ct);
+        if (holdReleased)
+            ReleaseHold(scope, snapshot);
+
         return new SpotChangeResult(historyId, [spot.Id]);
     }
 
@@ -88,19 +151,108 @@ internal sealed class SpotChangeCoordinator(
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        var noneDisplaced = new HashSet<Guid>();
         var plan = spotChangeRules.Rebalance(
-            snapshot.BookingState(scope.Now), noneDisplaced, RebalanceTrigger.HoldReleased, scope.Now);
+            snapshot.BookingState(scope.Now), NoneDisplaced, RebalanceTrigger.HoldReleased, scope.Now);
         foreach (var decision in plan)
         {
             if (decision.Outcome != BookingRuleOutcome.Rehold)
                 throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у повода HoldReleased.");
 
-            var booking = snapshot.FindBooking(decision.BookingId!.Value)
-                ?? throw new InvalidOperationException($"Брони {decision.BookingId} нет в снимке парковки.");
-            booking.HoldSpot(decision.SpotId!.Value);
+            BookingOf(snapshot, decision).HoldSpot(decision.SpotId!.Value);
         }
     }
+
+    /// <summary>Освобождено место назначенной брони: бронь завершается — это не отмена.</summary>
+    private async Task CompleteAssignedAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        Guid bookingId,
+        Guid initiatorId,
+        CancellationToken ct)
+    {
+        var booking = snapshot.FindBooking(bookingId)
+            ?? throw new InvalidOperationException($"Брони {bookingId} нет в снимке парковки.");
+        var decision = spotChangeRules.OnSpotReleased(booking);
+        switch (decision.Outcome)
+        {
+            case BookingRuleOutcome.Complete:
+                await lifecycle.CompleteAsync(scope, snapshot.Parking, booking, decision, initiatorId, ct);
+                break;
+            case BookingRuleOutcome.NoChange:
+                break;
+            default:
+                throw new InvalidOperationException($"Решение {decision.Outcome} не бывает при освобождении места.");
+        }
+    }
+
+    /// <summary>
+    /// «Занял» отменяет свою бронь сотрудника без уведомления; бронь, истёкшая к этому моменту, истекает. Возвращает
+    /// <see langword="true"/>, если окончание брони сняло её скрытое закрепление.
+    /// </summary>
+    private async Task<bool> CancelOwnBookingAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        Guid bookingId,
+        Guid userId,
+        CancellationToken ct)
+    {
+        var booking = snapshot.FindBooking(bookingId)
+            ?? throw new InvalidOperationException($"Брони {bookingId} нет в снимке парковки.");
+        var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, ct);
+        var decision = bookingRules.Cancel(
+            booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
+        return decision.Outcome switch
+        {
+            BookingRuleOutcome.Cancel =>
+                await lifecycle.EndAsync(scope, snapshot.Parking, booking, deadline, decision, userId, ct),
+            BookingRuleOutcome.Expire =>
+                await lifecycle.EndAsync(scope, snapshot.Parking, booking, deadline, decision, initiatorId: null, ct),
+            BookingRuleOutcome.NoChange => false,
+            var outcome => throw new InvalidOperationException($"Решение {outcome} не бывает у отмены брони.")
+        };
+    }
+
+    /// <summary>
+    /// Применяет план перераспределения по поводу <paramref name="trigger"/>: новое закрепление, уход в виртуальную
+    /// очередь без смены статуса, отмена «Мест нет» с уведомлением. Статус перенесённой брони не меняется и в историю
+    /// не пишется. Возвращает <see langword="true"/>, если отмена сняла скрытое закрепление.
+    /// </summary>
+    private async Task<bool> RebalanceAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        IReadOnlySet<Guid> displaced,
+        RebalanceTrigger trigger,
+        CancellationToken ct)
+    {
+        var plan = spotChangeRules.Rebalance(snapshot.BookingState(scope.Now), displaced, trigger, scope.Now);
+        var holdReleased = false;
+        foreach (var decision in plan)
+        {
+            var booking = BookingOf(snapshot, decision);
+            switch (decision.Outcome)
+            {
+                case BookingRuleOutcome.Rehold:
+                    booking.HoldSpot(decision.SpotId!.Value);
+                    break;
+                case BookingRuleOutcome.MoveToVirtual:
+                    booking.ReleaseHold();
+                    break;
+                case BookingRuleOutcome.Cancel:
+                    var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, ct);
+                    holdReleased |= await lifecycle.EndAsync(
+                        scope, snapshot.Parking, booking, deadline, decision, initiatorId: null, ct);
+                    break;
+                default:
+                    throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у перераспределения.");
+            }
+        }
+
+        return holdReleased;
+    }
+
+    private static Booking BookingOf(ParkingSnapshot snapshot, BookingDecision decision) =>
+        snapshot.FindBooking(decision.BookingId!.Value)
+            ?? throw new InvalidOperationException($"Брони {decision.BookingId} нет в снимке парковки.");
 
     private static HistoryActionType Occupy(ParkingSpot spot, User user, DateTimeOffset now)
     {

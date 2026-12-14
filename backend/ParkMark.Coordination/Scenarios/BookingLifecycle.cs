@@ -94,4 +94,37 @@ internal sealed class BookingLifecycle(
         await notifications.AddForBookingAsync(scope, booking, decision, parking, eventKey, historyId, ct);
         return hadHold;
     }
+
+    /// <summary>
+    /// Завершает назначенную бронь, место которой освобождено: переход модели и история BookingCompleted. Это
+    /// завершение, а не отмена; уведомления правила не дают.
+    /// </summary>
+    public async Task CompleteAsync(
+        ScenarioScope scope,
+        Parking parking,
+        Booking booking,
+        BookingDecision decision,
+        Guid? initiatorId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(parking);
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(decision);
+        if (decision.Outcome != BookingRuleOutcome.Complete)
+            throw new InvalidOperationException($"Решение {decision.Outcome} не завершает назначенную бронь.");
+
+        var previous = booking.Status;
+        booking.Complete(scope.Now);
+        var eventKey = EventKeys.Booking(booking.Id, decision.Outcome, scope.Now);
+        var historyId = await history.RecordBookingAsync(scope, parking.Id, new BookingHistoryEvent(
+            HistoryActionType.BookingCompleted,
+            HistoryStatus.Succeeded,
+            eventKey,
+            initiatorId,
+            booking.Id,
+            previous,
+            booking.Status), ct);
+        await notifications.AddForBookingAsync(scope, booking, decision, parking, eventKey, historyId, ct);
+    }
 }

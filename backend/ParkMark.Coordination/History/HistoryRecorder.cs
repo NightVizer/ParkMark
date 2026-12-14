@@ -42,6 +42,20 @@ internal interface IHistoryRecorder
         CancellationToken ct);
 
     /// <summary>
+    /// Пишет занятие места при прибытии по брони <paramref name="bookingId"/>: статусы места до и после, без отметки
+    /// «Занял»; инициатор — владелец брони <paramref name="userId"/>. Возвращает идентификатор записи или
+    /// <see langword="null"/>, если правила истории событие не записывают.
+    /// </summary>
+    Task<Guid?> RecordArrivalAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ParkingSpot spot,
+        SpotStatus previousStatus,
+        Guid bookingId,
+        Guid userId,
+        CancellationToken ct);
+
+    /// <summary>
     /// Пишет событие брони, в том числе отказ без брони. Возвращает идентификатор записи или
     /// <see langword="null"/>, если правила истории событие не записывают.
     /// </summary>
@@ -55,7 +69,7 @@ internal interface IHistoryRecorder
 internal sealed class HistoryRecorder(IHistoryRecordRules rules, IHistoryRepository history) : IHistoryRecorder
 {
     /// <inheritdoc />
-    public async Task<Guid?> RecordOccupancyAsync(
+    public Task<Guid?> RecordOccupancyAsync(
         ScenarioScope scope,
         Guid parkingId,
         HistoryActionType action,
@@ -64,21 +78,65 @@ internal sealed class HistoryRecorder(IHistoryRecordRules rules, IHistoryReposit
         OccupancyEvent occupancyEvent,
         CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(occupancyEvent);
+        return RecordSpotAsync(
+            scope,
+            parkingId,
+            action,
+            spot,
+            previousStatus,
+            EventKeys.Occupancy(occupancyEvent.Id),
+            occupancyEvent.UserId,
+            occupancyEvent.Id,
+            ct);
+    }
+
+    /// <inheritdoc />
+    public Task<Guid?> RecordArrivalAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ParkingSpot spot,
+        SpotStatus previousStatus,
+        Guid bookingId,
+        Guid userId,
+        CancellationToken ct) =>
+        RecordSpotAsync(
+            scope,
+            parkingId,
+            HistoryActionType.SpotOccupied,
+            spot,
+            previousStatus,
+            EventKeys.Arrival(bookingId),
+            userId,
+            occupancyEventId: null,
+            ct);
+
+    /// <summary>Пишет изменение места с деталями занятия: статусы до и после и, если есть, ссылку на отметку.</summary>
+    private async Task<Guid?> RecordSpotAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        HistoryActionType action,
+        ParkingSpot spot,
+        SpotStatus previousStatus,
+        string eventKey,
+        Guid? initiatorId,
+        Guid? occupancyEventId,
+        CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(spot);
-        ArgumentNullException.ThrowIfNull(occupancyEvent);
 
         var entryId = Guid.NewGuid();
         var details = new OccupancyEventHistoryDetails(
-            entryId, spot.Id, previousStatus, spot.Status, occupancyEventId: occupancyEvent.Id);
+            entryId, spot.Id, previousStatus, spot.Status, occupancyEventId: occupancyEventId);
         var facts = new HistoryFacts(
             entryId,
             parkingId,
-            EventKeys.Occupancy(occupancyEvent.Id),
+            eventKey,
             action,
             HistoryStatus.Succeeded,
             scope.Now,
-            occupancyEvent.UserId,
+            initiatorId,
             HistoryDetailKind.OccupancyEvent,
             occupancy: details);
 

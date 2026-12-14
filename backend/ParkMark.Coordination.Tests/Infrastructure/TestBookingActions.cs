@@ -34,6 +34,14 @@ public static class TestBookingActions
         host.CallAsync<IBookingCoordinator, ScenarioResult<BookingView>>(
             bookings => bookings.ExtendAsync(userId, bookingId, CancellationToken.None));
 
+    /// <summary>Отмечает «Я приехал» по брони.</summary>
+    public static Task<ScenarioResult<ArrivalView>> ArriveAsync(
+        this CoordinationTestHost host,
+        Guid userId,
+        Guid bookingId) =>
+        host.CallAsync<IBookingCoordinator, ScenarioResult<ArrivalView>>(
+            bookings => bookings.ArriveAsync(userId, bookingId, CancellationToken.None));
+
     /// <summary>Отменяет бронь.</summary>
     public static Task<ScenarioResult> CancelBookingAsync(this CoordinationTestHost host, Guid userId, Guid bookingId) =>
         host.CallAsync<IBookingCoordinator, ScenarioResult>(

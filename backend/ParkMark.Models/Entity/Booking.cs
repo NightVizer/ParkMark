@@ -56,6 +56,18 @@ public class Booking
         HeldSpotId = spotId;
     }
 
+    /// <summary>
+    /// Снимает скрытое закрепление ожидающей брони без смены статуса: бронь уходит в виртуальную очередь, время
+    /// создания и стадия ожидания сохраняются.
+    /// </summary>
+    public void ReleaseHold()
+    {
+        if (!IsPendingArrival)
+            throw new InvalidOperationException("Снять закрепление можно только до прибытия.");
+
+        HeldSpotId = null;
+    }
+
     /// <summary>Возвращает идентификатор закреплённого места или <c>null</c>, если место не закреплено.</summary>
     public Guid? GetHeldSpotId() => HeldSpotId;
 

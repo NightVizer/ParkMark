@@ -11,10 +11,11 @@ namespace ParkMark.Coordination.Tests.ParkingActions;
 
 /// <summary>
 /// Проверяет «Занял» и «Освободить» <see cref="IOccupancyCoordinator"/>: исход и коды отказа, запись истории,
-/// повтор по идентификатору клиентского события и сигнал «карта изменилась». Последствия для броней — тикеты 04 и 06.
+/// повтор по идентификатору клиентского события и сигнал «карта изменилась». Последствия для броней — в части
+/// Bookings.
 /// </summary>
 [Collection(PostgresCollection.Name)]
-public sealed class OccupancyCoordinatorTests(PostgresDatabase database) : IAsyncLifetime
+public sealed partial class OccupancyCoordinatorTests(PostgresDatabase database) : IAsyncLifetime
 {
     private CoordinationTestHost _host = null!;
 
