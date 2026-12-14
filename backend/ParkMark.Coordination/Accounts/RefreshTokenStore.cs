@@ -1,20 +1,7 @@
-using System.Security.Cryptography;
-using System.Text;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.Coordination.Accounts;
-
-/// <summary>Хеш refresh-токена: SHA-256 в hex. В БД хранится только он, сам токен восстановить нельзя.</summary>
-internal sealed class RefreshTokenHasher
-{
-    /// <summary>Возвращает хеш токена.</summary>
-    public string Hash(string refreshToken)
-    {
-        ArgumentNullException.ThrowIfNull(refreshToken);
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
-    }
-}
 
 /// <summary>Refresh-токены в транзакции вызывающего сценария; наружу токен виден только как строка клиента.</summary>
 internal sealed class RefreshTokenStore(IRefreshTokenRepository tokens, RefreshTokenHasher hasher)

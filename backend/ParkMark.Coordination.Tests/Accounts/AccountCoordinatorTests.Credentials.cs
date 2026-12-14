@@ -13,7 +13,7 @@ public sealed partial class AccountCoordinatorTests
     public async Task ChangingPasswordReplacesIt()
     {
         var user = await _host.RegisterAsync("EMP001");
-        await StoreTokenAsync(user.Id, "current-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "current-token");
 
         var result = await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "current-token");
 
@@ -29,15 +29,15 @@ public sealed partial class AccountCoordinatorTests
     public async Task ChangingPasswordWithWrongCurrentPasswordIsRefusedAndChangesNothing()
     {
         var user = await _host.RegisterAsync("EMP001");
-        await StoreTokenAsync(user.Id, "current-token");
-        await StoreTokenAsync(user.Id, "other-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "current-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "other-token");
 
         var result = await ChangePasswordAsync(user.Id, "Wrong#Pass9", NewPassword, "current-token");
 
         Assert.Equal(ScenarioOutcome.Denied, result.Outcome);
         Assert.Equal(CoordinationErrorCodes.WrongCurrentPassword, result.Error?.Code);
         Assert.Equal(ScenarioOutcome.Succeeded, (await LoginAsync("EMP001", TestAccounts.Password)).Outcome);
-        Assert.Equal(ScenarioOutcome.Succeeded, (await RotateTokenAsync("other-token", "other-token-2")).Outcome);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("other-token", "other-token-2")).Outcome);
     }
 
     /// <summary>Проверяет, что смена пароля отзывает все прочие токены пользователя, а сохраняемый остаётся.</summary>
@@ -45,15 +45,15 @@ public sealed partial class AccountCoordinatorTests
     public async Task ChangingPasswordRevokesOtherTokensAndKeepsCurrentOne()
     {
         var user = await _host.RegisterAsync("EMP001");
-        await StoreTokenAsync(user.Id, "current-token");
-        await StoreTokenAsync(user.Id, "laptop-token");
-        await StoreTokenAsync(user.Id, "phone-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "current-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "laptop-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "phone-token");
 
         await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "current-token");
 
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await RotateTokenAsync("laptop-token", "x-1")).Error?.Code);
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await RotateTokenAsync("phone-token", "x-2")).Error?.Code);
-        Assert.Equal(ScenarioOutcome.Succeeded, (await RotateTokenAsync("current-token", "current-token-2")).Outcome);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("laptop-token", "x-1")).Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("phone-token", "x-2")).Error?.Code);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("current-token", "current-token-2")).Outcome);
     }
 
     /// <summary>Проверяет, что при неизвестном сохраняемом токене отзываются все токены пользователя.</summary>
@@ -61,13 +61,13 @@ public sealed partial class AccountCoordinatorTests
     public async Task ChangingPasswordWithUnknownKeptTokenRevokesAllTokens()
     {
         var user = await _host.RegisterAsync("EMP001");
-        await StoreTokenAsync(user.Id, "laptop-token");
-        await StoreTokenAsync(user.Id, "phone-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "laptop-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "phone-token");
 
         await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "no-such-token");
 
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await RotateTokenAsync("laptop-token", "x-1")).Error?.Code);
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await RotateTokenAsync("phone-token", "x-2")).Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("laptop-token", "x-1")).Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("phone-token", "x-2")).Error?.Code);
     }
 
     /// <summary>
@@ -79,13 +79,13 @@ public sealed partial class AccountCoordinatorTests
     {
         var user = await _host.RegisterAsync("EMP001");
         var other = await _host.RegisterAsync("EMP002");
-        await StoreTokenAsync(user.Id, "own-token");
-        await StoreTokenAsync(other.Id, "other-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "own-token");
+        await _host.StoreRefreshTokenAsync(other.Id, "other-token");
 
         await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "other-token");
 
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await RotateTokenAsync("own-token", "x-1")).Error?.Code);
-        Assert.Equal(ScenarioOutcome.Succeeded, (await RotateTokenAsync("other-token", "other-token-2")).Outcome);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("own-token", "x-1")).Error?.Code);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("other-token", "other-token-2")).Outcome);
     }
 
     /// <summary>Проверяет, что пустой новый пароль отклоняется как неверные данные.</summary>
@@ -185,12 +185,4 @@ public sealed partial class AccountCoordinatorTests
     private Task<ScenarioResult> ChangeLoginAsync(Guid userId, string newLogin, string currentPassword) =>
         _host.CallAsync<IAccountCoordinator, ScenarioResult>(
             accounts => accounts.ChangeLoginAsync(userId, newLogin, currentPassword, CancellationToken.None));
-
-    private Task StoreTokenAsync(Guid userId, string refreshToken) =>
-        _host.CallAsync<ISessionCoordinator>(
-            sessions => sessions.StoreRefreshTokenAsync(userId, refreshToken, CancellationToken.None));
-
-    private Task<ScenarioResult<SessionUserView>> RotateTokenAsync(string refreshToken, string newRefreshToken) =>
-        _host.CallAsync<ISessionCoordinator, ScenarioResult<SessionUserView>>(
-            sessions => sessions.RotateRefreshTokenAsync(refreshToken, newRefreshToken, CancellationToken.None));
 }

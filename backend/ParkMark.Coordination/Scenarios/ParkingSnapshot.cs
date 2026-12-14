@@ -28,7 +28,7 @@ internal sealed class ParkingSnapshot(Parking parking, IReadOnlyList<Booking> bo
         ArgumentNullException.ThrowIfNull(user);
 
         var activeBooking = Bookings.FirstOrDefault(booking => booking.UserId == user.Id
-            && booking.Status is BookingStatus.Active or BookingStatus.ExtensionOffered or BookingStatus.Assigned);
+            && (booking.IsPendingArrival || booking.Status == BookingStatus.Assigned));
         var occupiedSpot = Spots.FirstOrDefault(spot => spot.OccupantUserId == user.Id
             && spot.Status is SpotStatus.Occupied or SpotStatus.Questioned);
         return new ActorState(user, activeBooking?.Id, occupiedSpot?.Id);

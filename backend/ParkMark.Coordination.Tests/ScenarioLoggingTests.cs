@@ -80,7 +80,10 @@ public sealed class ScenarioLoggingTests(PostgresDatabase database)
             Assert.DoesNotContain(host.Log.Entries, e => e.Everything.Contains(secret, StringComparison.Ordinal));
     }
 
-    /// <summary>Проверяет, что строка поиска сотрудников не попадает в журнал.</summary>
+    /// <summary>
+    /// Проверяет, что строка поиска сотрудников не попадает в журнал: запрос поиска журналируется, а его значение —
+    /// нет.
+    /// </summary>
     [Fact]
     public async Task EmployeeSearchStringIsNotLogged()
     {
@@ -92,7 +95,7 @@ public sealed class ScenarioLoggingTests(PostgresDatabase database)
             a => a.SearchUsersAsync(admin.Id, search, null, null, CancellationToken.None));
 
         Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
-        Assert.NotEmpty(host.Log.Entries);
+        Assert.Contains(host.Log.Entries, e => e.Message.Contains("ILIKE", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(host.Log.Entries, e => e.Everything.Contains(search, StringComparison.OrdinalIgnoreCase));
     }
 

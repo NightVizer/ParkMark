@@ -173,7 +173,7 @@ public class UserRepository : IUserRepository
             .Replace("%", LikeEscape + "%", StringComparison.Ordinal)
             .Replace("_", LikeEscape + "_", StringComparison.Ordinal);
 
-    /// <summary>Курсор — ключ сортировки последнего пользователя страницы: фамилия, имя, табельный номер.</summary>
+    /// <summary>Курсор — ключ сортировки последнего пользователя страницы: фамилия, имя, ID сотрудника.</summary>
     private static string FormatSearchCursor(User user) =>
         Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
             new[] { user.LastName, user.FirstName, user.EmployeeId }));

@@ -10,10 +10,10 @@ internal sealed class ParkingSnapshotReader(
     IOptions<CoordinationOptions> options)
 {
     /// <summary>
-    /// Читает парковку с этажами и местами, её ожидающие и назначенные брони. В транзакции сценария сущности
-    /// отслеживаются, и их изменения сохраняются при фиксации.
+    /// Читает для пишущего сценария парковку с этажами и местами, её ожидающие и назначенные брони. В транзакции
+    /// сценария сущности отслеживаются, и их изменения сохраняются при фиксации.
     /// </summary>
-    public async Task<ParkingSnapshot> ReadAsync(CancellationToken ct)
+    public async Task<ParkingSnapshot> ReadForChangeAsync(CancellationToken ct)
     {
         var parkingId = options.Value.ParkingId;
         var parking = await parkings.GetByIdAsync(parkingId, ct)

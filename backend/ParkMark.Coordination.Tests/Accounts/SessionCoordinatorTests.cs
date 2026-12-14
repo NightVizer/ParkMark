@@ -24,7 +24,7 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     {
         var user = await _host.RegisterAsync("EMP001");
 
-        await StoreAsync(user.Id, "plain-refresh-token-1");
+        await _host.StoreRefreshTokenAsync(user.Id, "plain-refresh-token-1");
 
         var stored = Assert.Single(await _host.CallAsync<IRefreshTokenRepository, IReadOnlyList<RefreshToken>>(
             tokens => tokens.GetActiveByUserIdAsync(user.Id)));
@@ -38,9 +38,9 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     public async Task RotatingStoredTokenReturnsUserWithCurrentRole()
     {
         var admin = await _host.RegisterAsync("ADM001");
-        await StoreAsync(admin.Id, "token-1");
+        await _host.StoreRefreshTokenAsync(admin.Id, "token-1");
 
-        var result = await RotateAsync("token-1", "token-2");
+        var result = await _host.RotateRefreshTokenAsync("token-1", "token-2");
 
         Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
         Assert.Equal(new SessionUserView(admin.Id, UserRole.Admin), result.Data);
@@ -51,11 +51,11 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     public async Task RotationIssuesNewTokenThatReplacesPreviousOne()
     {
         var user = await _host.RegisterAsync("EMP001");
-        await StoreAsync(user.Id, "token-1");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
 
-        await RotateAsync("token-1", "token-2");
+        await _host.RotateRefreshTokenAsync("token-1", "token-2");
 
-        var next = await RotateAsync("token-2", "token-3");
+        var next = await _host.RotateRefreshTokenAsync("token-2", "token-3");
         Assert.Equal(ScenarioOutcome.Succeeded, next.Outcome);
     }
 
@@ -63,7 +63,7 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     [Fact]
     public async Task RotatingUnknownTokenIsRefusedAsInvalid()
     {
-        var result = await RotateAsync("no-such-token", "token-2");
+        var result = await _host.RotateRefreshTokenAsync("no-such-token", "token-2");
 
         Assert.Equal(ScenarioOutcome.Denied, result.Outcome);
         Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, result.Error?.Code);
@@ -77,14 +77,14 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     public async Task RotatingTokenRevokedAtLogoutIsRefusedWithoutRevokingOtherTokens()
     {
         var user = await _host.RegisterAsync("EMP001");
-        await StoreAsync(user.Id, "laptop-token");
-        await StoreAsync(user.Id, "phone-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "laptop-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "phone-token");
         await LogoutAsync(user.Id, "laptop-token");
 
-        var result = await RotateAsync("laptop-token", "laptop-token-2");
+        var result = await _host.RotateRefreshTokenAsync("laptop-token", "laptop-token-2");
 
         Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, result.Error?.Code);
-        Assert.Equal(ScenarioOutcome.Succeeded, (await RotateAsync("phone-token", "phone-token-2")).Outcome);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("phone-token", "phone-token-2")).Outcome);
     }
 
     /// <summary>
@@ -96,18 +96,18 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     {
         var user = await _host.RegisterAsync("EMP001");
         var other = await _host.RegisterAsync("EMP002");
-        await StoreAsync(user.Id, "laptop-token");
-        await StoreAsync(user.Id, "phone-token");
-        await StoreAsync(other.Id, "other-token");
-        await RotateAsync("laptop-token", "laptop-token-2");
+        await _host.StoreRefreshTokenAsync(user.Id, "laptop-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "phone-token");
+        await _host.StoreRefreshTokenAsync(other.Id, "other-token");
+        await _host.RotateRefreshTokenAsync("laptop-token", "laptop-token-2");
 
-        var replay = await RotateAsync("laptop-token", "stolen-token");
+        var replay = await _host.RotateRefreshTokenAsync("laptop-token", "stolen-token");
 
         Assert.Equal(ScenarioOutcome.Denied, replay.Outcome);
         Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, replay.Error?.Code);
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await RotateAsync("laptop-token-2", "x-1")).Error?.Code);
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await RotateAsync("phone-token", "x-2")).Error?.Code);
-        Assert.Equal(ScenarioOutcome.Succeeded, (await RotateAsync("other-token", "other-token-2")).Outcome);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("laptop-token-2", "x-1")).Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("phone-token", "x-2")).Error?.Code);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("other-token", "other-token-2")).Outcome);
     }
 
     /// <summary>Проверяет, что отзыв токена делает его недействительным, а повторный отзыв безопасен.</summary>
@@ -115,12 +115,12 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     public async Task RevokingTokenTwiceIsSafe()
     {
         var user = await _host.RegisterAsync("EMP001");
-        await StoreAsync(user.Id, "token-1");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
 
         await RevokeAsync("token-1");
         await RevokeAsync("token-1");
 
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await RotateAsync("token-1", "token-2")).Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("token-1", "token-2")).Error?.Code);
     }
 
     /// <summary>Проверяет, что отзыв неизвестного токена ничего не делает и не падает.</summary>
@@ -128,11 +128,11 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     public async Task RevokingUnknownTokenDoesNothing()
     {
         var user = await _host.RegisterAsync("EMP001");
-        await StoreAsync(user.Id, "token-1");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
 
         await RevokeAsync("no-such-token");
 
-        Assert.Equal(ScenarioOutcome.Succeeded, (await RotateAsync("token-1", "token-2")).Outcome);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("token-1", "token-2")).Outcome);
     }
 
     /// <summary>Проверяет, что выход отзывает свой refresh-токен.</summary>
@@ -140,11 +140,11 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     public async Task LoggingOutRevokesOwnToken()
     {
         var user = await _host.RegisterAsync("EMP001");
-        await StoreAsync(user.Id, "token-1");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
 
         await LogoutAsync(user.Id, "token-1");
 
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await RotateAsync("token-1", "token-2")).Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("token-1", "token-2")).Error?.Code);
     }
 
     /// <summary>Проверяет, что выход с чужим токеном его не отзывает.</summary>
@@ -153,11 +153,11 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     {
         var user = await _host.RegisterAsync("EMP001");
         var other = await _host.RegisterAsync("EMP002");
-        await StoreAsync(other.Id, "other-token");
+        await _host.StoreRefreshTokenAsync(other.Id, "other-token");
 
         await LogoutAsync(user.Id, "other-token");
 
-        Assert.Equal(ScenarioOutcome.Succeeded, (await RotateAsync("other-token", "other-token-2")).Outcome);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("other-token", "other-token-2")).Outcome);
     }
 
     /// <summary>Проверяет, что выход с неизвестным токеном завершается успешно и ничего не отзывает.</summary>
@@ -165,11 +165,11 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     public async Task LoggingOutWithUnknownTokenSucceeds()
     {
         var user = await _host.RegisterAsync("EMP001");
-        await StoreAsync(user.Id, "token-1");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
 
         await LogoutAsync(user.Id, "no-such-token");
 
-        Assert.Equal(ScenarioOutcome.Succeeded, (await RotateAsync("token-1", "token-2")).Outcome);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("token-1", "token-2")).Outcome);
     }
 
     /// <summary>Проверяет, что текущая роль пользователя берётся из его учётной записи.</summary>
@@ -195,14 +195,6 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
 
         Assert.Null(role);
     }
-
-    private Task StoreAsync(Guid userId, string refreshToken) =>
-        _host.CallAsync<ISessionCoordinator>(
-            sessions => sessions.StoreRefreshTokenAsync(userId, refreshToken, CancellationToken.None));
-
-    private Task<ScenarioResult<SessionUserView>> RotateAsync(string refreshToken, string newRefreshToken) =>
-        _host.CallAsync<ISessionCoordinator, ScenarioResult<SessionUserView>>(
-            sessions => sessions.RotateRefreshTokenAsync(refreshToken, newRefreshToken, CancellationToken.None));
 
     private Task RevokeAsync(string refreshToken) =>
         _host.CallAsync<ISessionCoordinator>(

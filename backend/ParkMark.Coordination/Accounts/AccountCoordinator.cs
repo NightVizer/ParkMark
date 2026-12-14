@@ -160,7 +160,7 @@ internal sealed class AccountCoordinator(
             if (user is null)
                 return ScenarioResult.Fail(CoordinationErrorCodes.Unauthenticated);
 
-            var snapshot = await snapshots.ReadAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(token);
             var decision = tagRules.ChangeOwnTag(snapshot.Actor(user), tag, enable);
             switch (decision.Outcome)
             {
@@ -206,11 +206,11 @@ internal sealed class AccountCoordinator(
         RepositoryPage<User> page;
         try
         {
-            page = await users.SearchAsync(
-                search ?? string.Empty, cursor, Math.Min(pageLimit, options.Value.MaxPageLimit), ct);
+            page = await users.SearchAsync(search, cursor, Math.Min(pageLimit, options.Value.MaxPageLimit), ct);
         }
-        catch (ArgumentException e) when (e.ParamName == nameof(cursor))
+        catch (ArgumentException e) when (e.ParamName == "cursor")
         {
+            // По контракту IUserRepository.SearchAsync испорченный курсор — ArgumentException с параметром «cursor».
             return ScenarioResult<PageView<UserSummaryView>>.Fail(CoordinationErrorCodes.ValidationFailed);
         }
 
