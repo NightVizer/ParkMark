@@ -10,7 +10,7 @@ export function NotificationsPage() {
 
   function handleBack() {
     if (location.key === 'default') {
-      void navigate('/login', { replace: true })
+      void navigate('/parking', { replace: true })
     } else {
       void navigate(-1)
     }

@@ -1,3 +1,12 @@
+import { useEffect, useSyncExternalStore } from 'react'
+import {
+  clearSession,
+  getSession,
+  getSessionStatus,
+  refreshSession,
+  subscribeSession,
+} from '@/api/session'
+import { Button } from '@/UI/Button/Button'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { ChangePasswordPage } from '@/pages/ChangePasswordPage/ChangePasswordPage'
 import { HistoryEventPage } from '@/pages/HistoryEventPage/HistoryEventPage'
@@ -11,11 +20,29 @@ import { RequireAdmin } from '@/components/RequireAdmin/RequireAdmin'
 import { RequireAuth } from '@/components/RequireAuth/RequireAuth'
 
 export default function App() {
+  const status = useSyncExternalStore(subscribeSession, getSessionStatus)
+  const session = useSyncExternalStore(subscribeSession, getSession)
+  useEffect(() => {
+    if (status === 'restoring') void refreshSession().catch(() => undefined)
+  }, [status])
+
+  if (status === 'restoring') return <p role="status">Восстанавливаем сессию…</p>
+  if (status === 'failed')
+    return (
+      <main>
+        <p role="alert">Не удалось восстановить сессию. Проверьте соединение.</p>
+        <Button onClick={() => void refreshSession().catch(() => undefined)}>Повторить</Button>
+        <Button variant="secondary" onClick={clearSession}>
+          Войти заново
+        </Button>
+      </main>
+    )
+  const entry = session ? <Navigate to="/profile" replace /> : <LoginPage />
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<LoginPage />} />
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/" element={entry} />
+        <Route path="/login" element={entry} />
         <Route element={<RequireAuth />}>
           <Route path="/parking" element={<ParkingPage />} />
           <Route path="/profile" element={<ProfilePage />} />

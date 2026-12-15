@@ -24,6 +24,7 @@ export async function request(
     body: JSON.stringify(body),
     signal: options.signal,
   })
+  if (response.status === 204) return
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const code =

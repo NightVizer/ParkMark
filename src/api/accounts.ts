@@ -1,5 +1,12 @@
 import { ApiError, request } from './client'
-import { clearSession, getSession, isTokenPair, setSession } from './session'
+import {
+  clearSession,
+  endSession,
+  getSession,
+  isTokenPair,
+  setSession,
+  withSession,
+} from './session'
 
 export async function login(login: string, password: string, signal?: AbortSignal) {
   const result = await request('/auth/login', { login, password }, { signal })
@@ -17,14 +24,18 @@ export async function login(login: string, password: string, signal?: AbortSigna
   }
 }
 
+export function logout() {
+  return endSession(({ accessToken, refreshToken }) =>
+    request('/auth/logout', { refreshToken }, { accessToken, signal: AbortSignal.timeout(10_000) }),
+  )
+}
+
 export async function changePassword(
   currentPassword: string,
   newPassword: string,
   signal?: AbortSignal,
 ) {
-  const session = getSession()
-  if (!session) throw new ApiError(401, 'unauthenticated')
-  try {
+  await withSession(async (session) => {
     const result = await request(
       '/me/password',
       { currentPassword, newPassword, refreshToken: session.refreshToken },
@@ -38,10 +49,6 @@ export async function changePassword(
       if (getSession() === session) clearSession()
       throw new ApiError(200, 'invalid_response')
     }
-    if (!signal?.aborted && getSession() === session) setSession(result)
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401 && getSession() === session)
-      clearSession()
-    throw error
-  }
+    if (getSession() === session) setSession(result)
+  })
 }

@@ -1,7 +1,6 @@
 import { Button } from '@/UI/Button/Button'
 import { Select } from '@/UI/Select/Select'
 import type { ParkingController } from '@/hooks/useParkingDemo'
-import type { ParkingRole } from '@/entities/parking'
 import { statusLabels, placeDescriptions } from '@/entities/parking'
 import styles from './ParkingDemoControls.module.scss'
 
@@ -9,15 +8,6 @@ export function ParkingDemoControls({ parking }: { parking: ParkingController })
   return (
     <section className={styles.demo} aria-label="Демонстрация интерфейса">
       <h2>Демонстрация интерфейса</h2>
-      <p>Локальные данные. Смена роли сбрасывает сценарий.</p>
-      <Select
-        label="Роль"
-        value={parking.role}
-        onChange={(event) => parking.changeRole(event.target.value as ParkingRole)}
-      >
-        <option value="employee">Сотрудник</option>
-        <option value="admin">Администратор</option>
-      </Select>
       <Select
         label="Информация о месте"
         value=""

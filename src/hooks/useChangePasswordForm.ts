@@ -72,6 +72,7 @@ export function useChangePasswordForm() {
       setValues({ currentPassword: '', newPassword: '', confirmPassword: '' })
       setTouched({ currentPassword: false, newPassword: false, confirmPassword: false })
     } catch {
+      // Ошибки поля и формы вычисляются из mutation.error.
     } finally {
       activeRequest.current = null
     }

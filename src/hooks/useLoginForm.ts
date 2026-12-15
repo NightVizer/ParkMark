@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useNavigate } from 'react-router'
 import { useMutation } from '@tanstack/react-query'
 import { login } from '@/api/accounts'
 import { apiErrorMessage } from '@/api/client'
@@ -8,7 +7,6 @@ import { apiErrorMessage } from '@/api/client'
 type LoginField = 'userId' | 'password'
 
 export function useLoginForm() {
-  const navigate = useNavigate()
   const [values, setValues] = useState({ userId: '', password: '' })
   const [touched, setTouched] = useState({ userId: false, password: false })
   const mutation = useMutation({
@@ -49,9 +47,9 @@ export function useLoginForm() {
       })
       if (!controller.signal.aborted) {
         setValues({ userId: '', password: '' })
-        void navigate('/profile')
       }
     } catch {
+      // Сообщение об ошибке форма получает из mutation.error.
     } finally {
       activeRequest.current = null
     }

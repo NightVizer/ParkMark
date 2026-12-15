@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createParkingPlaces, employees } from '@/entities/parkingMocks'
+import { createParkingPlaces } from '@/entities/parkingMocks'
 import { isManaged } from '@/entities/parking'
 import type {
   Employee,
@@ -9,16 +9,14 @@ import type {
   ParkingSession,
 } from '@/entities/parking'
 
-export function useParkingDemo() {
+export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
   const [places, setPlaces] = useState(createParkingPlaces)
   const [floor, setFloor] = useState(1)
-  const [role, setRole] = useState<ParkingRole>('employee')
   const [session, setSession] = useState<ParkingSession>({ state: 'available' })
   const [dialog, setDialog] = useState<ParkingDialog>(null)
   const [manualSelection, setManualSelection] = useState(false)
   const [notice, setNotice] = useState('')
   const [history, setHistory] = useState<{ placeId: string; reason: string; at: number }[]>([])
-  const currentUser = role === 'admin' ? employees[0] : employees[1]
   const selectedPlace =
     dialog && 'placeId' in dialog ? places.find((place) => place.id === dialog.placeId) : undefined
   const ownPlace =
@@ -78,6 +76,7 @@ export function useParkingDemo() {
   }
   function occupy(employee: Employee = currentUser) {
     if (!selectedPlace || !isManaged(selectedPlace)) return
+    if (role !== 'admin' && employee.id !== currentUser.id) return
     if (employee.id === currentUser.id && session.state === 'parked') return
     if (selectedPlace.status !== 'free') {
       setDialog({
@@ -106,6 +105,7 @@ export function useParkingDemo() {
     closeDialog()
   }
   function release() {
+    if (role !== 'admin' && selectedPlace?.id !== ownPlace?.id) return
     if (!selectedPlace || !isManaged(selectedPlace)) return
     updatePlace(selectedPlace.id, { status: 'free', employee: undefined })
     if (ownPlace?.id === selectedPlace.id) setSession({ state: 'available' })
@@ -138,21 +138,11 @@ export function useParkingDemo() {
     setNotice('Места освобождены, брони отменены')
     closeDialog()
   }
-  function changeRole(next: ParkingRole) {
-    setRole(next)
-    setPlaces(createParkingPlaces())
-    setSession({ state: 'available' })
-    setManualSelection(false)
-    setNotice('')
-    closeDialog()
-    setHistory([])
-  }
   return {
     places,
     floor,
     setFloor,
     role,
-    changeRole,
     currentUser,
     session,
     dialog,
