@@ -26,8 +26,6 @@ internal sealed class HistoryCoordinator(
     IOptions<CoordinationOptions> options,
     TimeProvider time) : IHistoryCoordinator
 {
-    private readonly Dictionary<Guid, User?> _users = [];
-    private readonly Dictionary<Guid, Booking?> _bookings = [];
 
     /// <inheritdoc />
     public async Task<ScenarioResult<PageView<HistoryItemView>>> SearchAsync(
@@ -63,9 +61,10 @@ internal sealed class HistoryCoordinator(
         }
 
         var snapshot = await snapshots.ReadAsync(ct);
+        var lookups = new Lookups(users, bookings);
         var items = new List<HistoryItemView>(page.Items.Count);
         foreach (var entry in page.Items)
-            items.Add(await ToItemViewAsync(Present(entry, now).Shown, snapshot, ct));
+            items.Add(await ToItemViewAsync(Present(entry, now).Shown, snapshot, lookups, ct));
         return ScenarioResult<PageView<HistoryItemView>>.Ok(new PageView<HistoryItemView>(items, page.NextCursor));
     }
 
@@ -75,14 +74,18 @@ internal sealed class HistoryCoordinator(
         if (await guard.FindAdminAsync(adminId, ct) is null)
             return ScenarioResult<HistoryDetailsView>.Fail(CoordinationErrorCodes.Forbidden);
 
+        // Как и в поиске, видны только записи парковки MVP.
         var entry = await history.GetByIdAsync(historyId, ct);
-        if (entry is null)
+        if (entry is null || entry.ParkingId != options.Value.ParkingId)
             return ScenarioResult<HistoryDetailsView>.Fail(CoordinationErrorCodes.HistoryNotFound);
 
         var (shown, anonymized) = Present(entry, time.GetUtcNow());
         var snapshot = await snapshots.ReadAsync(ct);
-        var item = await ToItemViewAsync(shown, snapshot, ct);
-        var affected = await AffectedUserIdAsync(shown, ct) is { } affectedId ? await UserAsync(affectedId, ct) : null;
+        var lookups = new Lookups(users, bookings);
+        var item = await ToItemViewAsync(shown, snapshot, lookups, ct);
+        var affected = await AffectedUserIdAsync(shown, lookups, ct) is { } affectedId
+            ? await lookups.UserAsync(affectedId, ct)
+            : null;
         return ScenarioResult<HistoryDetailsView>.Ok(new HistoryDetailsView(
             item,
             affected is null ? null : UserNames.Summary(affected),
@@ -106,14 +109,13 @@ internal sealed class HistoryCoordinator(
 
         var window = new AnalyticsWindow(range.From, range.To);
         var bucket = TimeSpan.FromMinutes(range.BucketMinutes ?? options.Value.DefaultBucketMinutes);
-        var snapshot = await snapshots.ReadAsync(ct);
-        // Окно и интервал проверяет правило; срезы для неверного окна не строятся.
-        var floorSnapshots = range.From < range.To && bucket > TimeSpan.Zero
-            ? await BuildFloorSnapshotsAsync(snapshot.Parking, range, bucket, ct)
-            : [];
-        var report = analytics.CalculateOccupancy(window, bucket, floorSnapshots);
-        if (report.Outcome == AnalyticsRuleOutcome.InvalidWindow)
+        // Окно и интервал проверяет правило — до построения срезов: для неверного окна их не построить.
+        if (analytics.CalculateOccupancy(window, bucket, []).Outcome == AnalyticsRuleOutcome.InvalidWindow)
             return ScenarioResult<OccupancyAnalyticsView>.Fail(CoordinationErrorCodes.ValidationFailed);
+
+        var snapshot = await snapshots.ReadAsync(ct);
+        var report = analytics.CalculateOccupancy(
+            window, bucket, await BuildFloorSnapshotsAsync(snapshot.Parking, range, bucket, ct));
 
         var load = report.Load.ToLookup(sample => sample.FloorId);
         var floors = snapshot.Parking.Floors
@@ -138,11 +140,9 @@ internal sealed class HistoryCoordinator(
         if (await guard.FindAdminAsync(adminId, ct) is null)
             return ScenarioResult<RequestAnalyticsView>.Fail(CoordinationErrorCodes.Forbidden);
 
-        // Парковка одна, поэтому отказы без брони отбираются по парковке записи истории.
-        IReadOnlyList<HistoryEntry> entries = range.From < range.To
-            ? await history.GetByActionAsync(
-                options.Value.ParkingId, HistoryActionType.BookingCreated, range.From, range.To, ct)
-            : [];
+        // Отказы без брони отбираются по парковке записи истории; неверное окно отклоняет правило.
+        var entries = await history.GetByActionAsync(
+            options.Value.ParkingId, HistoryActionType.BookingCreated, range.From, range.To, ct);
         var report = analytics.CalculateRequests(new AnalyticsWindow(range.From, range.To), entries);
         return report.Outcome == AnalyticsRuleOutcome.InvalidWindow
             ? ScenarioResult<RequestAnalyticsView>.Fail(CoordinationErrorCodes.ValidationFailed)
@@ -191,12 +191,16 @@ internal sealed class HistoryCoordinator(
             : (entry, false);
     }
 
-    private async Task<HistoryItemView> ToItemViewAsync(HistoryEntry entry, ParkingSnapshot snapshot, CancellationToken ct)
+    private static async Task<HistoryItemView> ToItemViewAsync(
+        HistoryEntry entry,
+        ParkingSnapshot snapshot,
+        Lookups lookups,
+        CancellationToken ct)
     {
         var (spotId, previous, next, reason) = entry switch
         {
             { BookingDetails: { } booking } => (
-                booking.BookingId is { } bookingId ? (await BookingAsync(bookingId, ct))?.AssignedSpotId : null,
+                booking.BookingId is { } bookingId ? (await lookups.BookingAsync(bookingId, ct))?.AssignedSpotId : null,
                 booking.PreviousStatus?.ToString(),
                 booking.NewStatus?.ToString(),
                 (string?)null),
@@ -213,7 +217,7 @@ internal sealed class HistoryCoordinator(
             _ => throw new InvalidOperationException($"У записи истории {entry.Id} нет деталей.")
         };
         var spot = spotId is { } id ? snapshot.FindSpot(id) : null;
-        var initiator = entry.InitiatorUserId is { } initiatorId ? await UserAsync(initiatorId, ct) : null;
+        var initiator = entry.InitiatorUserId is { } initiatorId ? await lookups.UserAsync(initiatorId, ct) : null;
         return new HistoryItemView(
             entry.Id,
             entry.CreatedAt,
@@ -231,25 +235,32 @@ internal sealed class HistoryCoordinator(
     /// Затронутый сотрудник по виду деталей: у действия администратора — из деталей; у брони — её владелец, без брони
     /// (отказ) — инициатор; у отметки — её автор, без отметки — инициатор.
     /// </summary>
-    private async Task<Guid?> AffectedUserIdAsync(HistoryEntry entry, CancellationToken ct) => entry switch
+    private async Task<Guid?> AffectedUserIdAsync(HistoryEntry entry, Lookups lookups, CancellationToken ct) => entry switch
     {
         { AdminDetails: { } admin } => admin.AffectedUserId,
-        { BookingDetails.BookingId: { } bookingId } => (await BookingAsync(bookingId, ct))?.UserId,
+        { BookingDetails.BookingId: { } bookingId } => (await lookups.BookingAsync(bookingId, ct))?.UserId,
         { OccupancyDetails.OccupancyEventId: { } eventId } => (await events.GetByIdAsync(eventId, ct))?.UserId,
         _ => entry.InitiatorUserId
     };
 
-    private async Task<User?> UserAsync(Guid userId, CancellationToken ct)
+    /// <summary>Пользователи и брони, уже прочитанные одним вызовом: у записей страницы они часто повторяются.</summary>
+    private sealed class Lookups(IUserRepository users, IBookingRepository bookings)
     {
-        if (!_users.TryGetValue(userId, out var user))
-            _users[userId] = user = await users.GetByIdAsync(userId, ct);
-        return user;
-    }
+        private readonly Dictionary<Guid, User?> _users = [];
+        private readonly Dictionary<Guid, Booking?> _bookings = [];
 
-    private async Task<Booking?> BookingAsync(Guid bookingId, CancellationToken ct)
-    {
-        if (!_bookings.TryGetValue(bookingId, out var booking))
-            _bookings[bookingId] = booking = await bookings.GetByIdAsync(bookingId, ct);
-        return booking;
+        public async Task<User?> UserAsync(Guid userId, CancellationToken ct)
+        {
+            if (!_users.TryGetValue(userId, out var user))
+                _users[userId] = user = await users.GetByIdAsync(userId, ct);
+            return user;
+        }
+
+        public async Task<Booking?> BookingAsync(Guid bookingId, CancellationToken ct)
+        {
+            if (!_bookings.TryGetValue(bookingId, out var booking))
+                _bookings[bookingId] = booking = await bookings.GetByIdAsync(bookingId, ct);
+            return booking;
+        }
     }
 }

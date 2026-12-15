@@ -367,14 +367,21 @@ public sealed partial class HistoryCoordinatorTests(PostgresDatabase database) :
         Assert.Equal(author.Id, resolved.AffectedUser!.Id);
     }
 
-    /// <summary>Проверяет, что детали несуществующей записи — <c>history_not_found</c>.</summary>
+    /// <summary>
+    /// Проверяет, что детали несуществующей записи и записи другой парковки — <c>history_not_found</c>, как и в поиске,
+    /// где записи другой парковки не видны.
+    /// </summary>
     [Fact]
-    public async Task UnknownEntryIsNotFound()
+    public async Task UnknownOrOtherParkingEntryIsNotFound()
     {
         var admin = await _host.RegisterAsync("ADM001");
+        var otherParkingEntry = await _host.AddOtherParkingHistoryAsync();
 
-        var result = await _host.GetHistoryDetailsAsync(admin.Id, Guid.NewGuid());
+        var unknown = await _host.GetHistoryDetailsAsync(admin.Id, Guid.NewGuid());
+        var otherParking = await _host.GetHistoryDetailsAsync(admin.Id, otherParkingEntry);
 
-        Assert.Equal(CoordinationErrorCodes.HistoryNotFound, result.Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.HistoryNotFound, unknown.Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.HistoryNotFound, otherParking.Error?.Code);
+        Assert.Empty(await _host.HistoryItemsAsync(admin.Id));
     }
 }

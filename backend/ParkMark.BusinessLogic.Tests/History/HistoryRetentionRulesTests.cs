@@ -181,7 +181,6 @@ public sealed class HistoryRetentionRulesTests
         Assert.Throws<ArgumentNullException>(() => _rules.Anonymize(null!, RetentionEnd));
     }
 
-    /// <summary>Создаёт запись об отмене брони с причиной «Мест нет».</summary>
     /// <summary>
     /// Проверяет границу обезличивания: запись, созданная не позже границы, к этому моменту обезличивается, созданная
     /// позже — нет. По границе координация не ищет обезличенные записи по личности.
@@ -215,6 +214,7 @@ public sealed class HistoryRetentionRulesTests
         Assert.Equal(AnonymizationOutcome.Anonymize, _rules.Anonymize(entry, dayAfter).Outcome);
     }
 
+    /// <summary>Создаёт запись об отмене брони с причиной «Мест нет», по умолчанию — в <see cref="CreatedAt"/>.</summary>
     private static HistoryEntry BookingEntry(Guid? initiatorId = null, Guid? bookingId = null, DateTimeOffset? at = null)
     {
         var entryId = Guid.NewGuid();

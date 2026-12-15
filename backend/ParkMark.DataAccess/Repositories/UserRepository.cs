@@ -10,8 +10,6 @@ namespace ParkMark.DataAccess.Repositories;
 
 public class UserRepository : IUserRepository
 {
-    private const string LikeEscape = LikePattern.Escape;
-
     private readonly ParkMarkDbContext _parkmarkDbContext;
 
     public UserRepository(ParkMarkDbContext parkMarkDbContext)
@@ -55,10 +53,10 @@ public class UserRepository : IUserRepository
         {
             var pattern = LikePattern.Containing(word);
             query = query.Where(x =>
-                EF.Functions.ILike(x.LastName, pattern, LikeEscape)
-                || EF.Functions.ILike(x.FirstName, pattern, LikeEscape)
-                || (x.MiddleName != null && EF.Functions.ILike(x.MiddleName, pattern, LikeEscape))
-                || EF.Functions.ILike(x.EmployeeId, pattern, LikeEscape));
+                EF.Functions.ILike(x.LastName, pattern, LikePattern.Escape)
+                || EF.Functions.ILike(x.FirstName, pattern, LikePattern.Escape)
+                || (x.MiddleName != null && EF.Functions.ILike(x.MiddleName, pattern, LikePattern.Escape))
+                || EF.Functions.ILike(x.EmployeeId, pattern, LikePattern.Escape));
         }
 
         if (cursor is not null)

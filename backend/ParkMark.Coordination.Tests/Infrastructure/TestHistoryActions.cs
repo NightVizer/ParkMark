@@ -71,6 +71,30 @@ public static class TestHistoryActions
             history => history.GetRequestsAsync(adminId, new AnalyticsRange(from, to), CancellationToken.None));
 
     /// <summary>
+    /// Создаёт вторую парковку с местом и кладёт о нём запись истории через публичные репозитории: координаторы работают
+    /// только с парковкой MVP. Возвращает запись.
+    /// </summary>
+    public static async Task<Guid> AddOtherParkingHistoryAsync(this CoordinationTestHost host)
+    {
+        var spot = new ParkingSpot("9-1");
+        var parking = new Parking("Другая парковка", "Europe/Moscow", CoordinationTestHost.AlternativeAddress);
+        parking.AddFloor(new Floor(parking.Id, "9", [spot]));
+        var historyId = Guid.NewGuid();
+        await host.SeedAsync(async services =>
+        {
+            await services.GetRequiredService<IParkingRepository>().AddAsync(parking);
+            await services.GetRequiredService<IHistoryRepository>().AddAsync(new HistoryEntry(
+                historyId,
+                parking.Id,
+                HistoryActionType.AdminCorrection,
+                HistoryStatus.Succeeded,
+                host.Time.GetUtcNow(),
+                adminDetails: new AdminActionHistoryDetails(historyId, spot.Id, SpotStatus.Free, SpotStatus.Unavailable)));
+        });
+        return historyId;
+    }
+
+    /// <summary>
     /// Кладёт <paramref name="count"/> записей о действиях администратора над местом одной транзакцией через публичный
     /// репозиторий, по секунде друг от друга начиная с текущего времени теста: столько записей сценариями долго
     /// создавать, а проверяется только размер страницы. Возвращает записи в порядке времени.
