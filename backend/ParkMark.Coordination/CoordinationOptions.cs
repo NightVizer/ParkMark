@@ -18,6 +18,9 @@ internal sealed class CoordinationOptions
     /// <summary>Наибольший размер страницы списка: больший запрос урезается до него.</summary>
     public int MaxPageLimit { get; set; } = 100;
 
+    /// <summary>Интервал отчёта о загрузке в минутах, если администратор его не задал.</summary>
+    public int DefaultBucketMinutes { get; set; } = 60;
+
     /// <summary>Сколько наступивших заданий «Запуск по времени» обрабатывает за один вызов.</summary>
     public int DueBatchSize { get; set; } = 100;
 }

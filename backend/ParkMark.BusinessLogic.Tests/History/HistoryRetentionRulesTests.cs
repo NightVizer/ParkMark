@@ -182,10 +182,43 @@ public sealed class HistoryRetentionRulesTests
     }
 
     /// <summary>Создаёт запись об отмене брони с причиной «Мест нет».</summary>
-    private static HistoryEntry BookingEntry(Guid? initiatorId = null, Guid? bookingId = null)
+    /// <summary>
+    /// Проверяет границу обезличивания: запись, созданная не позже границы, к этому моменту обезличивается, созданная
+    /// позже — нет. По границе координация не ищет обезличенные записи по личности.
+    /// </summary>
+    [Fact]
+    public void AnonymizedUpToSplitsAnonymizedFromKeptEntries()
+    {
+        var boundary = _rules.AnonymizedUpTo(RetentionEnd);
+
+        Assert.Equal(CreatedAt, boundary);
+        Assert.Equal(AnonymizationOutcome.Anonymize, _rules.Anonymize(BookingEntry(at: boundary), RetentionEnd).Outcome);
+        Assert.Equal(AnonymizationOutcome.NotDue,
+            _rules.Anonymize(BookingEntry(at: boundary.AddTicks(1)), RetentionEnd).Outcome);
+    }
+
+    /// <summary>
+    /// Проверяет, что запись 29 февраля обезличивается по той же границе, что видит поиск: пока граница раньше записи,
+    /// запись не обезличена.
+    /// </summary>
+    [Fact]
+    public void LeapDayEntryFollowsAnonymizedUpTo()
+    {
+        var leapDay = new DateTimeOffset(2024, 2, 29, 12, 0, 0, TimeSpan.Zero);
+        var entry = BookingEntry(at: leapDay);
+        var fiveYearsLater = new DateTimeOffset(2029, 2, 28, 12, 0, 0, TimeSpan.Zero);
+        var dayAfter = fiveYearsLater.AddDays(1);
+
+        Assert.True(_rules.AnonymizedUpTo(fiveYearsLater) < leapDay);
+        Assert.Equal(AnonymizationOutcome.NotDue, _rules.Anonymize(entry, fiveYearsLater).Outcome);
+        Assert.True(_rules.AnonymizedUpTo(dayAfter) >= leapDay);
+        Assert.Equal(AnonymizationOutcome.Anonymize, _rules.Anonymize(entry, dayAfter).Outcome);
+    }
+
+    private static HistoryEntry BookingEntry(Guid? initiatorId = null, Guid? bookingId = null, DateTimeOffset? at = null)
     {
         var entryId = Guid.NewGuid();
-        return new HistoryEntry(entryId, ParkingId, HistoryActionType.BookingCancelled, HistoryStatus.Succeeded, CreatedAt,
+        return new HistoryEntry(entryId, ParkingId, HistoryActionType.BookingCancelled, HistoryStatus.Succeeded, at ?? CreatedAt,
             initiatorId ?? Guid.NewGuid(), bookingDetails: new BookingHistoryDetails(entryId, bookingId ?? Guid.NewGuid(),
                 BookingStatus.Active, BookingStatus.Cancelled, refusalReasonCode: "NoSpots"));
     }

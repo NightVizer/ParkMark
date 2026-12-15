@@ -10,7 +10,7 @@ namespace ParkMark.DataAccess.Repositories;
 
 public class UserRepository : IUserRepository
 {
-    private const string LikeEscape = "\\";
+    private const string LikeEscape = LikePattern.Escape;
 
     private readonly ParkMarkDbContext _parkmarkDbContext;
 
@@ -51,9 +51,9 @@ public class UserRepository : IUserRepository
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
 
         var query = _parkmarkDbContext.Users.AsQueryable();
-        foreach (var word in search.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var word in LikePattern.Words(search))
         {
-            var pattern = "%" + EscapeLikePattern(word) + "%";
+            var pattern = LikePattern.Containing(word);
             query = query.Where(x =>
                 EF.Functions.ILike(x.LastName, pattern, LikeEscape)
                 || EF.Functions.ILike(x.FirstName, pattern, LikeEscape)
@@ -177,12 +177,6 @@ public class UserRepository : IUserRepository
         foreach (var tag in tags)
             user.GrantTag(tag);
     }
-
-    /// <summary>Экранирует символы шаблона LIKE, чтобы строка поиска искалась буквально.</summary>
-    private static string EscapeLikePattern(string text) =>
-        text.Replace(LikeEscape, LikeEscape + LikeEscape, StringComparison.Ordinal)
-            .Replace("%", LikeEscape + "%", StringComparison.Ordinal)
-            .Replace("_", LikeEscape + "_", StringComparison.Ordinal);
 
     /// <summary>Курсор — ключ сортировки последнего пользователя страницы: фамилия, имя, ID сотрудника.</summary>
     private static string FormatSearchCursor(User user) =>

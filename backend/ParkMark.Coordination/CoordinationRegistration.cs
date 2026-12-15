@@ -61,6 +61,7 @@ public static class CoordinationRegistration
         services.TryAddScoped<INotificationCoordinator, NotificationCoordinator>();
         services.TryAddScoped<IOfflineSyncCoordinator, OfflineSyncCoordinator>();
         services.TryAddScoped<IConflictAdminCoordinator, ConflictAdminCoordinator>();
+        services.TryAddScoped<IHistoryCoordinator, HistoryCoordinator>();
         return services;
     }
 }

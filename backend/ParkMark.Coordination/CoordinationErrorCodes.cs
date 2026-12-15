@@ -84,6 +84,9 @@ public static class CoordinationErrorCodes
     /// <summary>Уведомления нет или оно чужое.</summary>
     public const string NotificationNotFound = "notification_not_found";
 
+    /// <summary>Записи истории нет.</summary>
+    public const string HistoryNotFound = "history_not_found";
+
     /// <summary>
     /// Входные данные не прошли проверку: формат логина, пустой пароль, размер страницы, курсор, чужой идентификатор
     /// клиентского события, пустая причина действия администратора.

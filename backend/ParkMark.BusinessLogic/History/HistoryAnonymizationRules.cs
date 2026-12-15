@@ -14,11 +14,15 @@ internal sealed class HistoryAnonymizationRules : IHistoryRetentionRules
     private const int RetentionYears = 5;
 
     /// <inheritdoc />
+    public DateTimeOffset AnonymizedUpTo(DateTimeOffset now) => now.AddYears(-RetentionYears);
+
+    /// <inheritdoc />
     public AnonymizationDecision Anonymize(HistoryEntry entry, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
-        if (now < entry.CreatedAt.AddYears(RetentionYears))
+        // Одна граница с поиском: иначе запись 29 февраля была бы обезличена, но находилась бы по ФИО.
+        if (entry.CreatedAt > AnonymizedUpTo(now))
             return AnonymizationDecision.NotDue(entry.Id);
 
         return AnonymizationDecision.Anonymize(new HistoryEntry(

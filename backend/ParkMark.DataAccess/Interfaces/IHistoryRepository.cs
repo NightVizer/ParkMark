@@ -41,6 +41,36 @@ public interface IHistoryRepository
     Task<IReadOnlyList<HistoryEntry>> GetOpenConflictsBySpotAsync(
         Guid spotId, DateTimeOffset since, CancellationToken ct = default);
 
+    /// <summary>
+    /// Ищет записи истории по фильтрам, новые первыми, постранично. Некорректный <paramref name="cursor"/> даёт
+    /// <see cref="ArgumentException"/> с именем параметра <c>cursor</c>.
+    /// </summary>
+    Task<RepositoryPage<HistoryEntry>> SearchAsync(
+        HistorySearchFilter filter, string? cursor, int limit, CancellationToken ct = default);
+
+    /// <summary>
+    /// Возвращает записи парковки с действием <paramref name="actionType"/> за окно [<paramref name="from"/>,
+    /// <paramref name="to"/>) с деталями.
+    /// </summary>
+    Task<IReadOnlyList<HistoryEntry>> GetByActionAsync(
+        Guid parkingId,
+        HistoryActionType actionType,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Возвращает переходы мест парковки (записи с деталями отметки или действия администратора), нужные, чтобы
+    /// восстановить статус каждого места в любой момент окна [<paramref name="from"/>, <paramref name="to"/>): у каждого
+    /// места — все переходы последнего момента не позже <paramref name="from"/>, все переходы внутри окна и все переходы
+    /// первого момента не раньше <paramref name="to"/>. Упорядочены по месту и времени.
+    /// </summary>
+    Task<IReadOnlyList<SpotTransition>> GetSpotTransitionsAsync(
+        Guid parkingId,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken ct = default);
+
     /// <summary>Возвращает страницу записей истории с указанным статусом.</summary>
     Task<RepositoryPage<HistoryEntry>> GetByHistoryStatusAsync(
         HistoryStatus status, string? cursor, int limit, CancellationToken ct = default);
