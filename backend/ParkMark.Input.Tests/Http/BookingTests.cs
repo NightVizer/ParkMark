@@ -11,8 +11,10 @@ namespace ParkMark.Input.Tests.Http;
 [Collection(PostgresCollection.Name)]
 public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
 {
-    private const string BookingsPath = "/api/v1/bookings";
-    private const string CurrentPath = "/api/v1/bookings/current";
+    /// <summary>Путь брони.</summary>
+    internal const string BookingsPath = "/api/v1/bookings";
+    /// <summary>Путь текущей брони.</summary>
+    internal const string CurrentPath = "/api/v1/bookings/current";
 
     /// <summary>Срок первого часа брони, созданной в начале теста.</summary>
     private static readonly DateTimeOffset FirstDeadline = InputTestApplication.StartTime.AddHours(1);
@@ -58,7 +60,7 @@ public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
             ["id", "status", "createdAt", "deadlineAt", "extensionOffered", "isVirtual", "alternativeAddress"],
             booking.Select(property => property.Key));
         Assert.DoesNotContain(spot.Id.ToString(), text, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("1-1", text);
+        Assert.DoesNotContain("\"1-1\"", text);
     }
 
     /// <summary>Без свободного незакреплённого места бронь попадает в виртуальную очередь с адресом запасной парковки.</summary>

@@ -30,35 +30,32 @@ public sealed class TimeTriggerTests(ContractApplication application) : IClassFi
     [Fact]
     public async Task EachIntervalRunsEveryJobOnceInItsOwnScope()
     {
-        var loop = TriggerLoop.Start(application, enabled: true);
-        await using (loop)
-        {
-            loop.Time.Advance(Interval);
-            await loop.WaitForCallsAsync(3);
-            loop.Time.Advance(Interval);
-            await loop.WaitForCallsAsync(6);
+        await using var loop = TriggerLoop.Start(application, enabled: true);
+        loop.Time.Advance(Interval);
+        await loop.WaitForCallsAsync(3);
+        loop.Time.Advance(Interval);
+        await loop.WaitForCallsAsync(6);
 
-            Assert.Equal(
-                [
-                    "ProcessDueDeadlinesAsync", "ProcessDueMidnightsAsync", "ProcessDueRetriesAsync",
-                    "ProcessDueDeadlinesAsync", "ProcessDueMidnightsAsync", "ProcessDueRetriesAsync"
-                ],
-                loop.Calls.Select(call => call.Method));
-            Assert.Equal(
-                [
-                    "time-trigger.booking-deadlines", "time-trigger.parking-midnights", "time-trigger.push-retries",
-                    "time-trigger.booking-deadlines", "time-trigger.parking-midnights", "time-trigger.push-retries"
-                ],
-                loop.Calls.Select(call => call.Operation));
-            Assert.Equal(6, loop.Calls.Select(call => call.Scope).Distinct().Count());
+        Assert.Equal(
+            [
+                "ProcessDueDeadlinesAsync", "ProcessDueMidnightsAsync", "ProcessDueRetriesAsync",
+                "ProcessDueDeadlinesAsync", "ProcessDueMidnightsAsync", "ProcessDueRetriesAsync"
+            ],
+            loop.Calls.Select(call => call.Method));
+        Assert.Equal(
+            [
+                "time-trigger.booking-deadlines", "time-trigger.parking-midnights", "time-trigger.push-retries",
+                "time-trigger.booking-deadlines", "time-trigger.parking-midnights", "time-trigger.push-retries"
+            ],
+            loop.Calls.Select(call => call.Operation));
+        Assert.Equal(6, loop.Calls.Select(call => call.Scope).Distinct().Count());
 
-            var completed = await loop.Log.WaitForAsync(entry =>
-                entry.Property("EventCode") == "time-trigger.completed" && entry.Property("Job") == "booking-deadlines");
-            Assert.Equal("time-trigger.booking-deadlines", completed.Property("Operation"));
-            Assert.Equal("1", completed.Property("Handled"));
-            Assert.Equal("2", completed.Property("Skipped"));
-            Assert.Equal("3", completed.Property("Failed"));
-        }
+        var completed = await loop.Log.WaitForAsync(entry =>
+            entry.Property("EventCode") == "time-trigger.completed" && entry.Property("Job") == "booking-deadlines");
+        Assert.Equal("time-trigger.booking-deadlines", completed.Property("Operation"));
+        Assert.Equal("1", completed.Property("Handled"));
+        Assert.Equal("2", completed.Property("Skipped"));
+        Assert.Equal("3", completed.Property("Failed"));
     }
 
     /// <summary>
@@ -68,49 +65,48 @@ public sealed class TimeTriggerTests(ContractApplication application) : IClassFi
     [Fact]
     public async Task FailingJobIsLoggedAndDoesNotStopOthers()
     {
-        var loop = TriggerLoop.Start(application, enabled: true, failBookingDeadlines: true);
-        await using (loop)
-        {
-            loop.Time.Advance(Interval);
-            await loop.WaitForCallsAsync(3);
-            loop.Time.Advance(Interval);
-            await loop.WaitForCallsAsync(6);
+        await using var loop = TriggerLoop.Start(application, enabled: true, failBookingDeadlines: true);
+        loop.Time.Advance(Interval);
+        await loop.WaitForCallsAsync(3);
+        loop.Time.Advance(Interval);
+        await loop.WaitForCallsAsync(6);
 
-            Assert.Equal(2, loop.Calls.Count(call => call.Method == "ProcessDueMidnightsAsync"));
-            Assert.Equal(2, loop.Calls.Count(call => call.Method == "ProcessDueRetriesAsync"));
-            Assert.Equal(2, loop.Calls.Count(call => call.Method == "ProcessDueDeadlinesAsync"));
-            var failed = await loop.Log.WaitForAsync(entry => entry.Property("EventCode") == "time-trigger.failed");
-            Assert.Equal(LogLevel.Error, failed.Level);
-            Assert.Equal("booking-deadlines", failed.Property("Job"));
-            Assert.Equal("time-trigger.booking-deadlines", failed.Property("Operation"));
-            Assert.Equal(typeof(InvalidOperationException).FullName, failed.Property("ExceptionType"));
-            Assert.DoesNotContain(TriggerLoop.SecretDetail, failed.Everything);
-            await loop.Log.WaitForAsync(entry =>
-                entry.Property("EventCode") == "time-trigger.completed" && entry.Property("Job") == "push-retries");
-        }
+        Assert.Equal(2, loop.Calls.Count(call => call.Method == "ProcessDueMidnightsAsync"));
+        Assert.Equal(2, loop.Calls.Count(call => call.Method == "ProcessDueRetriesAsync"));
+        Assert.Equal(2, loop.Calls.Count(call => call.Method == "ProcessDueDeadlinesAsync"));
+        var failed = await loop.Log.WaitForAsync(entry => entry.Property("EventCode") == "time-trigger.failed");
+        Assert.Equal(LogLevel.Error, failed.Level);
+        Assert.Equal("booking-deadlines", failed.Property("Job"));
+        Assert.Equal("time-trigger.booking-deadlines", failed.Property("Operation"));
+        Assert.Equal(typeof(InvalidOperationException).FullName, failed.Property("ExceptionType"));
+        Assert.DoesNotContain(TriggerLoop.SecretDetail, failed.Everything);
+        await loop.Log.WaitForAsync(entry =>
+            entry.Property("EventCode") == "time-trigger.completed" && entry.Property("Job") == "push-retries");
     }
 
     /// <summary>Выключенный цикл не вызывает ни одного задания, сколько бы ни прошло времени.</summary>
     [Fact]
     public async Task DisabledLoopRunsNoJobs()
     {
-        var loop = TriggerLoop.Start(application, enabled: false);
-        await using (loop)
-        {
-            await loop.Log.WaitForAsync(entry => entry.Property("EventCode") == "time-trigger.disabled");
+        await using var loop = TriggerLoop.Start(application, enabled: false);
+        await loop.Log.WaitForAsync(entry => entry.Property("EventCode") == "time-trigger.disabled");
 
-            loop.Time.Advance(TimeSpan.FromHours(2));
-            using var response = await loop.Client.GetAsync("/openapi/v1.json");
+        loop.Time.Advance(TimeSpan.FromHours(2));
 
-            Assert.Empty(loop.Calls);
-        }
+        await Assert.ThrowsAsync<TimeoutException>(() => loop.WaitForCallsAsync(1, TimeSpan.FromMilliseconds(500)));
+        Assert.Empty(loop.Calls);
     }
 
-    /// <summary>Интервал не больше нуля не даёт приложению стартовать.</summary>
+    /// <summary>
+    /// Интервал не больше нуля, меньше миллисекунды или длиннее, чем допускает таймер (около 49 суток), не даёт
+    /// приложению стартовать; ошибка называет ключ настройки.
+    /// </summary>
     [Theory]
     [InlineData("00:00:00")]
     [InlineData("-00:00:05")]
-    public async Task ApplicationDoesNotStartWithoutPositiveInterval(string interval)
+    [InlineData("00:00:00.0001")]
+    [InlineData("50.00:00:00")]
+    public async Task ApplicationDoesNotStartWithoutValidInterval(string interval)
     {
         await using var app = application.WithWebHostBuilder(builder =>
             builder.UseSetting("TimeTriggers:Interval", interval));
@@ -132,22 +128,28 @@ public sealed class TimeTriggerTests(ContractApplication application) : IClassFi
     /// </summary>
     private sealed class TriggerLoop : IAsyncDisposable
     {
+        /// <summary>Текст исключения упавшего задания: в журнал он попадать не должен.</summary>
         public const string SecretDetail = "строка подключения Host=db;Password=hunter2";
 
         private readonly ConcurrentQueue<(IServiceProvider Scope, string? Operation)> _resolutions = new();
         private readonly ConcurrentQueue<string> _methods = new();
         private WebApplicationFactory<Program> _app = null!;
+        private HttpClient _client = null!;
 
+        /// <summary>Управляемые часы приложения: сдвиг на интервал запускает проход цикла.</summary>
         public FakeTimeProvider Time { get; } = new(InputTestApplication.StartTime);
 
+        /// <summary>Всё, что приложение записало в журнал.</summary>
         public RecordingLoggerProvider Log { get; } = new();
-
-        public HttpClient Client { get; private set; } = null!;
 
         /// <summary>Вызовы координаторов: метод, область DI и операция журнала.</summary>
         public IReadOnlyList<(string Method, IServiceProvider Scope, string? Operation)> Calls =>
             _methods.Zip(_resolutions, (method, resolution) => (method, resolution.Scope, resolution.Operation)).ToArray();
 
+        /// <summary>
+        /// Запускает приложение с циклом, включённым или выключенным, и интервалом 5 секунд. Подделка сроков броней
+        /// отвечает итогом (1, 2, 3) или, при <paramref name="failBookingDeadlines"/>, бросает исключение.
+        /// </summary>
         public static TriggerLoop Start(ContractApplication application, bool enabled, bool failBookingDeadlines = false)
         {
             var loop = new TriggerLoop();
@@ -166,14 +168,23 @@ public sealed class TimeTriggerTests(ContractApplication application) : IClassFi
                     loop.Replace<INotificationCoordinator>(services, () => Task.FromResult(new DueRunReport(0, 0, 0)));
                 });
             });
-            loop.Client = loop._app.CreateClient();
+            try
+            {
+                loop._client = loop._app.CreateClient();
+            }
+            catch
+            {
+                loop._app.Dispose();
+                throw;
+            }
+
             return loop;
         }
 
-        /// <summary>Ждёт, пока координаторы будут вызваны <paramref name="count"/> раз.</summary>
-        public async Task WaitForCallsAsync(int count)
+        /// <summary>Ждёт, пока координаторы будут вызваны <paramref name="count"/> раз (по умолчанию не дольше 5 секунд).</summary>
+        public async Task WaitForCallsAsync(int count, TimeSpan? limit = null)
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var timeout = new CancellationTokenSource(limit ?? TimeSpan.FromSeconds(5));
             while (_methods.Count < count)
             {
                 if (timeout.IsCancellationRequested)
@@ -182,9 +193,10 @@ public sealed class TimeTriggerTests(ContractApplication application) : IClassFi
             }
         }
 
+        /// <summary>Останавливает приложение.</summary>
         public async ValueTask DisposeAsync()
         {
-            Client.Dispose();
+            _client.Dispose();
             await _app.DisposeAsync();
         }
 

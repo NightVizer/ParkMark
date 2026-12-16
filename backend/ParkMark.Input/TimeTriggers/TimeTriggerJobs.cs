@@ -16,7 +16,7 @@ internal sealed class BookingDeadlineJob : ITimeTriggerJob
         services.GetRequiredService<IBookingCoordinator>().ProcessDueDeadlinesAsync(ct);
 }
 
-/// <summary>Полночь парковки: смена парковочного дня и ночной вопрос.</summary>
+/// <summary>Полночь парковки: ночная проверка занятий.</summary>
 internal sealed class ParkingDayChangeJob : ITimeTriggerJob
 {
     /// <inheritdoc />
@@ -27,7 +27,7 @@ internal sealed class ParkingDayChangeJob : ITimeTriggerJob
         services.GetRequiredService<IParkingDayCoordinator>().ProcessDueMidnightsAsync(ct);
 }
 
-/// <summary>Повторы доставки push.</summary>
+/// <summary>Повтор доставки push.</summary>
 internal sealed class NotificationRetryJob : ITimeTriggerJob
 {
     /// <inheritdoc />

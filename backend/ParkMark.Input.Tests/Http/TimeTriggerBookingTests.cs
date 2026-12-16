@@ -39,7 +39,7 @@ public sealed class TimeTriggerBookingTests(PostgresDatabase database) : IAsyncL
         await App.AddFloorAsync("1", new ParkingSpot("1-1"));
         using var client = App.CreateClient();
         var auth = await client.RegisterAsync("EMP001");
-        using (var created = await client.SendWithTokenAsync(HttpMethod.Post, "/api/v1/bookings", auth.AccessToken()))
+        using (var created = await client.SendWithTokenAsync(HttpMethod.Post, BookingTests.BookingsPath, auth.AccessToken()))
             await created.ReadJsonAsync(HttpStatusCode.Created);
 
         App.Time.Advance(TimeSpan.FromHours(1));
@@ -49,7 +49,7 @@ public sealed class TimeTriggerBookingTests(PostgresDatabase database) : IAsyncL
             && entry.Property("Handled") == "1");
 
         var token = (await client.LoginAsync("EMP001")).AccessToken();
-        using var response = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/bookings/current", token);
+        using var response = await client.SendWithTokenAsync(HttpMethod.Get, BookingTests.CurrentPath, token);
         var booking = await response.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Equal("ExtensionOffered", booking["status"]!.GetValue<string>());
         Assert.True(booking["extensionOffered"]!.GetValue<bool>());
