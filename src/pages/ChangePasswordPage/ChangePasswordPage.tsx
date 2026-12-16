@@ -8,7 +8,7 @@ export function ChangePasswordPage() {
 
   function handleBack() {
     if (location.key === 'default') {
-      void navigate('/login', { replace: true })
+      void navigate('/profile', { replace: true })
     } else {
       void navigate(-1)
     }
