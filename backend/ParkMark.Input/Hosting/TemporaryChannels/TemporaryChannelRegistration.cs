@@ -13,6 +13,8 @@ internal static class TemporaryChannelRegistration
     /// <summary>Регистрирует заглушки, которые только пишут в журнал.</summary>
     public static IServiceCollection AddTemporaryChannels(this IServiceCollection services)
     {
+        ArgumentNullException.ThrowIfNull(services);
+
         services.TryAddSingleton<IWebPushSender, LoggingWebPushSender>();
         services.TryAddSingleton<IMapUpdatePublisher, LoggingMapUpdatePublisher>();
         return services;

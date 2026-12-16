@@ -18,7 +18,7 @@ public sealed class FailureTests(ContractApplication application) : IClassFixtur
         var log = new RecordingLoggerProvider();
         var (app, _) = application.WithFake<IAccountCoordinator>(
             (_, _) => throw new InvalidOperationException(SecretDetail), log);
-        using (app)
+        await using (app)
         {
             using var client = app.CreateClient();
 
@@ -46,7 +46,7 @@ public sealed class FailureTests(ContractApplication application) : IClassFixtur
         var log = new RecordingLoggerProvider();
         var (app, _) = application.WithFake<IAccountCoordinator>(
             (_, _) => Task.FromResult(ScenarioResult.Fail("mystery_code")), log);
-        using (app)
+        await using (app)
         {
             using var client = app.CreateClient();
 

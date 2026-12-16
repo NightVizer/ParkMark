@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using ParkMark.Coordination;
 
 namespace ParkMark.Input.Api.Results;
@@ -7,19 +8,11 @@ internal sealed record ApiErrorDescriptor(int Status, string Title);
 
 /// <summary>
 /// Единственное место, где выбирается HTTP-статус отказа: таблица «код → статус, заголовок». Новый код отказа
-/// координации добавляется одной строкой.
+/// координации добавляется одной строкой. Коды, общие с координацией (<c>validation_failed</c>,
+/// <c>unauthenticated</c>, <c>forbidden</c>), входной слой берёт из <see cref="CoordinationErrorCodes"/>.
 /// </summary>
 internal static class ApiErrorCatalog
 {
-    /// <summary>Структура запроса неверна.</summary>
-    public const string ValidationFailed = CoordinationErrorCodes.ValidationFailed;
-
-    /// <summary>Нет, неверный или истёкший access-токен.</summary>
-    public const string Unauthenticated = CoordinationErrorCodes.Unauthenticated;
-
-    /// <summary>Операция требует роли, которой нет.</summary>
-    public const string Forbidden = CoordinationErrorCodes.Forbidden;
-
     /// <summary>Превышена частота запросов.</summary>
     public const string TooManyRequests = "too_many_requests";
 
@@ -29,14 +22,14 @@ internal static class ApiErrorCatalog
     private static readonly IReadOnlyDictionary<string, ApiErrorDescriptor> Entries =
         new Dictionary<string, ApiErrorDescriptor>(StringComparer.Ordinal)
         {
-            [ValidationFailed] = new(StatusCodes.Status400BadRequest, "Проверьте введённые данные"),
+            [CoordinationErrorCodes.ValidationFailed] = new(StatusCodes.Status400BadRequest, "Проверьте введённые данные"),
             [CoordinationErrorCodes.WrongCurrentPassword] = new(StatusCodes.Status400BadRequest, "Текущий пароль неверен"),
 
-            [Unauthenticated] = new(StatusCodes.Status401Unauthorized, "Требуется вход"),
+            [CoordinationErrorCodes.Unauthenticated] = new(StatusCodes.Status401Unauthorized, "Требуется вход"),
             [CoordinationErrorCodes.InvalidCredentials] = new(StatusCodes.Status401Unauthorized, "Неверный логин или пароль"),
             [CoordinationErrorCodes.InvalidRefreshToken] = new(StatusCodes.Status401Unauthorized, "Сеанс завершён, войдите снова"),
 
-            [Forbidden] = new(StatusCodes.Status403Forbidden, "Недостаточно прав"),
+            [CoordinationErrorCodes.Forbidden] = new(StatusCodes.Status403Forbidden, "Недостаточно прав"),
 
             [CoordinationErrorCodes.EmployeeNotFound] = new(StatusCodes.Status404NotFound, "ID сотрудника не найден"),
             [CoordinationErrorCodes.BookingNotFound] = new(StatusCodes.Status404NotFound, "Бронь не найдена"),
@@ -70,6 +63,6 @@ internal static class ApiErrorCatalog
         };
 
     /// <summary>Находит статус и заголовок кода; <see langword="false"/>, если кода нет в каталоге.</summary>
-    public static bool TryGet(string code, out ApiErrorDescriptor descriptor) =>
-        Entries.TryGetValue(code, out descriptor!);
+    public static bool TryGet(string code, [MaybeNullWhen(false)] out ApiErrorDescriptor descriptor) =>
+        Entries.TryGetValue(code, out descriptor);
 }

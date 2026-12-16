@@ -10,19 +10,25 @@ namespace ParkMark.Input.Tests.Http;
 [Collection(PostgresCollection.Name)]
 public sealed class IdentifyTests(PostgresDatabase database) : IAsyncLifetime
 {
-    private InputTestApplication _app = null!;
+    private InputTestApplication? _app;
+
+    private InputTestApplication App => _app ?? throw new InvalidOperationException("Приложение теста не запущено.");
 
     /// <inheritdoc />
     public async Task InitializeAsync() => _app = await InputTestApplication.StartAsync(database);
 
     /// <inheritdoc />
-    public async Task DisposeAsync() => await _app.DisposeAsync();
+    public async Task DisposeAsync()
+    {
+        if (_app is not null)
+            await _app.DisposeAsync();
+    }
 
     /// <summary>ID есть в списке сотрудников и ещё не зарегистрирован — <c>204</c> без тела.</summary>
     [Fact]
     public async Task KnownUnregisteredEmployeeGetsNoContent()
     {
-        using var client = _app.CreateClient();
+        using var client = App.CreateClient();
 
         using var response = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "EMP001" });
 
@@ -34,7 +40,7 @@ public sealed class IdentifyTests(PostgresDatabase database) : IAsyncLifetime
     [Fact]
     public async Task UnknownEmployeeGetsNotFoundProblem()
     {
-        using var client = _app.CreateClient();
+        using var client = App.CreateClient();
 
         using var response = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "NOBODY" });
 
@@ -47,11 +53,11 @@ public sealed class IdentifyTests(PostgresDatabase database) : IAsyncLifetime
     [Fact]
     public async Task RegisteredEmployeeGetsConflictProblem()
     {
-        var registered = await _app.CallAsync<IAccountCoordinator, ScenarioResult<ProfileView>>(accounts =>
+        var registered = await App.CallAsync<IAccountCoordinator, ScenarioResult<ProfileView>>(accounts =>
             accounts.RegisterAsync(
                 new RegisterCommand("EMP002", "Secret#Pass1", "Тест", "Тестов", null), CancellationToken.None));
         Assert.Equal(ScenarioOutcome.Succeeded, registered.Outcome);
-        using var client = _app.CreateClient();
+        using var client = App.CreateClient();
 
         using var response = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "EMP002" });
 

@@ -8,7 +8,7 @@ namespace ParkMark.Input.Api.Validation;
 /// <summary>
 /// Проверка обязательных полей тела запроса с путями полей. System.Text.Json сам отвергает пропущенное
 /// <c>required</c>-поле, но называет только объект, а не поле. Поэтому при чтении запроса проверка отключается, а
-/// каждое прочитанное обязательное поле запоминается; после привязки <see cref="Collect"/> называет пропущенные поля по
+/// каждое прочитанное обязательное поле запоминается; после привязки <see cref="AddMissing"/> называет пропущенные поля по
 /// пути JSON, например <c>events[1].sequence</c>. Работает для всех DTO сразу, без кода на каждый DTO.
 /// </summary>
 internal static class RequiredMembers
@@ -49,9 +49,9 @@ internal static class RequiredMembers
     }
 
     /// <summary>Добавляет в <paramref name="errors"/> каждое пропущенное обязательное поле прочитанного тела.</summary>
-    public static void Collect(object? value, ValidationErrors errors) => Collect(value, string.Empty, errors);
+    public static void AddMissing(object? value, ValidationErrors errors) => AddMissing(value, string.Empty, errors);
 
-    private static void Collect(object? value, string path, ValidationErrors errors)
+    private static void AddMissing(object? value, string path, ValidationErrors errors)
     {
         switch (value)
         {
@@ -60,7 +60,7 @@ internal static class RequiredMembers
             case IEnumerable items when !Shapes.ContainsKey(value.GetType()):
                 var index = 0;
                 foreach (var item in items)
-                    Collect(item, $"{path}[{index++}]", errors);
+                    AddMissing(item, $"{path}[{index++}]", errors);
                 return;
         }
 
@@ -72,7 +72,7 @@ internal static class RequiredMembers
             errors.Add(Join(path, name), ValidationErrors.MissingField);
 
         foreach (var (name, get) in shape.Children)
-            Collect(get(value), Join(path, name), errors);
+            AddMissing(get(value), Join(path, name), errors);
     }
 
     private static string Join(string path, string name) => path.Length == 0 ? name : $"{path}.{name}";

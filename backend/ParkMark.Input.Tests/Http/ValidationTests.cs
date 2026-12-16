@@ -24,7 +24,7 @@ public sealed class ValidationTests(ContractApplication application) : IClassFix
     public async Task WrongRequiredFieldIsReportedByItsPath(string body)
     {
         var (app, fake) = application.WithFake<IAccountCoordinator>((_, _) => throw new InvalidOperationException());
-        using (app)
+        await using (app)
         {
             using var client = app.CreateClient();
             using var response = await PostJsonAsync(client, "/api/v1/auth/identify", body);
@@ -63,7 +63,7 @@ public sealed class ValidationTests(ContractApplication application) : IClassFix
     public async Task BrokenJsonIsValidationFailure(string body)
     {
         var (app, fake) = application.WithFake<IAccountCoordinator>((_, _) => throw new InvalidOperationException());
-        using (app)
+        await using (app)
         {
             using var client = app.CreateClient();
             using var response = await PostJsonAsync(client, "/api/v1/auth/identify", body);
@@ -73,6 +73,30 @@ public sealed class ValidationTests(ContractApplication application) : IClassFix
             Assert.NotEmpty(messages);
             Assert.DoesNotContain(messages, message => message.Contains(SecretValue));
             Assert.DoesNotContain(messages, message => message.Contains("System."));
+            Assert.Empty(fake.Calls);
+        }
+    }
+
+    /// <summary>
+    /// Тело не JSON по заголовку (<c>text/plain</c> или без <c>Content-Type</c>) — тот же <c>400 validation_failed</c>, что
+    /// и битый JSON, а не пустой <c>415</c>; координатор не вызван.
+    /// </summary>
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData(null)]
+    public async Task NonJsonBodyIsValidationFailure(string? mediaType)
+    {
+        var (app, fake) = application.WithFake<IAccountCoordinator>((_, _) => throw new InvalidOperationException());
+        await using (app)
+        {
+            using var client = app.CreateClient();
+            using var content = new StringContent("""{"employeeId":"EMP001"}""", Encoding.UTF8);
+            content.Headers.ContentType = mediaType is null ? null : new System.Net.Http.Headers.MediaTypeHeaderValue(mediaType);
+
+            using var response = await client.PostAsync("/api/v1/auth/identify", content);
+
+            var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "validation_failed");
+            Assert.Equal(["$"], Assert.IsType<Dictionary<string, string[]>>(problem.Errors).Keys);
             Assert.Empty(fake.Calls);
         }
     }

@@ -11,19 +11,25 @@ public sealed class TraceIdTests(PostgresDatabase database) : IAsyncLifetime
     private const string IncomingTraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
     private const string TraceParent = $"00-{IncomingTraceId}-00f067aa0ba902b7-01";
 
-    private InputTestApplication _app = null!;
+    private InputTestApplication? _app;
+
+    private InputTestApplication App => _app ?? throw new InvalidOperationException("Приложение теста не запущено.");
 
     /// <inheritdoc />
     public async Task InitializeAsync() => _app = await InputTestApplication.StartAsync(database);
 
     /// <inheritdoc />
-    public async Task DisposeAsync() => await _app.DisposeAsync();
+    public async Task DisposeAsync()
+    {
+        if (_app is not null)
+            await _app.DisposeAsync();
+    }
 
     /// <summary>Заголовок <c>X-Trace-Id</c> есть у успеха, у отказа, у неизвестного маршрута и у документа OpenAPI.</summary>
     [Fact]
     public async Task EveryResponseCarriesTraceIdHeader()
     {
-        using var client = _app.CreateClient();
+        using var client = App.CreateClient();
 
         using var success = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "EMP001" });
         using var denied = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "NOBODY" });
@@ -47,7 +53,7 @@ public sealed class TraceIdTests(PostgresDatabase database) : IAsyncLifetime
     [Fact]
     public async Task TraceParentDefinesTheTraceId()
     {
-        using var client = _app.CreateClient();
+        using var client = App.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/identify")
         {
             Content = JsonContent.Create(new { employeeId = "NOBODY" })
@@ -64,7 +70,7 @@ public sealed class TraceIdTests(PostgresDatabase database) : IAsyncLifetime
     [Fact]
     public async Task MalformedTraceParentIsReplacedWithNewTraceId()
     {
-        using var client = _app.CreateClient();
+        using var client = App.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/identify")
         {
             Content = JsonContent.Create(new { employeeId = "EMP001" })
@@ -81,7 +87,7 @@ public sealed class TraceIdTests(PostgresDatabase database) : IAsyncLifetime
     [Fact]
     public async Task RequestLogEventCarriesTraceIdAndOperation()
     {
-        using var client = _app.CreateClient();
+        using var client = App.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/identify")
         {
             Content = JsonContent.Create(new { employeeId = "NOBODY" })
@@ -90,7 +96,7 @@ public sealed class TraceIdTests(PostgresDatabase database) : IAsyncLifetime
 
         using var response = await client.SendAsync(request);
 
-        var entry = await _app.Log.WaitForAsync(e =>
+        var entry = await App.Log.WaitForAsync(e =>
             e.Property("EventCode") == "api.request" && e.Property("TraceId") == IncomingTraceId);
         Assert.Equal("POST /api/v1/auth/identify", entry.Property("Operation"));
         Assert.Equal("404", entry.Property("Status"));

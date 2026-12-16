@@ -5,15 +5,14 @@ using ParkMark.Utility.Logging;
 namespace ParkMark.Input.Api.Diagnostics;
 
 /// <summary>
-/// Необработанное исключение → <c>500 internal_error</c> без стека и текста исключения; само исключение уходит только
-/// в журнал.
+/// Необработанное исключение → <c>500 internal_error</c> без стека и текста исключения. В журнал уходит событие
+/// <c>api.unhandled</c> с типом исключения; текст и стек журнал Utility пока не выводит (политика данных журнала
+/// отложена, <c>deferred/05</c>).
 /// </summary>
 internal sealed class ApiExceptionHandler(
     IApiProblemFactory problems,
     IAppLogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
-    private const string ProblemMediaType = "application/problem+json";
-
     /// <inheritdoc />
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
@@ -30,7 +29,7 @@ internal sealed class ApiExceptionHandler(
 
         var problem = problems.Create(ApiErrorCatalog.InternalError);
         httpContext.Response.StatusCode = problem.Status;
-        await httpContext.Response.WriteAsJsonAsync(problem, options: null, ProblemMediaType, cancellationToken);
+        await httpContext.Response.WriteAsJsonAsync(problem, options: null, IApiProblemFactory.MediaType, cancellationToken);
         return true;
     }
 }

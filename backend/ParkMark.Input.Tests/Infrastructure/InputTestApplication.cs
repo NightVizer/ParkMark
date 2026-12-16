@@ -60,10 +60,18 @@ public sealed class InputTestApplication : WebApplicationFactory<Program>
         Action<IServiceCollection>? configure = null)
     {
         var application = new InputTestApplication(await database.CreateDatabaseAsync(), configure);
-        await application.SeedAsync(services =>
-            services.GetRequiredService<IParkingRepository>().AddAsync(
-                new Parking("Тестовая парковка", "Europe/Moscow", AlternativeAddress, id: application.ParkingId)));
-        return application;
+        try
+        {
+            await application.SeedAsync(services =>
+                services.GetRequiredService<IParkingRepository>().AddAsync(
+                    new Parking("Тестовая парковка", "Europe/Moscow", AlternativeAddress, id: application.ParkingId)));
+            return application;
+        }
+        catch
+        {
+            await application.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>Вызывает службу приложения в отдельной области DI, например чтобы подготовить данные сценарием.</summary>

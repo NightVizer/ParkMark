@@ -4,7 +4,8 @@ using ParkMark.Utility.Logging;
 namespace ParkMark.Input.Api.Diagnostics;
 
 /// <summary>
-/// Единственный источник trace ID запроса. Берёт его из <c>traceparent</c> или создаёт новый, записывает в
+/// Единственный источник trace ID запроса. Берёт его из <c>Activity</c> запроса, если платформа её создала (она
+/// уже разобрала <c>traceparent</c>), иначе из <c>traceparent</c> или создаёт новый. Записывает его в
 /// <see cref="HttpContext.TraceIdentifier"/> и заголовок <c>X-Trace-Id</c>, открывает область журнала с trace ID и
 /// операцией «метод + шаблон маршрута» и в конце пишет событие запроса.
 /// </summary>
@@ -44,11 +45,19 @@ internal sealed class RequestLogContextMiddleware(
         }
     }
 
-    /// <summary>Trace ID из корректного W3C <c>traceparent</c>, иначе новый.</summary>
-    private static string TraceIdFrom(string? traceParent) =>
-        traceParent is not null && ActivityContext.TryParse(traceParent, null, out var parent)
+    /// <summary>
+    /// Trace ID той же <c>Activity</c>, что видит трассировка .NET; без неё — из корректного W3C <c>traceparent</c>,
+    /// иначе новый.
+    /// </summary>
+    private static string TraceIdFrom(string? traceParent)
+    {
+        if (Activity.Current is { IdFormat: ActivityIdFormat.W3C } activity)
+            return activity.TraceId.ToHexString();
+
+        return traceParent is not null && ActivityContext.TryParse(traceParent, null, out var parent)
             ? parent.TraceId.ToHexString()
             : ActivityTraceId.CreateRandom().ToHexString();
+    }
 
     /// <summary>Операция «метод + шаблон маршрута»; без найденного маршрута — только метод.</summary>
     private static string OperationOf(HttpContext context)

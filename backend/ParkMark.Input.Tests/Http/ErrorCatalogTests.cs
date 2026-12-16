@@ -65,7 +65,7 @@ public sealed class ErrorCatalogTests(ContractApplication application) : IClassF
     public async Task DenialCodeMapsToItsStatus(string code, HttpStatusCode status)
     {
         var (app, _) = application.WithFake<IAccountCoordinator>((_, _) => Task.FromResult(ScenarioResult.Fail(code)));
-        using (app)
+        await using (app)
         {
             using var client = app.CreateClient();
 

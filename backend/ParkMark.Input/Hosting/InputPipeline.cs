@@ -1,4 +1,5 @@
 using ParkMark.Input.Api.Diagnostics;
+using ParkMark.Input.Api.Validation;
 
 namespace ParkMark.Input.Hosting;
 
@@ -7,7 +8,7 @@ internal static class InputPipeline
 {
     /// <summary>
     /// Выстраивает конвейер: выбор маршрута (чтобы журнал знал операцию), журнал запроса, обработчик исключений,
-    /// документ OpenAPI с Swagger UI и контроллеры.
+    /// ответ на тело не в JSON, документ OpenAPI с Swagger UI и контроллеры.
     /// </summary>
     public static WebApplication UseInput(this WebApplication app)
     {
@@ -16,6 +17,7 @@ internal static class InputPipeline
         app.UseRouting();
         app.UseMiddleware<RequestLogContextMiddleware>();
         app.UseExceptionHandler();
+        app.UseStatusCodePages(UnsupportedBodyResponse.WriteAsync);
 
         app.MapOpenApi();
         app.UseSwaggerUI(options =>

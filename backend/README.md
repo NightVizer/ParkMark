@@ -9,7 +9,7 @@ dotnet run --project ParkMark.Input
 - [Swagger UI](http://localhost:5118/swagger)
 - [Документ OpenAPI](http://localhost:5118/openapi/v1.json)
 
-HTTP-контракт публикует 40 операций. Входной слой подключён к координации для `POST /api/v1/auth/identify`, остальные обработчики пока возвращают `501 Not Implemented`. Любая ошибка приходит в формате `ApiProblem` с `traceId`, тот же ID есть в заголовке `X-Trace-Id` и в журнале. Push и сигнал карты пока только пишутся в журнал. Для операций с БД нужны `ConnectionStrings:ParkMark` и `Coordination:ParkingId`.
+HTTP-контракт публикует 40 операций. Входной слой подключён к координации для `POST /api/v1/auth/identify`, остальные обработчики пока возвращают `501 Not Implemented`. Ошибки операций приходят в формате `ApiProblem` с `traceId`; тот же ID есть в заголовке `X-Trace-Id` любого ответа и в журнале. Неизвестный маршрут (`404`) и неподдерживаемый метод (`405`) отвечают без тела. Push и сигнал карты пока только пишутся в журнал. Для операций с БД нужны `ConnectionStrings:ParkMark` и `Coordination:ParkingId`.
 
 Для работы с БД укажите `ConnectionStrings:ParkMark`, например переменной окружения `ConnectionStrings__ParkMark`. Конфигурация чтения строки подключения выполняется при создании контекста, поэтому для просмотра OpenAPI сервер PostgreSQL не требуется.
 

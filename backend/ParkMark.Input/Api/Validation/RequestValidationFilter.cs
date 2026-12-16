@@ -1,24 +1,41 @@
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using ParkMark.Coordination;
 using ParkMark.Input.Api.Results;
 
 namespace ParkMark.Input.Api.Validation;
 
 /// <summary>
-/// Особая структурная проверка DTO, которую не выразить привязкой. Точка расширения: фильтр находит валидаторы DTO в
-/// DI. Валидатор не бросает исключений на плохой вход, а только добавляет ошибки.
+/// Особая структурная проверка запроса, которую не выразить привязкой. Точка расширения: фильтр берёт все валидаторы
+/// из DI. Валидатор не бросает исключений на плохой вход, а только добавляет ошибки.
 /// </summary>
-internal interface IRequestValidator<in T>
+internal interface IRequestValidator
 {
+    /// <summary>Проверяет аргумент действия, если это DTO его вида; иначе ничего не делает.</summary>
+    void Validate(object argument, ValidationErrors errors);
+}
+
+/// <summary>Валидатор одного DTO: пропускает аргументы других типов.</summary>
+internal abstract class RequestValidator<T> : IRequestValidator
+{
+    /// <inheritdoc />
+    public void Validate(object argument, ValidationErrors errors)
+    {
+        if (argument is T request)
+            Validate(request, errors);
+    }
+
     /// <summary>Добавляет ошибки структуры запроса.</summary>
-    void Validate(T request, ValidationErrors errors);
+    protected abstract void Validate(T request, ValidationErrors errors);
 }
 
 /// <summary>
-/// Перед действием переводит ошибки привязки, пропущенные обязательные поля и ошибки валидаторов DTO в
+/// Перед действием переводит ошибки привязки, пропущенные обязательные поля и ошибки валидаторов в
 /// <c>400 validation_failed</c>. Координация в этом случае не вызывается.
 /// </summary>
-internal sealed class RequestValidationFilter(IApiResponder responder) : IAsyncActionFilter
+internal sealed class RequestValidationFilter(
+    IApiResponder responder,
+    IEnumerable<IRequestValidator> validators) : IAsyncActionFilter
 {
     /// <inheritdoc />
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
@@ -30,31 +47,24 @@ internal sealed class RequestValidationFilter(IApiResponder responder) : IAsyncA
 
         var errors = new ValidationErrors();
         foreach (var name in bodyParameters)
-            RequiredMembers.Collect(context.ActionArguments.TryGetValue(name, out var body) ? body : null, errors);
+            RequiredMembers.AddMissing(context.ActionArguments.TryGetValue(name, out var body) ? body : null, errors);
         errors.AddModelState(context.ModelState, bodyParameters);
 
-        if (!errors.Any)
+        if (!errors.HasErrors)
         {
             foreach (var argument in context.ActionArguments.Values.OfType<object>())
-                RunValidators(context.HttpContext.RequestServices, argument, errors);
+            {
+                foreach (var validator in validators)
+                    validator.Validate(argument, errors);
+            }
         }
 
-        if (errors.Any)
+        if (errors.HasErrors)
         {
-            context.Result = responder.Problem(ApiErrorCatalog.ValidationFailed, errors.ToDictionary());
+            context.Result = responder.Problem(CoordinationErrorCodes.ValidationFailed, errors.ToDictionary());
             return;
         }
 
         await next();
-    }
-
-    private static void RunValidators(IServiceProvider services, object argument, ValidationErrors errors)
-    {
-        var validatorType = typeof(IRequestValidator<>).MakeGenericType(argument.GetType());
-        foreach (var validator in services.GetServices(validatorType).OfType<object>())
-        {
-            validatorType.GetMethod(nameof(IRequestValidator<object>.Validate))!
-                .Invoke(validator, [argument, errors]);
-        }
     }
 }

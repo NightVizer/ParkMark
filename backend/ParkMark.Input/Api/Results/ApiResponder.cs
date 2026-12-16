@@ -20,8 +20,6 @@ public interface IApiResponder
 /// <inheritdoc />
 internal sealed class ApiResponder(IApiProblemFactory problems) : IApiResponder
 {
-    private const string ProblemMediaType = "application/problem+json";
-
     /// <inheritdoc />
     public IActionResult NoContent(ScenarioResult result)
     {
@@ -40,7 +38,7 @@ internal sealed class ApiResponder(IApiProblemFactory problems) : IApiResponder
         new(problem)
         {
             StatusCode = problem.Status,
-            ContentTypes = { ProblemMediaType },
+            ContentTypes = { IApiProblemFactory.MediaType },
             DeclaredType = typeof(ApiProblem)
         };
 }

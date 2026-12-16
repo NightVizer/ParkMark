@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace ParkMark.Input.Api.Validation;
@@ -24,7 +25,7 @@ internal sealed class ValidationErrors
     private readonly Dictionary<string, List<string>> _errors = new(StringComparer.Ordinal);
 
     /// <summary>Есть ли хоть одна ошибка.</summary>
-    public bool Any => _errors.Count > 0;
+    public bool HasErrors => _errors.Count > 0;
 
     /// <summary>Добавляет сообщение к полю; повтор того же сообщения не дублируется.</summary>
     public void Add(string path, string message)
@@ -66,7 +67,7 @@ internal sealed class ValidationErrors
                 Add(path, InvalidValue);
         }
 
-        if (bodyFailed && !Any)
+        if (bodyFailed && !HasErrors)
             Add(BodyPath, UnreadableBody);
     }
 
@@ -87,16 +88,24 @@ internal sealed class ValidationErrors
         return path.Length == 0 ? BodyPath : CamelCase(path);
     }
 
+    /// <summary>Приводит каждое имя в пути к camelCase так же, как сериализатор: <c>Events[1].Action</c> → <c>events[1].action</c>.</summary>
     private static string CamelCase(string path)
     {
         var result = new StringBuilder(path.Length);
-        var segmentStart = true;
+        var name = new StringBuilder();
         foreach (var symbol in path)
         {
-            result.Append(segmentStart ? char.ToLowerInvariant(symbol) : symbol);
-            segmentStart = symbol is '.' or '[';
+            if (symbol is '.' or '[' or ']')
+            {
+                result.Append(JsonNamingPolicy.CamelCase.ConvertName(name.ToString())).Append(symbol);
+                name.Clear();
+            }
+            else
+            {
+                name.Append(symbol);
+            }
         }
 
-        return result.ToString();
+        return result.Append(JsonNamingPolicy.CamelCase.ConvertName(name.ToString())).ToString();
     }
 }

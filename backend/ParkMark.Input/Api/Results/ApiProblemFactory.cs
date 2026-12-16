@@ -6,6 +6,9 @@ namespace ParkMark.Input.Api.Results;
 /// <summary>Строит тело ответа об ошибке. Единственный источник <see cref="ApiProblem"/> для всех частей слоя.</summary>
 internal interface IApiProblemFactory
 {
+    /// <summary>Тип содержимого ответа об ошибке.</summary>
+    public const string MediaType = "application/problem+json";
+
     /// <summary>
     /// Строит ошибку по коду из каталога: статус, заголовок, <c>type</c> и <c>traceId</c> текущего запроса. Код,
     /// которого нет в каталоге, становится <c>internal_error</c> с событием журнала.
@@ -20,6 +23,11 @@ internal sealed class ApiProblemFactory(
 {
     private const string TypePrefix = "urn:parkmark:error:";
 
+    private static readonly ApiErrorDescriptor InternalError =
+        ApiErrorCatalog.TryGet(ApiErrorCatalog.InternalError, out var descriptor)
+            ? descriptor
+            : throw new InvalidOperationException("В каталоге ошибок нет internal_error.");
+
     /// <inheritdoc />
     public ApiProblem Create(
         string code,
@@ -33,7 +41,7 @@ internal sealed class ApiProblemFactory(
             logger.Log(LogSeverity.Error, new LogEntry(
                 "api.unknown-code", "Код отказа {Code} не описан в каталоге ошибок", ("Code", code)));
             code = ApiErrorCatalog.InternalError;
-            ApiErrorCatalog.TryGet(code, out descriptor);
+            descriptor = InternalError;
             errors = null;
             alternativeAddress = null;
         }

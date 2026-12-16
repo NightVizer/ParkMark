@@ -15,10 +15,12 @@ internal static class ApiPlatformRegistration
     /// <summary>Регистрирует платформу HTTP входного слоя.</summary>
     public static IServiceCollection AddApiPlatform(this IServiceCollection services)
     {
+        ArgumentNullException.ThrowIfNull(services);
+
         services.ConfigureHttpJsonOptions(options =>
             options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 
-        services.AddControllers(options => options.Filters.Add<RequestValidationFilter>())
+        services.AddControllers(options => options.Filters.AddService<RequestValidationFilter>())
             .AddJsonOptions(options =>
             {
                 var json = options.JsonSerializerOptions;
@@ -40,7 +42,7 @@ internal static class ApiPlatformRegistration
 
         services.AddHttpContextAccessor();
         services.AddProblemDetails();
-        services.AddExceptionHandler<ApiExceptionHandler>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, ApiExceptionHandler>());
         services.Configure<ExceptionHandlerOptions>(options =>
             options.SuppressDiagnosticsCallback = context =>
                 context.ExceptionHandledBy == ExceptionHandledType.ExceptionHandlerService);
