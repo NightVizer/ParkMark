@@ -1,0 +1,50 @@
+.content {
+  display: grid;
+  overflow-wrap: anywhere;
+  gap: 12px;
+  padding: 16px 12px;
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.date,
+.location {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.details {
+  display: grid;
+  gap: 16px;
+  margin-top: 4px;
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 1.5;
+
+  p {
+    margin: 0;
+  }
+}
+
+.references {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  summary {
+    cursor: pointer;
+    padding-block: 6px;
+    color: var(--color-text);
+  }
+  p {
+    margin-block: 6px;
+  }
+}
