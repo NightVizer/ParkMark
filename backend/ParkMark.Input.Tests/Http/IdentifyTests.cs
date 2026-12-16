@@ -1,0 +1,60 @@
+using System.Net;
+using System.Net.Http.Json;
+using ParkMark.Coordination;
+using ParkMark.Coordination.Accounts;
+using ParkMark.Input.Tests.Infrastructure;
+
+namespace ParkMark.Input.Tests.Http;
+
+/// <summary>«Проверить ID» через HTTP на настоящей координации и PostgreSQL.</summary>
+[Collection(PostgresCollection.Name)]
+public sealed class IdentifyTests(PostgresDatabase database) : IAsyncLifetime
+{
+    private InputTestApplication _app = null!;
+
+    /// <inheritdoc />
+    public async Task InitializeAsync() => _app = await InputTestApplication.StartAsync(database);
+
+    /// <inheritdoc />
+    public async Task DisposeAsync() => await _app.DisposeAsync();
+
+    /// <summary>ID есть в списке сотрудников и ещё не зарегистрирован — <c>204</c> без тела.</summary>
+    [Fact]
+    public async Task KnownUnregisteredEmployeeGetsNoContent()
+    {
+        using var client = _app.CreateClient();
+
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "EMP001" });
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsByteArrayAsync());
+    }
+
+    /// <summary>ID нет в списке сотрудников — <c>404 employee_not_found</c> в формате ApiProblem.</summary>
+    [Fact]
+    public async Task UnknownEmployeeGetsNotFoundProblem()
+    {
+        using var client = _app.CreateClient();
+
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "NOBODY" });
+
+        var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.NotFound, "employee_not_found");
+        Assert.Null(problem.Errors);
+        Assert.Null(problem.AlternativeAddress);
+    }
+
+    /// <summary>Сотрудник уже зарегистрирован — <c>409 employee_already_registered</c>.</summary>
+    [Fact]
+    public async Task RegisteredEmployeeGetsConflictProblem()
+    {
+        var registered = await _app.CallAsync<IAccountCoordinator, ScenarioResult<ProfileView>>(accounts =>
+            accounts.RegisterAsync(
+                new RegisterCommand("EMP002", "Secret#Pass1", "Тест", "Тестов", null), CancellationToken.None));
+        Assert.Equal(ScenarioOutcome.Succeeded, registered.Outcome);
+        using var client = _app.CreateClient();
+
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "EMP002" });
+
+        await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Conflict, "employee_already_registered");
+    }
+}

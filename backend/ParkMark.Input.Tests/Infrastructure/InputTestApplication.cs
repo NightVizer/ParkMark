@@ -1,0 +1,113 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
+using Npgsql;
+using ParkMark.DataAccess.Interfaces;
+using ParkMark.DataAccess.Transactions;
+using ParkMark.ExternalChannels.Map;
+using ParkMark.ExternalChannels.Push;
+using ParkMark.Models.Entity;
+
+namespace ParkMark.Input.Tests.Infrastructure;
+
+/// <summary>
+/// Настоящее приложение для одного теста: своя чистая база из шаблона, настоящие координация, бизнес-логика и доступ к
+/// БД. Подменена только граница: управляемое время, запоминающий журнал, записывающие каналы push и карты.
+/// «Запуск по времени» выключен.
+/// </summary>
+public sealed class InputTestApplication : WebApplicationFactory<Program>
+{
+    /// <summary>Начальное время теста: понедельник, 09:00 по Москве.</summary>
+    public static readonly DateTimeOffset StartTime = new(2026, 12, 14, 6, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Запасная парковка MVP в тестах: её адрес получает отказ «Мест нет».</summary>
+    public const string AlternativeAddress = "Запасная парковка, ул. Тестовая, 1";
+
+    private readonly string _connectionString;
+    private readonly Action<IServiceCollection>? _configure;
+
+    private InputTestApplication(string connectionString, Action<IServiceCollection>? configure)
+    {
+        _connectionString = connectionString;
+        _configure = configure;
+    }
+
+    /// <summary>Парковка MVP, заданная в настройках координации.</summary>
+    public Guid ParkingId { get; } = Guid.NewGuid();
+
+    /// <summary>Управляемое время приложения.</summary>
+    public FakeTimeProvider Time { get; } = new(StartTime);
+
+    /// <summary>Всё, что приложение записало в журнал.</summary>
+    public RecordingLoggerProvider Log { get; } = new();
+
+    /// <summary>Все сигналы «карта изменилась».</summary>
+    public RecordingMapUpdatePublisher MapUpdates { get; } = new();
+
+    /// <summary>Все отправленные push.</summary>
+    public RecordingWebPushSender Pushes { get; } = new();
+
+    /// <summary>
+    /// Поднимает приложение на новой чистой базе с парковкой MVP. <paramref name="configure"/> подменяет службы
+    /// приложения после его собственных регистраций.
+    /// </summary>
+    public static async Task<InputTestApplication> StartAsync(
+        PostgresDatabase database,
+        Action<IServiceCollection>? configure = null)
+    {
+        var application = new InputTestApplication(await database.CreateDatabaseAsync(), configure);
+        await application.SeedAsync(services =>
+            services.GetRequiredService<IParkingRepository>().AddAsync(
+                new Parking("Тестовая парковка", "Europe/Moscow", AlternativeAddress, id: application.ParkingId)));
+        return application;
+    }
+
+    /// <summary>Вызывает службу приложения в отдельной области DI, например чтобы подготовить данные сценарием.</summary>
+    public async Task<TResult> CallAsync<TService, TResult>(Func<TService, Task<TResult>> call)
+        where TService : notnull
+    {
+        await using var scope = Services.CreateAsyncScope();
+        return await call(scope.ServiceProvider.GetRequiredService<TService>());
+    }
+
+    /// <summary>Готовит данные теста через публичные репозитории в одной транзакции.</summary>
+    public async Task SeedAsync(Func<IServiceProvider, Task> seed)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await unitOfWork.BeginAsync();
+        await seed(scope.ServiceProvider);
+        if (await unitOfWork.CommitAsync() != CommitResult.Succeeded)
+            throw new InvalidOperationException("Не удалось сохранить данные теста.");
+    }
+
+    /// <inheritdoc />
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        foreach (var (key, value) in TestSettings.Defaults)
+            builder.UseSetting(key, value);
+        builder.UseSetting("ConnectionStrings:ParkMark", _connectionString);
+        builder.UseSetting("Coordination:ParkingId", ParkingId.ToString());
+
+        builder.ConfigureLogging(logging => logging.AddProvider(Log).SetMinimumLevel(LogLevel.Trace));
+        builder.ConfigureTestServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Time));
+            services.Replace(ServiceDescriptor.Singleton<IMapUpdatePublisher>(MapUpdates));
+            services.Replace(ServiceDescriptor.Singleton<IWebPushSender>(Pushes));
+            _configure?.Invoke(services);
+        });
+    }
+
+    /// <summary>Останавливает приложение и закрывает соединения своей базы.</summary>
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await using var connection = new NpgsqlConnection(_connectionString);
+        NpgsqlConnection.ClearPool(connection);
+    }
+}

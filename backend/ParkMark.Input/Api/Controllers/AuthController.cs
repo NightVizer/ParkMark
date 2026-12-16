@@ -1,14 +1,16 @@
 using Microsoft.AspNetCore.Mvc;
+using ParkMark.Coordination.Accounts;
 using ParkMark.Input.Api.Contracts;
 using ParkMark.Input.Api.OpenApi;
+using ParkMark.Input.Api.Results;
 
 namespace ParkMark.Input.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/auth")]
-public sealed class AuthController : ControllerBase
+public sealed class AuthController(IAccountCoordinator accounts, IApiResponder responder) : ControllerBase
 {
-    /// <summary>Заглушка проверки ID сотрудника перед регистрацией. Возвращает <c>501</c>.</summary>
+    /// <summary>Проверяет ID сотрудника перед регистрацией: он есть в списке и ещё не зарегистрирован.</summary>
     [ApiAccess(ApiAccessLevel.Anonymous)]
     [HttpPost("identify")]
     [EndpointSummary("Проверить ID сотрудника")]
@@ -17,9 +19,8 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ApiErrors(StatusCodes.Status404NotFound, "employee_not_found")]
     [ApiErrors(StatusCodes.Status409Conflict, "employee_already_registered")]
-    [ApiStub]
-    public IActionResult Identify([FromBody] IdentifyRequest request) =>
-        StatusCode(StatusCodes.Status501NotImplemented);
+    public async Task<IActionResult> Identify([FromBody] IdentifyRequest request, CancellationToken ct) =>
+        responder.NoContent(await accounts.IdentifyAsync(request.EmployeeId, ct));
 
     /// <summary>Заглушка регистрации сотрудника и выдачи профиля с парой токенов. Возвращает <c>501</c>.</summary>
     [ApiAccess(ApiAccessLevel.Anonymous)]

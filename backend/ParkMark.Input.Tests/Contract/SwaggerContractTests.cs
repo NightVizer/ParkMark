@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using ParkMark.Input.Tests.Infrastructure;
 
@@ -39,9 +37,9 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal("date-time", deadline.GetProperty("format").GetString());
     }
 
-    /// <summary>Проверяет публичность операции идентификации, её схему запроса и ответ заглушки <c>501</c>.</summary>
+    /// <summary>Проверяет публичность операции идентификации, её схему запроса и отсутствие ответа заглушки <c>501</c>.</summary>
     [Fact]
-    public async Task IdentificationIsPublicAndItsStubReturnsNotImplemented()
+    public async Task IdentificationIsPublicAndNoLongerAStub()
     {
         using var client = application.CreateClient();
         using var document = await GetOpenApiAsync(client);
@@ -52,10 +50,9 @@ public sealed class SwaggerContractTests(ContractApplication application)
         var body = operation.GetProperty("requestBody");
         Assert.True(body.GetProperty("required").GetBoolean());
         Assert.Equal("application/json", Assert.Single(body.GetProperty("content").EnumerateObject()).Name);
-        Assert.False(operation.GetProperty("responses").GetProperty("204").TryGetProperty("content", out _));
-
-        using var response = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "123" });
-        Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
+        var responses = operation.GetProperty("responses");
+        Assert.False(responses.GetProperty("204").TryGetProperty("content", out _));
+        Assert.False(responses.TryGetProperty("501", out _));
     }
 
     /// <summary>Проверяет коды конфликтов при создании брони и ссылку на общую схему ошибки.</summary>
