@@ -50,6 +50,12 @@ internal sealed class ScheduledTriggerConfiguration : IEntityTypeConfiguration<S
         builder.Property(x => x.RunAt)
             .HasColumnName("run_at")
             .IsRequired();
+        builder.Property(x => x.FailedAttempts)
+            .HasColumnName("failed_attempts")
+            .HasDefaultValue(0)
+            .IsRequired();
+        builder.Property(x => x.RetryAfter)
+            .HasColumnName("retry_after");
 
         builder.Ignore(x => x.TargetId);
         builder.Property<Guid?>(BookingIdField).HasColumnName("booking_id");

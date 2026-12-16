@@ -1,0 +1,160 @@
+using ParkMark.BusinessLogic.Bookings;
+using ParkMark.BusinessLogic.Notifications;
+using ParkMark.BusinessLogic.Offline;
+using ParkMark.BusinessLogic.Parking;
+using ParkMark.Coordination.Scenarios;
+using ParkMark.DataAccess.Interfaces;
+using ParkMark.Models;
+using ParkMark.Models.Entity;
+
+namespace ParkMark.Coordination.Notifications;
+
+/// <summary>
+/// Исходящая очередь уведомлений: уведомления создаются в транзакции сценария по фактически применённому исходу, push
+/// по ним уходит после фиксации, один раз на сценарий. Вместе с уведомлением ставится страховочное задание повтора
+/// доставки: так уведомление не теряется, если итог первой отправки не записан. Единственный вызывающий правила
+/// уведомлений.
+/// </summary>
+internal interface INotificationOutbox
+{
+    /// <summary>
+    /// Создаёт уведомления владельцу брони по применённому решению <paramref name="decision"/>: предложение продления,
+    /// истечение, отмена «Мест нет». Повтор события с тем же ключом второго уведомления не создаёт.
+    /// </summary>
+    Task AddForBookingAsync(
+        ScenarioScope scope,
+        Booking booking,
+        BookingDecision decision,
+        Parking parking,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct);
+
+    /// <summary>
+    /// Создаёт уведомления владельцам занятий по применённому решению администратора или ответу владельца: вопрос
+    /// администратора (нужен <paramref name="questionId"/>), сообщения об освобождении места. Уведомление связано с
+    /// местом и вопросом через запись истории <paramref name="historyId"/>.
+    /// </summary>
+    Task AddForAdminCorrectionAsync(
+        ScenarioScope scope,
+        AdminCorrectionDecision decision,
+        Guid? questionId,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct);
+
+    /// <summary>
+    /// Создаёт уведомления владельцу занятия по применённому решению ночной проверки: ночной вопрос (нужен
+    /// <paramref name="questionId"/>) или итог ответа «уехал». Уведомление связано с местом и вопросом через запись
+    /// истории <paramref name="historyId"/>.
+    /// </summary>
+    Task AddForNightCheckAsync(
+        ScenarioScope scope,
+        NightOccupancyDecision decision,
+        Guid? questionId,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct);
+
+    /// <summary>
+    /// Создаёт уведомления всем администраторам по применённому исходу офлайн-конфликта: регистрация конфликта или его
+    /// автоматическое разрешение; у решения администратора уведомлений нет. Уведомление связано с местом через запись
+    /// истории <paramref name="historyId"/>.
+    /// </summary>
+    Task AddForConflictAsync(
+        ScenarioScope scope,
+        OfflineActionDecision decision,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct);
+}
+
+/// <summary>Реализует <see cref="INotificationOutbox"/>.</summary>
+internal sealed class NotificationOutbox(
+    INotificationRepository notifications,
+    ISchedulerRepository scheduler,
+    INotificationRules rules,
+    IUserRepository users,
+    PushDelivery delivery) : INotificationOutbox
+{
+    private const string PushKey = "push";
+
+    /// <inheritdoc />
+    public Task AddForBookingAsync(
+        ScenarioScope scope,
+        Booking booking,
+        BookingDecision decision,
+        Parking parking,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct) =>
+        AddAsync(scope, rules.ForBooking(booking, decision, parking, eventKey), historyId, ct);
+
+    /// <inheritdoc />
+    public Task AddForAdminCorrectionAsync(
+        ScenarioScope scope,
+        AdminCorrectionDecision decision,
+        Guid? questionId,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct) =>
+        AddAsync(scope, rules.ForAdminCorrection(decision, questionId, eventKey), historyId, ct);
+
+    /// <inheritdoc />
+    public Task AddForNightCheckAsync(
+        ScenarioScope scope,
+        NightOccupancyDecision decision,
+        Guid? questionId,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct) =>
+        AddAsync(scope, rules.ForNightCheck(decision, questionId, eventKey), historyId, ct);
+
+    /// <inheritdoc />
+    public async Task AddForConflictAsync(
+        ScenarioScope scope,
+        OfflineActionDecision decision,
+        string eventKey,
+        Guid? historyId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+
+        var admins = await users.GetByRoleAsync(UserRole.Admin, ct);
+        var adminIds = admins.Select(admin => admin.Id).ToHashSet();
+        await AddAsync(scope, rules.ForConflict(decision, adminIds, eventKey), historyId, ct);
+    }
+
+    private async Task AddAsync(
+        ScenarioScope scope,
+        IReadOnlyList<NotificationDecision> decisions,
+        Guid? historyId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        foreach (var decision in decisions)
+        {
+            if (await notifications.ExistsByDedupKeyAsync(decision.RecipientId, decision.DedupKey, ct))
+                continue;
+
+            var notification = new Notification(
+                decision.RecipientId,
+                decision.Type,
+                decision.Title,
+                decision.Body,
+                decision.DedupKey,
+                scope.Now,
+                historyId,
+                decision.Reason);
+            await notifications.AddAsync(notification, ct);
+            var guard = ScheduledTrigger.ForNotificationRetry(
+                notification.Id, scope.Now + PushDelivery.FirstAttemptGuardDelay);
+            await scheduler.AddAsync(guard, ct);
+            scope.AddNotification(notification.Id, guard.Id);
+        }
+
+        if (scope.Deliveries.Count > 0)
+            scope.AfterCommitOnce(PushKey, token => delivery.DispatchAsync(scope.Deliveries.ToArray(), token));
+    }
+}

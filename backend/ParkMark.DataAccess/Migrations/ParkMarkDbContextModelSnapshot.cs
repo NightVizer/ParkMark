@@ -695,6 +695,69 @@ namespace ParkMark.DataAccess.Migrations
                     b.ToTable("admin_action_history_details", (string)null);
                 });
 
+            modelBuilder.Entity("ParkMark.Models.Entity.AdminQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_user_id");
+
+                    b.Property<bool?>("Answer")
+                        .HasColumnType("boolean")
+                        .HasColumnName("answer");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("HistoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("history_id");
+
+                    b.Property<DateTimeOffset>("OccupancyVersion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occupancy_version");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<DateOnly>("ParkingDay")
+                        .HasColumnType("date")
+                        .HasColumnName("parking_day");
+
+                    b.Property<Guid>("SpotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parking_spot_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminId");
+
+                    b.HasIndex("HistoryId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("SpotId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_admin_question_open_spot")
+                        .HasFilter("closed_at IS NULL");
+
+                    b.ToTable("admin_question", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_admin_question_answer_closed", "answer IS NULL OR closed_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_admin_question_times", "created_at >= occupancy_version AND (closed_at IS NULL OR closed_at >= created_at)");
+                        });
+                });
+
             modelBuilder.Entity("ParkMark.Models.Entity.Booking", b =>
                 {
                     b.Property<Guid>("Id")
@@ -733,6 +796,12 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("parking_id");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<Guid>("Status")
                         .HasColumnType("uuid")
                         .HasColumnName("booking_status");
@@ -759,7 +828,7 @@ namespace ParkMark.DataAccess.Migrations
 
                     b.HasIndex(new[] { "UserId" }, "ux_booking_active_user_id")
                         .IsUnique()
-                        .HasFilter("user_id IS NOT NULL\r\nAND booking_status IN ('47b02d9b-ecae-4eff-9b94-1ef21669c1cc'::uuid, '75f6dba1-8599-455d-8d7f-eb4b84012cdb'::uuid)");
+                        .HasFilter("user_id IS NOT NULL\nAND booking_status IN ('47b02d9b-ecae-4eff-9b94-1ef21669c1cc'::uuid, '75f6dba1-8599-455d-8d7f-eb4b84012cdb'::uuid)");
 
                     b.ToTable("booking", (string)null);
                 });
@@ -848,6 +917,10 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<Guid>("ParkingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parking_id");
+
                     b.Property<Guid>("Status")
                         .HasColumnType("uuid")
                         .HasColumnName("history_status_type");
@@ -859,6 +932,8 @@ namespace ParkMark.DataAccess.Migrations
                     b.HasIndex("DetailKind");
 
                     b.HasIndex("InitiatorUserId");
+
+                    b.HasIndex("ParkingId");
 
                     b.HasIndex("Status");
 
@@ -952,6 +1027,10 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("device_created_at");
 
+                    b.Property<string>("ReasonCode")
+                        .HasColumnType("text")
+                        .HasColumnName("reason_code");
+
                     b.Property<DateTimeOffset?>("ResultRecordedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("result_recorded_at");
@@ -1009,6 +1088,10 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("history_id");
 
+                    b.Property<Guid?>("CorrectionHistoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correction_history_id");
+
                     b.Property<Guid>("DetailKind")
                         .HasColumnType("uuid")
                         .HasColumnName("history_detail_kind");
@@ -1025,6 +1108,10 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("spot_previous_state_status");
 
+                    b.Property<string>("ResolutionReason")
+                        .HasColumnType("text")
+                        .HasColumnName("resolution_reason");
+
                     b.Property<Guid?>("ResolvesHistoryId")
                         .HasColumnType("uuid")
                         .HasColumnName("resolves_history_id");
@@ -1034,6 +1121,8 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnName("spot_id");
 
                     b.HasKey("HistoryId");
+
+                    b.HasIndex("CorrectionHistoryId");
 
                     b.HasIndex("DetailKind");
 
@@ -1111,6 +1200,12 @@ namespace ParkMark.DataAccess.Migrations
                     b.Property<DateTimeOffset?>("QuestionedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("questioned_at");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.Property<Guid>("Status")
                         .HasColumnType("uuid")
@@ -1215,9 +1310,19 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("FailedAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("failed_attempts");
+
                     b.Property<Guid>("JobType")
                         .HasColumnType("uuid")
                         .HasColumnName("job_type_id");
+
+                    b.Property<DateTimeOffset?>("RetryAfter")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retry_after");
 
                     b.Property<DateTimeOffset>("RunAt")
                         .HasColumnType("timestamp with time zone")
@@ -1390,6 +1495,33 @@ namespace ParkMark.DataAccess.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ParkMark.Models.Entity.AdminQuestion", b =>
+                {
+                    b.HasOne("ParkMark.Models.Entity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AdminId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ParkMark.Models.Entity.HistoryEntry", null)
+                        .WithMany()
+                        .HasForeignKey("HistoryId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ParkMark.Models.Entity.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ParkMark.Models.Entity.ParkingSpot", null)
+                        .WithMany()
+                        .HasForeignKey("SpotId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ParkMark.Models.Entity.Booking", b =>
                 {
                     b.HasOne("ParkMark.Models.Entity.ParkingSpot", null)
@@ -1478,6 +1610,12 @@ namespace ParkMark.DataAccess.Migrations
                         .HasForeignKey("InitiatorUserId")
                         .OnDelete(DeleteBehavior.NoAction);
 
+                    b.HasOne("ParkMark.Models.Entity.Parking", null)
+                        .WithMany()
+                        .HasForeignKey("ParkingId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("ParkMark.DataAccess.Lookups.HistoryStatusTypeLookup", null)
                         .WithMany()
                         .HasForeignKey("Status")
@@ -1544,6 +1682,11 @@ namespace ParkMark.DataAccess.Migrations
 
             modelBuilder.Entity("ParkMark.Models.Entity.OccupancyEventHistoryDetails", b =>
                 {
+                    b.HasOne("ParkMark.Models.Entity.HistoryEntry", null)
+                        .WithMany()
+                        .HasForeignKey("CorrectionHistoryId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("ParkMark.DataAccess.Lookups.HistoryDetailKindLookup", null)
                         .WithMany()
                         .HasForeignKey("DetailKind")

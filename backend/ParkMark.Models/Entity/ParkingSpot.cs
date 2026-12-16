@@ -88,14 +88,17 @@ public class ParkingSpot
         Status = IsActive ? SpotStatus.Free : SpotStatus.Unavailable;
     }
 
-    /// <summary>Переводит занятое место в ожидание подтверждения и фиксирует время запроса.</summary>
+    /// <summary>
+    /// Переводит занятое место в ожидание подтверждения и фиксирует время запроса. Время обновляется каждую ночь, в
+    /// том числе когда место осталось «под вопросом» с прошлой ночи: по нему повтор той же полуночи не спрашивает снова.
+    /// </summary>
     public void MarkQuestioned(DateTimeOffset at)
     {
         if (Status is not (SpotStatus.Occupied or SpotStatus.Questioned))
             throw new InvalidOperationException("Запрос можно отправить для занятого места.");
 
         EnsureAtOrAfterOccupancy(at);
-        QuestionedAt ??= at;
+        QuestionedAt = at;
         Status = SpotStatus.Questioned;
     }
 

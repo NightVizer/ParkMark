@@ -30,6 +30,27 @@ public class BookingRepository : IBookingRepository
         return booking;
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Booking>> GetWaitingByParkingIdAsync(
+        Guid parkingId, CancellationToken cancellationToken = default)
+    {
+        return await _parkMarkDbContext.Bookings
+            .Where(x => x.ParkingId == parkingId
+                && (x.Status == BookingStatus.Active || x.Status == BookingStatus.ExtensionOffered))
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Booking>> GetAssignedByParkingIdAsync(
+        Guid parkingId, CancellationToken cancellationToken = default)
+    {
+        return await _parkMarkDbContext.Bookings
+            .Where(x => x.ParkingId == parkingId && x.Status == BookingStatus.Assigned)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task AddAsync(Booking booking, CancellationToken cancellationToken = default)
     {
         await _parkMarkDbContext.Bookings.AddAsync(booking, cancellationToken);

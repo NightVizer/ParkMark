@@ -1,0 +1,174 @@
+using ParkMark.Coordination.Accounts;
+using ParkMark.Coordination.ParkingActions;
+using ParkMark.Coordination.Tests.Infrastructure;
+using ParkMark.Models;
+using ParkMark.Models.Entity;
+
+namespace ParkMark.Coordination.Tests.ParkingActions;
+
+/// <summary>
+/// Проверяет карту парковки <see cref="IParkingMapCoordinator"/>: этажи и места, что подходит пользователю и что его,
+/// вместимость N, кого видит администратор и как выглядит скрытое закрепление.
+/// </summary>
+[Collection(PostgresCollection.Name)]
+public sealed class ParkingMapCoordinatorTests(PostgresDatabase database)
+{
+    /// <summary>
+    /// Проверяет, что карта показывает парковку, время сервера, этажи и места со статусом, признаком закрытия и
+    /// метками места кодом и подписью.
+    /// </summary>
+    [Fact]
+    public async Task MapShowsFloorsAndSpotsWithStatusClosureAndTags()
+    {
+        var disability = new ParkingSpot("A1", [SpotTag.Invalid]);
+        var charging = new ParkingSpot("A2", [SpotTag.ElectricVehicleCharging]);
+        var closed = new ParkingSpot("A3", initialStatus: SpotStatus.Unavailable);
+        await using var host = await CoordinationTestHost.StartAsync(
+            database, initialSpots: [disability, charging, closed]);
+        var user = await host.RegisterAsync("EMP001");
+        host.Time.Advance(TimeSpan.FromMinutes(7));
+
+        var result = await host.GetMapAsync(user.Id);
+
+        Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
+        var map = result.Data!;
+        Assert.Equal(host.ParkingId, map.ParkingId);
+        Assert.Equal(CoordinationTestHost.ParkingName, map.Name);
+        Assert.Equal(CoordinationTestHost.StartTime.AddMinutes(7), map.ServerTime);
+        var floor = Assert.Single(map.Floors);
+        Assert.Equal("0", floor.Number);
+        Assert.Equal(new[] { "A1", "A2", "A3" }, floor.Spots.Select(s => s.Number));
+        Assert.Equal(
+            new[] { new SpotPropertyView("Invalid", "Место для людей с инвалидностью") },
+            floor.Spots[0].Properties);
+        Assert.Equal(
+            new[] { new SpotPropertyView("ElectricVehicleCharging", "Зарядное место") },
+            floor.Spots[1].Properties);
+        Assert.Equal(SpotStatus.Free, floor.Spots[0].Status);
+        Assert.True(floor.Spots[0].IsActive);
+        Assert.Equal(SpotStatus.Unavailable, floor.Spots[2].Status);
+        Assert.False(floor.Spots[2].IsActive);
+    }
+
+    /// <summary>
+    /// Проверяет, что по каждому месту видно, подходит ли оно пользователю по меткам и свободно ли, а N — число
+    /// подходящих мест.
+    /// </summary>
+    [Fact]
+    public async Task MapShowsWhichSpotsSuitMeAndMyCapacity()
+    {
+        var disability = new ParkingSpot("A1", [SpotTag.Invalid]);
+        var charging = new ParkingSpot("A2", [SpotTag.ElectricVehicleCharging]);
+        var plain = new ParkingSpot("A3");
+        var closed = new ParkingSpot("A4", initialStatus: SpotStatus.Unavailable);
+        await using var host = await CoordinationTestHost.StartAsync(
+            database, initialSpots: [disability, charging, plain, closed]);
+        var user = await host.RegisterAsync("EMP001");
+        var disabled = await host.RegisterAsync("EMP002");
+        await host.CallAsync<IAccountCoordinator, ScenarioResult>(accounts =>
+            accounts.ChangeOwnTagAsync(disabled.Id, UserTag.Disability, enable: true, CancellationToken.None));
+        var other = await host.RegisterAsync("EMP003");
+        await host.OccupyAsync(other.Id, plain.Id);
+
+        var userMap = (await host.GetMapAsync(user.Id)).Data!;
+        var disabledMap = (await host.GetMapAsync(disabled.Id)).Data!;
+
+        Assert.Equal(new[] { false, true, false, false }, Suitability(userMap));
+        Assert.Equal(1, userMap.AvailableForMe);
+        Assert.Equal(new[] { true, true, false, false }, Suitability(disabledMap));
+        Assert.Equal(2, disabledMap.AvailableForMe);
+    }
+
+    /// <summary>Проверяет, что своё занятое место отмечено как моё и показано в моём состоянии.</summary>
+    [Fact]
+    public async Task MapShowsMyOccupiedSpot()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(database);
+        var user = await host.RegisterAsync("EMP001");
+        var spotId = await host.AddSpotAsync();
+        var otherSpotId = await host.AddSpotAsync();
+        await host.OccupyAsync(user.Id, spotId);
+
+        var map = (await host.GetMapAsync(user.Id)).Data!;
+
+        var spots = map.Floors.SelectMany(f => f.Spots).ToDictionary(s => s.Id);
+        Assert.True(spots[spotId].IsMine);
+        Assert.False(spots[otherSpotId].IsMine);
+        var mine = map.My.OccupiedSpot;
+        Assert.NotNull(mine);
+        Assert.Equal(spotId, mine.SpotId);
+        Assert.Equal("1-1", mine.Number);
+        Assert.Equal("1", mine.FloorNumber);
+        Assert.Equal(SpotStatus.Occupied, mine.Status);
+    }
+
+    /// <summary>Проверяет, что без занятого места моё состояние пустое.</summary>
+    [Fact]
+    public async Task MapWithoutOccupiedSpotShowsNoSpotOfMine()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(database);
+        var user = await host.RegisterAsync("EMP001");
+        await host.AddSpotAsync();
+
+        var map = (await host.GetMapAsync(user.Id)).Data!;
+
+        Assert.Null(map.My.OccupiedSpot);
+        Assert.DoesNotContain(map.Floors.SelectMany(f => f.Spots), s => s.IsMine);
+    }
+
+    /// <summary>Проверяет, что кто и с какого момента занимает место, видит администратор, а сотрудник — нет.</summary>
+    [Fact]
+    public async Task OnlyAdminSeesWhoOccupiesSpotAndSince()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(database);
+        var occupant = await host.RegisterAsync("EMP001", firstName: "Пётр", lastName: "Сидоров");
+        var employee = await host.RegisterAsync("EMP002");
+        var admin = await host.RegisterAsync("ADM001");
+        var spotId = await host.AddSpotAsync();
+        await host.OccupyAsync(occupant.Id, spotId);
+
+        var seenByAdmin = await host.GetSpotAsync(admin.Id, spotId);
+        var seenByEmployee = await host.GetSpotAsync(employee.Id, spotId);
+        var seenByOccupant = await host.GetSpotAsync(occupant.Id, spotId);
+
+        Assert.Equal(
+            new OccupantView(occupant.Id, "EMP001", "Сидоров Пётр", CoordinationTestHost.StartTime),
+            seenByAdmin.Occupant);
+        Assert.Null(seenByEmployee.Occupant);
+        Assert.Null(seenByOccupant.Occupant);
+        Assert.Equal(SpotStatus.Occupied, seenByEmployee.Status);
+    }
+
+    /// <summary>Проверяет, что место со скрытым закреплением чужой брони выглядит свободным и подходящим.</summary>
+    [Fact]
+    public async Task SpotWithHiddenHoldLooksFree()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(database);
+        var holder = await host.RegisterAsync("EMP001");
+        var user = await host.RegisterAsync("EMP002");
+        var spotId = await host.AddSpotAsync();
+        await host.AddBookingAsync(holder.Id, booking => booking.HoldSpot(spotId));
+
+        var map = (await host.GetMapAsync(user.Id)).Data!;
+
+        var spot = Assert.Single(map.Floors.SelectMany(f => f.Spots));
+        Assert.Equal(SpotStatus.Free, spot.Status);
+        Assert.True(spot.AvailableForMe);
+        Assert.Null(spot.Occupant);
+        Assert.Equal(1, map.AvailableForMe);
+    }
+
+    /// <summary>Проверяет, что карту пользователя, которого больше нет, не показывают.</summary>
+    [Fact]
+    public async Task MapOfMissingUserIsRefusedAsUnauthenticated()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(database);
+
+        var result = await host.GetMapAsync(Guid.NewGuid());
+
+        Assert.Equal(CoordinationErrorCodes.Unauthenticated, result.Error?.Code);
+    }
+
+    private static bool[] Suitability(ParkingMapView map) =>
+        map.Floors.SelectMany(f => f.Spots).OrderBy(s => s.Number).Select(s => s.AvailableForMe).ToArray();
+}

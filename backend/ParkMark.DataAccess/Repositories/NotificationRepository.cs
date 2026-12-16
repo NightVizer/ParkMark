@@ -82,6 +82,10 @@ public class NotificationRepository : INotificationRepository
         return _parkMarkDbContext.Notifications.CountAsync(x => x.UserId == userId && x.ReadAt == null, ct);
     }
 
+    /// <inheritdoc />
+    public Task<bool> ExistsByDedupKeyAsync(Guid userId, string dedupKey, CancellationToken ct = default) =>
+        _parkMarkDbContext.Notifications.AnyAsync(x => x.UserId == userId && x.DedupKey == dedupKey, ct);
+
     public async Task<IReadOnlyList<Notification>> GetByHistoryIdAsync(Guid historyId, CancellationToken ct = default)
     {
         var historyList = _parkMarkDbContext.Notifications.Where(x => x.HistoryId == historyId);

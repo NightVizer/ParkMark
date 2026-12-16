@@ -31,8 +31,8 @@ public class Booking
         Id = id;
     }
 
-    /// <summary>Создаёт активную бронь для пользователя на указанной парковке.</summary>
-    public Booking(Guid userId, Guid parkingId)
+    /// <summary>Создаёт активную бронь пользователя на указанной парковке со временем создания — временем сценария.</summary>
+    public Booking(Guid userId, Guid parkingId, DateTimeOffset createdAt)
     {
         if (userId == Guid.Empty)
             throw new ArgumentException("Нужен идентификатор пользователя.", nameof(userId));
@@ -42,7 +42,7 @@ public class Booking
         Id = Guid.NewGuid();
         UserId = userId;
         ParkingId = parkingId;
-        CreatedAt = DateTime.UtcNow;
+        CreatedAt = createdAt;
         Status = BookingStatus.Active;
     }
 
@@ -54,6 +54,18 @@ public class Booking
             throw new InvalidOperationException("Предварительно закрепить место можно только до прибытия.");
 
         HeldSpotId = spotId;
+    }
+
+    /// <summary>
+    /// Снимает скрытое закрепление ожидающей брони без смены статуса: бронь уходит в виртуальную очередь, время
+    /// создания и стадия ожидания сохраняются.
+    /// </summary>
+    public void ReleaseHold()
+    {
+        if (!IsPendingArrival)
+            throw new InvalidOperationException("Снять закрепление можно только до прибытия.");
+
+        HeldSpotId = null;
     }
 
     /// <summary>Возвращает идентификатор закреплённого места или <c>null</c>, если место не закреплено.</summary>

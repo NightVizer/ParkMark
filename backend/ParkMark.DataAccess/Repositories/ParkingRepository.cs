@@ -31,6 +31,16 @@ public class ParkingRepository : IParkingRepository
     }
 
     /// <inheritdoc />
+    public async Task LockAsync(Guid parkingId, CancellationToken ct = default)
+    {
+        if (_parkMarkDBContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Блокировка парковки берётся только в открытой транзакции.");
+
+        await _parkMarkDBContext.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM parking WHERE id = {parkingId} FOR UPDATE", ct);
+    }
+
+    /// <inheritdoc />
     public async Task<Parking?> GetByIdAsync(Guid parkingId, CancellationToken ct = default)
     {
         var parking = await _parkMarkDBContext.Parkings

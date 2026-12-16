@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="ParkMark.BusinessLogic.Tests/ParkMark.BusinessLogic.Tests.csproj" />
   <Project Path="ParkMark.BusinessLogic/ParkMark.BusinessLogic.csproj" />
+  <Project Path="ParkMark.Coordination.Tests/ParkMark.Coordination.Tests.csproj" />
   <Project Path="ParkMark.Coordination/ParkMark.Coordination.csproj" />
   <Project Path="ParkMark.DataAccess/ParkMark.DataAccess.csproj" />
   <Project Path="ParkMark.ExternalChannels/ParkMark.ExternalChannels.csproj" />
