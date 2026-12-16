@@ -27,7 +27,7 @@ public enum SpotStatus
     Free,
     Occupied,
     Unavailable,
-    Mutal,
+    Mutual,
     Questioned
 }
 

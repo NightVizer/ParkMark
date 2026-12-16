@@ -134,5 +134,5 @@ internal static class TestSpots
 
     /// <summary>Общее место вне учёта.</summary>
     public static SpotFacts Shared(string number = "A1") =>
-        new(ParkingId, new ParkingSpot(number, initialStatus: SpotStatus.Mutal), heldBookingId: null);
+        new(ParkingId, new ParkingSpot(number, initialStatus: SpotStatus.Mutual), heldBookingId: null);
 }
