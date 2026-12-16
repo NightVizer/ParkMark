@@ -142,7 +142,9 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
         foreach (var response in new[] { noToken, garbage, forged })
         {
             await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Unauthorized, "unauthenticated");
-            Assert.Contains(response.Headers.WwwAuthenticate, header => header.Scheme == "Bearer");
+            var challenge = Assert.Single(response.Headers.WwwAuthenticate);
+            Assert.Equal("Bearer", challenge.Scheme);
+            Assert.DoesNotContain("error_description", challenge.Parameter ?? string.Empty);
         }
     }
 

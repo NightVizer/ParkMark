@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using ParkMark.Input.Api.Results;
@@ -21,8 +22,9 @@ internal sealed class RateLimitingOptions
 
 /// <summary>
 /// Ограничение частоты операций, которые можно перебирать: проверка ID, вход, обновление токенов. Окно фиксированное,
-/// счётчик свой у каждой операции и каждого клиента: вошедшего — по ID пользователя, анонимного — по IP. Отказ —
-/// <c>429 too_many_requests</c> с <c>Retry-After</c>.
+/// счётчик свой у каждой операции и каждого клиента: у открытой операции (<c>[AllowAnonymous]</c>) — по IP, даже если
+/// в запросе есть access-токен, у закрытой — по ID пользователя. Отказ — <c>429 too_many_requests</c> с
+/// <c>Retry-After</c>, статус берётся из каталога ошибок.
 /// </summary>
 internal static class AuthRateLimit
 {
@@ -32,9 +34,10 @@ internal static class AuthRateLimit
     /// <summary>Регистрирует политику и ответ на отказ.</summary>
     public static IServiceCollection AddAuthRateLimit(this IServiceCollection services)
     {
+        ArgumentNullException.ThrowIfNull(services);
+
         services.AddRateLimiter(options =>
         {
-            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.AddPolicy(Policy, http =>
             {
                 var settings = http.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
@@ -55,7 +58,9 @@ internal static class AuthRateLimit
         var operation = http.GetEndpoint() is RouteEndpoint { RoutePattern.RawText: { } template }
             ? template
             : http.Request.Path.Value ?? string.Empty;
-        var client = http.User.FindFirst(SessionClaims.UserId)?.Value is { } userId
+        // Токен в открытой операции не меняет ключ: иначе токены разных пользователей умножали бы попытки с одного IP.
+        var anonymous = http.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+        var client = !anonymous && http.User.FindFirst(SessionClaims.UserId)?.Value is { } userId
             ? $"user:{userId}"
             : $"ip:{http.Connection.RemoteIpAddress}";
         return $"{operation}|{client}";

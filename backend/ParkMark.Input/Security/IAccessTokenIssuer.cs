@@ -6,7 +6,7 @@ using ParkMark.Models;
 namespace ParkMark.Input.Security;
 
 /// <summary>Access-токен и момент, когда он перестаёт действовать.</summary>
-public sealed record AccessToken(string Value, DateTimeOffset ExpiresAt);
+internal sealed record AccessToken(string Value, DateTimeOffset ExpiresAt);
 
 /// <summary>Выпускает access-токены.</summary>
 internal interface IAccessTokenIssuer
@@ -48,14 +48,4 @@ internal sealed class JwtAccessTokenIssuer(IOptions<JwtOptions> options, TimePro
         });
         return new AccessToken(token, expiresAt);
     }
-}
-
-/// <summary>Имена claims access-токена.</summary>
-internal static class SessionClaims
-{
-    /// <summary>ID пользователя.</summary>
-    public const string UserId = JwtRegisteredClaimNames.Sub;
-
-    /// <summary>Роль пользователя: имя значения <see cref="UserRole"/>.</summary>
-    public const string Role = "role";
 }

@@ -57,12 +57,15 @@ internal static class ApiSecurityRegistration
 
     /// <summary>
     /// Проверка access-токена: подпись, издатель, аудитория и срок по <see cref="TimeProvider"/> приложения без
-    /// допуска на сдвиг часов. Claims не переименовываются: <c>sub</c> и <c>role</c> остаются как в токене.
+    /// допуска на сдвиг часов. Claims не переименовываются: <c>sub</c> и <c>role</c> остаются как в токене. Причина
+    /// отказа в ответ не попадает.
     /// </summary>
     private static void ConfigureBearer(JwtBearerOptions bearer, IOptions<JwtOptions> options, TimeProvider time)
     {
         var jwt = options.Value;
         bearer.MapInboundClaims = false;
+        // В WWW-Authenticate только схема: причина отказа (подпись, срок) клиенту не сообщается.
+        bearer.IncludeErrorDetails = false;
         bearer.TokenValidationParameters = new TokenValidationParameters
         {
             ValidIssuer = jwt.Issuer,

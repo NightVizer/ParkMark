@@ -24,7 +24,7 @@ public interface ISessionTokens
 }
 
 /// <inheritdoc />
-internal sealed class SessionTokens(IAccessTokenIssuer accessTokens, ISessionCoordinator sessions) : ISessionTokens
+internal sealed class SessionTokens(IAccessTokenIssuer accessTokens, ISessionCoordinator coordinator) : ISessionTokens
 {
     private const int RefreshTokenBytes = 32;
 
@@ -32,7 +32,7 @@ internal sealed class SessionTokens(IAccessTokenIssuer accessTokens, ISessionCoo
     public async Task<TokenPairResponse> IssueAsync(Guid userId, UserRole role, CancellationToken ct)
     {
         var refreshToken = NewRefreshToken();
-        await sessions.StoreRefreshTokenAsync(userId, refreshToken, ct);
+        await coordinator.StoreRefreshTokenAsync(userId, refreshToken, ct);
         return Pair(accessTokens.Issue(userId, role), refreshToken);
     }
 
@@ -40,7 +40,7 @@ internal sealed class SessionTokens(IAccessTokenIssuer accessTokens, ISessionCoo
     public async Task<ScenarioResult<TokenPairResponse>> RefreshAsync(string refreshToken, CancellationToken ct)
     {
         var replacement = NewRefreshToken();
-        var rotated = await sessions.RotateRefreshTokenAsync(refreshToken, replacement, ct);
+        var rotated = await coordinator.RotateRefreshTokenAsync(refreshToken, replacement, ct);
         return rotated.Error is { } error
             ? ScenarioResult<TokenPairResponse>.Fail(error)
             : ScenarioResult<TokenPairResponse>.Ok(Pair(accessTokens.Issue(rotated.Data!.UserId, rotated.Data.Role), replacement));

@@ -21,25 +21,18 @@ internal static class EmptyErrorResponse
     public static async Task WriteAsync(StatusCodeContext context)
     {
         var http = context.HttpContext;
-        var problem = http.Response.StatusCode switch
+        var (code, errors) = http.Response.StatusCode switch
         {
-            StatusCodes.Status404NotFound when http.GetEndpoint() is null =>
-                Problems(http).Create(ApiErrorCatalog.RouteNotFound),
-            StatusCodes.Status405MethodNotAllowed =>
-                Problems(http).Create(ApiErrorCatalog.MethodNotAllowed),
-            StatusCodes.Status415UnsupportedMediaType =>
-                Problems(http).Create(CoordinationErrorCodes.ValidationFailed, UnreadableBody()),
-            _ => null
+            StatusCodes.Status404NotFound when http.GetEndpoint() is null => (ApiErrorCatalog.RouteNotFound, null),
+            StatusCodes.Status405MethodNotAllowed => (ApiErrorCatalog.MethodNotAllowed, null),
+            StatusCodes.Status415UnsupportedMediaType => (CoordinationErrorCodes.ValidationFailed, UnreadableBody()),
+            _ => ((string?)null, (IReadOnlyDictionary<string, string[]>?)null)
         };
-        if (problem is null)
+        if (code is null)
             return;
 
-        http.Response.StatusCode = problem.Status;
-        await http.Response.WriteAsJsonAsync(problem, options: null, IApiProblemFactory.MediaType, http.RequestAborted);
+        await ApiProblemWriter.WriteAsync(http, code, errors, http.RequestAborted);
     }
-
-    private static IApiProblemFactory Problems(HttpContext http) =>
-        http.RequestServices.GetRequiredService<IApiProblemFactory>();
 
     private static IReadOnlyDictionary<string, string[]> UnreadableBody()
     {

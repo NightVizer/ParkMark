@@ -9,9 +9,7 @@ namespace ParkMark.Input.Api.Diagnostics;
 /// <c>api.unhandled</c> с типом исключения; текст и стек журнал Utility пока не выводит (политика данных журнала
 /// отложена, <c>deferred/05</c>).
 /// </summary>
-internal sealed class ApiExceptionHandler(
-    IApiProblemFactory problems,
-    IAppLogger<ApiExceptionHandler> logger) : IExceptionHandler
+internal sealed class ApiExceptionHandler(IAppLogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
     /// <inheritdoc />
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
@@ -27,9 +25,7 @@ internal sealed class ApiExceptionHandler(
         if (httpContext.Response.HasStarted)
             return false;
 
-        var problem = problems.Create(ApiErrorCatalog.InternalError);
-        httpContext.Response.StatusCode = problem.Status;
-        await httpContext.Response.WriteAsJsonAsync(problem, options: null, IApiProblemFactory.MediaType, cancellationToken);
+        await ApiProblemWriter.WriteAsync(httpContext, ApiErrorCatalog.InternalError, ct: cancellationToken);
         return true;
     }
 }

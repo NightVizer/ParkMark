@@ -93,6 +93,30 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
         }
     }
 
+    /// <summary>
+    /// Открытые операции считаются по IP, даже если в запросе есть access-токен: токены разных пользователей не дают
+    /// лишних попыток входа.
+    /// </summary>
+    [Fact]
+    public async Task AccessTokensDoNotMultiplyAnonymousAttempts()
+    {
+        var (app, _) = application.WithFake<IAccountCoordinator>((_, _) =>
+            Task.FromResult(ScenarioResult<ProfileView>.Fail(CoordinationErrorCodes.InvalidCredentials)));
+        await using (app)
+        await using (var limited = app.WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}")))
+        {
+            var statuses = new List<HttpStatusCode>();
+            for (var attempt = 0; attempt <= Limit; attempt++)
+            {
+                using var client = limited.CreateAuthorizedClient();
+                using var response = await PostAsync(client, "/api/v1/auth/login", """{"login":"EMP001","password":"x"}""");
+                statuses.Add(response.StatusCode);
+            }
+
+            Assert.Equal(HttpStatusCode.TooManyRequests, statuses[^1]);
+        }
+    }
+
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, string body)
     {
         using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");

@@ -16,7 +16,7 @@ namespace ParkMark.Input.Api.Controllers;
 public sealed class AuthController(
     IAccountCoordinator accounts,
     ISessionCoordinator sessionCoordinator,
-    ISessionTokens sessions,
+    ISessionTokens sessionTokens,
     ICurrentUser user,
     IApiResponder responder) : ControllerBase
 {
@@ -75,7 +75,7 @@ public sealed class AuthController(
     [ApiErrors(StatusCodes.Status401Unauthorized, "invalid_refresh_token")]
     [ApiErrors(StatusCodes.Status429TooManyRequests, "too_many_requests")]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request, CancellationToken ct) =>
-        responder.Ok(await sessions.RefreshAsync(request.RefreshToken, ct), pair => pair);
+        responder.Ok(await sessionTokens.RefreshAsync(request.RefreshToken, ct), pair => pair);
 
     /// <summary>Завершает сеанс: отзывает refresh-токен и push-подписку устройства.</summary>
     [HttpPost("logout")]
@@ -99,7 +99,7 @@ public sealed class AuthController(
             return responder.Problem(error);
 
         var profile = result.Data!;
-        var tokens = await sessions.IssueAsync(profile.Id, profile.Role, ct);
+        var tokens = await sessionTokens.IssueAsync(profile.Id, profile.Role, ct);
         return StatusCode(status, new AuthResponse { Profile = AccountMapping.ToResponse(profile), Tokens = tokens });
     }
 }
