@@ -21,9 +21,19 @@ public sealed class ContractApplication : WebApplicationFactory<Program>
 /// <summary>Настройки приложения, общие для всех тестов входного слоя.</summary>
 internal static class TestSettings
 {
-    /// <summary>Настройки, без которых приложение не стартует; запуск по времени в тестах выключен.</summary>
+    /// <summary>Адрес клиента, которому CORS разрешает запросы.</summary>
+    public const string ClientOrigin = "https://client.parkmark.test";
+
+    /// <summary>
+    /// Настройки, без которых приложение не стартует: ключ подписи access-токенов (в тестах — постоянный, в работе —
+    /// только из секретов) и адрес клиента. Запуск по времени в тестах выключен, лимит частоты не мешает тестам с
+    /// многими запросами в одном приложении.
+    /// </summary>
     public static IReadOnlyDictionary<string, string> Defaults { get; } = new Dictionary<string, string>
     {
-        ["TimeTriggers:Enabled"] = "false"
+        ["TimeTriggers:Enabled"] = "false",
+        ["Jwt:SigningKey"] = "parkmark-test-signing-key-256-bits-minimum!",
+        ["Cors:AllowedOrigins:0"] = ClientOrigin,
+        ["RateLimiting:PermitLimit"] = "10000"
     };
 }

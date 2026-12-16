@@ -7,7 +7,9 @@ internal static class InputPipeline
 {
     /// <summary>
     /// Выстраивает конвейер: выбор маршрута (чтобы журнал знал операцию), журнал запроса, обработчик исключений,
-    /// ошибки маршрута и тела не в JSON в формате ApiProblem, документ OpenAPI с Swagger UI и контроллеры.
+    /// ошибки маршрута и тела не в JSON в формате ApiProblem, CORS, аутентификация, ограничение частоты (после
+    /// аутентификации, чтобы считать вошедших по пользователю), авторизация, документ OpenAPI с Swagger UI и
+    /// контроллеры.
     /// </summary>
     public static WebApplication UseInput(this WebApplication app)
     {
@@ -17,6 +19,10 @@ internal static class InputPipeline
         app.UseMiddleware<RequestLogContextMiddleware>();
         app.UseExceptionHandler();
         app.UseStatusCodePages(EmptyErrorResponse.WriteAsync);
+        app.UseCors();
+        app.UseAuthentication();
+        app.UseRateLimiter();
+        app.UseAuthorization();
 
         app.MapOpenApi();
         app.UseSwaggerUI(options =>
@@ -25,7 +31,8 @@ internal static class InputPipeline
             options.SwaggerEndpoint("../openapi/v1.json", "ParkMark API v1");
         });
 
-        app.MapControllers();
+        // Политика по умолчанию — вошедший пользователь; открытые операции помечены [AllowAnonymous].
+        app.MapControllers().RequireAuthorization();
         return app;
     }
 }

@@ -1,20 +1,26 @@
 using Microsoft.AspNetCore.Mvc;
+using ParkMark.Coordination.Accounts;
 using ParkMark.Input.Api.Contracts;
+using ParkMark.Input.Api.Mapping;
 using ParkMark.Input.Api.OpenApi;
+using ParkMark.Input.Api.Results;
+using ParkMark.Input.Security;
 
 namespace ParkMark.Input.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/me")]
-public sealed class ProfileController : ControllerBase
+public sealed class ProfileController(
+    IAccountCoordinator accounts,
+    ICurrentUser user,
+    IApiResponder responder) : ControllerBase
 {
-    /// <summary>Заглушка получения профиля текущего пользователя. Возвращает <c>501</c>.</summary>
+    /// <summary>Возвращает профиль текущего пользователя с ролью и метками.</summary>
     [HttpGet]
     [EndpointSummary("Получить текущий профиль")]
     [ProducesResponseType<ProfileResponse>(StatusCodes.Status200OK, "application/json")]
-    [ApiStub]
-    public IActionResult Get() =>
-        StatusCode(StatusCodes.Status501NotImplemented);
+    public async Task<IActionResult> Get(CancellationToken ct) =>
+        responder.Ok(await accounts.GetProfileAsync(user.UserId, ct), AccountMapping.ToResponse);
 
     /// <summary>Заглушка смены пароля и выдачи новой пары токенов. Возвращает <c>501</c>.</summary>
     [HttpPut("password")]

@@ -13,6 +13,12 @@ public interface IApiResponder
     /// <summary>Успех — <c>204</c> без тела, отказ — ошибка по коду сценария.</summary>
     IActionResult NoContent(ScenarioResult result);
 
+    /// <summary>Успех — <c>200</c> с DTO из данных сценария, отказ — ошибка по коду сценария.</summary>
+    IActionResult Ok<TView, TBody>(ScenarioResult<TView> result, Func<TView, TBody> map);
+
+    /// <summary>Отказ сценария: ошибка по его коду, при «Мест нет» — с адресом запасной парковки.</summary>
+    IActionResult Problem(ScenarioError error);
+
     /// <summary>Ошибка по коду с необязательными ошибками полей.</summary>
     IActionResult Problem(string code, IReadOnlyDictionary<string, string[]>? errors = null);
 }
@@ -24,15 +30,27 @@ internal sealed class ApiResponder(IApiProblemFactory problems) : IApiResponder
     public IActionResult NoContent(ScenarioResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        return result.Error is { } error ? Denied(error) : new NoContentResult();
+        return result.Error is { } error ? Problem(error) : new NoContentResult();
+    }
+
+    /// <inheritdoc />
+    public IActionResult Ok<TView, TBody>(ScenarioResult<TView> result, Func<TView, TBody> map)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(map);
+        return result.Error is { } error ? Problem(error) : new OkObjectResult(map(result.Data!));
+    }
+
+    /// <inheritdoc />
+    public IActionResult Problem(ScenarioError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return ToResult(problems.Create(error.Code, alternativeAddress: error.AlternativeAddress));
     }
 
     /// <inheritdoc />
     public IActionResult Problem(string code, IReadOnlyDictionary<string, string[]>? errors = null) =>
         ToResult(problems.Create(code, errors));
-
-    private IActionResult Denied(ScenarioError error) =>
-        ToResult(problems.Create(error.Code, alternativeAddress: error.AlternativeAddress));
 
     private static ObjectResult ToResult(ApiProblem problem) =>
         new(problem)

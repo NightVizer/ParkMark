@@ -62,8 +62,22 @@ public sealed record ProfileResponse
     public required string FirstName { get; init; }
     public required string LastName { get; init; }
     public string? MiddleName { get; init; }
-    public required string Role { get; init; }
-    public required string[] Tags { get; init; }
+    public required UserRoleDto Role { get; init; }
+    public required UserTagDto[] Tags { get; init; }
+}
+
+/// <summary>Роль пользователя в контракте. По сети — имя значения строкой.</summary>
+public enum UserRoleDto
+{
+    Employee,
+    Admin
+}
+
+/// <summary>Метка пользователя в контракте. По сети — имя значения строкой.</summary>
+public enum UserTagDto
+{
+    Disability,
+    ElectricVehicle
 }
 
 public sealed record AuthResponse

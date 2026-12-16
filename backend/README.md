@@ -3,13 +3,25 @@
 Для запуска контракта API нужен .NET 10 SDK. Откройте [ParkMark.slnx](ParkMark.slnx) в Visual Studio и запустите `ParkMark.Input` или выполните из каталога `backend`:
 
 ```bash
+dotnet user-secrets set "Jwt:SigningKey" "<случайная строка не короче 32 символов>" --project ParkMark.Input
 dotnet run --project ParkMark.Input
 ```
+
+Без ключа подписи access-токенов (`Jwt:SigningKey`, не короче 256 бит в UTF-8) приложение не стартует. Ключ хранится только в user-secrets или переменной окружения `Jwt__SigningKey`, не в `appsettings`.
 
 - [Swagger UI](http://localhost:5118/swagger)
 - [Документ OpenAPI](http://localhost:5118/openapi/v1.json)
 
-HTTP-контракт публикует 40 операций. Входной слой подключён к координации для `POST /api/v1/auth/identify`, остальные обработчики пока возвращают `501 Not Implemented`. Любая ошибка приходит в формате `ApiProblem` с `traceId`, включая неизвестный путь (`404 route_not_found`) и неподдерживаемый метод (`405 method_not_allowed`); тот же ID есть в заголовке `X-Trace-Id` любого ответа и в журнале. Push и сигнал карты пока только пишутся в журнал. Для операций с БД нужны `ConnectionStrings:ParkMark` и `Coordination:ParkingId`.
+HTTP-контракт публикует 40 операций. Входной слой подключён к координации для проверки ID, регистрации, входа, обмена refresh-токена, выхода (`/api/v1/auth/*`) и `GET /api/v1/me`, остальные обработчики пока возвращают `501 Not Implemented`. Операции, кроме проверки ID, регистрации, входа и обмена токена, требуют access-токен в заголовке `Authorization: Bearer`; без него или с истёкшим токеном — `401 unauthenticated`. Любая ошибка приходит в формате `ApiProblem` с `traceId`, включая неизвестный путь (`404 route_not_found`) и неподдерживаемый метод (`405 method_not_allowed`); тот же ID есть в заголовке `X-Trace-Id` любого ответа и в журнале. Push и сигнал карты пока только пишутся в журнал. Для операций с БД нужны `ConnectionStrings:ParkMark` и `Coordination:ParkingId`.
+
+Прочие настройки безопасности:
+
+| Ключ | По умолчанию | Что задаёт |
+| --- | --- | --- |
+| `Jwt:Issuer`, `Jwt:Audience` | `ParkMark` | издатель и аудитория access-токена |
+| `Jwt:AccessTokenLifetime` | `00:15:00` | срок access-токена |
+| `Cors:AllowedOrigins` | пусто | адреса клиента, которым браузер разрешает запросы; в разработке фронтенд ходит через прокси Vite, и CORS не нужен |
+| `RateLimiting:PermitLimit`, `RateLimiting:Window` | `20`, `00:01:00` | сколько попыток проверки ID, входа и обмена токена разрешено одному клиенту за окно у каждой операции; сверх — `429 too_many_requests` с `Retry-After` |
 
 Для работы с БД укажите `ConnectionStrings:ParkMark`, например переменной окружения `ConnectionStrings__ParkMark`. Конфигурация чтения строки подключения выполняется при создании контекста, поэтому для просмотра OpenAPI сервер PostgreSQL не требуется.
 

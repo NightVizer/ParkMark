@@ -18,13 +18,17 @@ internal static class ApiPlatformRegistration
         ArgumentNullException.ThrowIfNull(services);
 
         services.ConfigureHttpJsonOptions(options =>
-            options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
+        {
+            options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+            options.SerializerOptions.Converters.Add(StrictEnums());
+        });
 
         services.AddControllers(options => options.Filters.AddService<RequestValidationFilter>())
             .AddJsonOptions(options =>
             {
                 var json = options.JsonSerializerOptions;
                 json.NumberHandling = JsonNumberHandling.Strict;
+                json.Converters.Add(StrictEnums());
                 json.TypeInfoResolver = (json.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver())
                     .WithAddedModifier(RequiredMembers.TrackPresence);
             })
@@ -51,4 +55,7 @@ internal static class ApiPlatformRegistration
         services.TryAddScoped<RequestValidationFilter>();
         return services;
     }
+
+    /// <summary>Перечисления по сети — имена значений строкой; числа вместо имён не принимаются.</summary>
+    private static JsonStringEnumConverter StrictEnums() => new(namingPolicy: null, allowIntegerValues: false);
 }

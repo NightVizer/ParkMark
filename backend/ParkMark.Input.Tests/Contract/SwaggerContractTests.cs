@@ -110,6 +110,63 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(["open", "resolved"], schema.GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
     }
 
+    /// <summary>
+    /// Операции входа и сеанса подключены: ответа <c>501</c> нет; регистрация объявляет <c>409 login_taken</c>,
+    /// проверка ID — <c>429</c>; выход и профиль требуют access-токен, остальные — нет.
+    /// </summary>
+    [Theory]
+    [InlineData("/api/v1/auth/register", "post", false)]
+    [InlineData("/api/v1/auth/login", "post", false)]
+    [InlineData("/api/v1/auth/refresh", "post", false)]
+    [InlineData("/api/v1/auth/logout", "post", true)]
+    [InlineData("/api/v1/me", "get", true)]
+    public async Task SessionOperationsAreConnected(string path, string method, bool secured)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
+
+        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
+        Assert.Equal(secured, operation.TryGetProperty("security", out _));
+    }
+
+    /// <summary>Коды, которые операции входа реально возвращают, объявлены в документе.</summary>
+    [Theory]
+    [InlineData("/api/v1/auth/register", "409", "login_taken")]
+    [InlineData("/api/v1/auth/identify", "429", "too_many_requests")]
+    [InlineData("/api/v1/auth/login", "429", "too_many_requests")]
+    [InlineData("/api/v1/auth/refresh", "429", "too_many_requests")]
+    public async Task ReturnedErrorCodesAreDeclared(string path, string status, string code)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var response = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty("post")
+            .GetProperty("responses").GetProperty(status);
+
+        Assert.Contains($"`{code}`", response.GetProperty("description").GetString());
+    }
+
+    /// <summary>Роль и метки профиля — строковые перечисления с именами значений модели.</summary>
+    [Fact]
+    public async Task ProfileRoleAndTagsAreStringEnums()
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var properties = schemas.GetProperty("ProfileResponse").GetProperty("properties");
+
+        Assert.Equal(["Employee", "Admin"], EnumValues(schemas, properties.GetProperty("role")));
+        Assert.Equal(["Disability", "ElectricVehicle"], EnumValues(schemas, properties.GetProperty("tags").GetProperty("items")));
+    }
+
+    private static IEnumerable<string?> EnumValues(JsonElement schemas, JsonElement schema)
+    {
+        if (schema.TryGetProperty("$ref", out var reference))
+            schema = schemas.GetProperty(reference.GetString()!.Split('/')[^1]);
+        Assert.Equal("string", schema.GetProperty("type").GetString());
+        return schema.GetProperty("enum").EnumerateArray().Select(value => value.GetString()).ToArray();
+    }
+
     /// <summary>Запрашивает документ OpenAPI у тестового приложения и разбирает его как JSON.</summary>
     private static async Task<JsonDocument> GetOpenApiAsync(HttpClient client) =>
         JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));

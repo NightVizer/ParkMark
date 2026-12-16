@@ -1,0 +1,101 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using ParkMark.Coordination;
+using ParkMark.Coordination.Accounts;
+using ParkMark.Input.Tests.Infrastructure;
+
+namespace ParkMark.Input.Tests.Http;
+
+/// <summary>
+/// Перебор паролей, ID сотрудников и refresh-токенов упирается в ограничение частоты: N+1 попытка в окне —
+/// <c>429 too_many_requests</c> с <c>Retry-After</c>, а сценарий не вызывается.
+/// </summary>
+public sealed class RateLimitTests(ContractApplication application) : IClassFixture<ContractApplication>
+{
+    private const int Limit = 3;
+
+    /// <summary>Попытки сверх лимита отклоняются до сценария.</summary>
+    [Theory]
+    [InlineData("/api/v1/auth/login", """{"login":"EMP001","password":"Wrong#Pass1"}""")]
+    [InlineData("/api/v1/auth/identify", """{"employeeId":"EMP001"}""")]
+    public async Task AttemptOverTheLimitIsTooManyRequests(string path, string body)
+    {
+        var (app, fake) = application.WithFake<IAccountCoordinator>(
+            (method, _) => method.ReturnType == typeof(Task<ScenarioResult>)
+                ? Task.FromResult(ScenarioResult.Fail(CoordinationErrorCodes.EmployeeNotFound))
+                : Task.FromResult(ScenarioResult<ProfileView>.Fail(CoordinationErrorCodes.InvalidCredentials)));
+        await using (app)
+        await using (var limited = app.WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}")))
+        {
+            using var client = limited.CreateClient();
+
+            for (var attempt = 0; attempt < Limit; attempt++)
+            {
+                using var allowed = await PostAsync(client, path, body);
+                Assert.NotEqual(HttpStatusCode.TooManyRequests, allowed.StatusCode);
+            }
+
+            using var rejected = await PostAsync(client, path, body);
+
+            await ApiProblemAssert.ReadAsync(rejected, HttpStatusCode.TooManyRequests, "too_many_requests");
+            var retryAfter = rejected.Headers.RetryAfter?.Delta;
+            Assert.NotNull(retryAfter);
+            Assert.InRange(retryAfter.Value, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
+            Assert.Equal(Limit, fake.Calls.Count);
+        }
+    }
+
+    /// <summary>Обмен refresh-токена тоже ограничен.</summary>
+    [Fact]
+    public async Task RefreshOverTheLimitIsTooManyRequests()
+    {
+        var (app, fake) = application.WithFake<ISessionCoordinator>((_, _) =>
+            Task.FromResult(ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.InvalidRefreshToken)));
+        await using (app)
+        await using (var limited = app.WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}")))
+        {
+            using var client = limited.CreateClient();
+
+            for (var attempt = 0; attempt < Limit; attempt++)
+            {
+                using var allowed = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "stolen" });
+                await ApiProblemAssert.ReadAsync(allowed, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+            }
+
+            using var rejected = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "stolen" });
+
+            await ApiProblemAssert.ReadAsync(rejected, HttpStatusCode.TooManyRequests, "too_many_requests");
+            Assert.NotNull(rejected.Headers.RetryAfter?.Delta);
+            Assert.Equal(Limit, fake.Calls.Count);
+        }
+    }
+
+    /// <summary>Счётчик у каждой операции свой: исчерпанный вход не мешает проверке ID.</summary>
+    [Fact]
+    public async Task OperationsAreCountedSeparately()
+    {
+        var (app, _) = application.WithFake<IAccountCoordinator>(
+            (method, _) => method.ReturnType == typeof(Task<ScenarioResult>)
+                ? Task.FromResult(ScenarioResult.Ok())
+                : Task.FromResult(ScenarioResult<ProfileView>.Fail(CoordinationErrorCodes.InvalidCredentials)));
+        await using (app)
+        await using (var limited = app.WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:PermitLimit", "1")))
+        {
+            using var client = limited.CreateClient();
+            using var login = await PostAsync(client, "/api/v1/auth/login", """{"login":"EMP001","password":"x"}""");
+            using var loginAgain = await PostAsync(client, "/api/v1/auth/login", """{"login":"EMP001","password":"x"}""");
+
+            using var identify = await PostAsync(client, "/api/v1/auth/identify", """{"employeeId":"EMP001"}""");
+
+            Assert.Equal(HttpStatusCode.TooManyRequests, loginAgain.StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, identify.StatusCode);
+        }
+    }
+
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, string body)
+    {
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        return await client.PostAsync(path, content);
+    }
+}

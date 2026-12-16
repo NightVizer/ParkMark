@@ -113,7 +113,7 @@ public sealed class ValidationTests(ContractApplication application) : IClassFix
                "spotId":"6f9619ff-8b86-d011-b42d-00cf4fc964fe","deviceCreatedAt":"2026-12-14T06:05:00Z"}
             ]}
             """;
-        using var client = application.CreateClient();
+        using var client = application.CreateAuthorizedClient();
 
         using var response = await PostJsonAsync(client, "/api/v1/offline-sync", body);
 
@@ -126,13 +126,31 @@ public sealed class ValidationTests(ContractApplication application) : IClassFix
     [Fact]
     public async Task MalformedRouteGuidIsValidationFailure()
     {
-        using var client = application.CreateClient();
+        using var client = application.CreateAuthorizedClient();
 
         using var response = await client.GetAsync("/api/v1/notifications/not-a-guid");
 
         var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "validation_failed");
         var errors = Assert.IsType<Dictionary<string, string[]>>(problem.Errors);
         Assert.Equal(["notificationId"], errors.Keys);
+    }
+
+    /// <summary>
+    /// Перечисление в теле — только имя значения: число или неизвестное имя дают <c>400 validation_failed</c> по
+    /// пути поля.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"reason":"Проверка","correction":2}""")]
+    [InlineData("""{"reason":"Проверка","correction":"Demolish"}""")]
+    public async Task EnumValueMustBeKnownName(string body)
+    {
+        using var client = application.CreateAuthorizedClient(ParkMark.Models.UserRole.Admin);
+
+        using var response = await PostJsonAsync(
+            client, "/api/v1/admin/conflicts/6f9619ff-8b86-d011-b42d-00cf4fc964ff/resolve", body);
+
+        var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "validation_failed");
+        Assert.Equal(["correction"], Assert.IsType<Dictionary<string, string[]>>(problem.Errors).Keys);
     }
 
     private static async Task<HttpResponseMessage> PostJsonAsync(HttpClient client, string path, string body)

@@ -37,8 +37,8 @@ internal static class HttpContractDocumentation
             typeof(ApiProblem), cancellationToken: cancellationToken);
         document.AddComponent(nameof(ApiProblem), problemSchema);
 
-        DescribeStringEnum(document, nameof(ConflictState));
-        DescribeStringEnum(document, nameof(AdminActionKind));
+        foreach (var schema in document.Components.Schemas?.Values.OfType<OpenApiSchema>() ?? [])
+            DescribeStringEnum(schema);
     }
 
     /// <summary>Дополняет описание операции требованиями к доступу, форматом запроса и ответами об ошибках.</summary>
@@ -118,15 +118,17 @@ internal static class HttpContractDocumentation
         codes.Add(code);
     }
 
-    /// <summary>Описывает компонент перечисления как набор строковых значений без <c>null</c>.</summary>
-    private static void DescribeStringEnum(OpenApiDocument document, string name)
+    /// <summary>
+    /// Описывает компонент перечисления как набор строковых значений без <c>null</c>: перечисления контракта по сети —
+    /// строки.
+    /// </summary>
+    private static void DescribeStringEnum(OpenApiSchema schema)
     {
-        if (document.Components?.Schemas?.TryGetValue(name, out var component) == true &&
-            component is OpenApiSchema { Enum: { } values } schema)
-        {
-            // Nullable enum properties carry their own null alternative to this component.
-            schema.Type = JsonSchemaType.String;
-            schema.Enum = values.Where(value => value is not null).ToList();
-        }
+        if (schema.Enum is not { } values)
+            return;
+
+        // Nullable enum properties carry their own null alternative to this component.
+        schema.Type = JsonSchemaType.String;
+        schema.Enum = values.Where(value => value is not null).ToList();
     }
 }

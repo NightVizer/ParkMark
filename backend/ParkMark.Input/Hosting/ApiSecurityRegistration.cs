@@ -1,0 +1,83 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using ParkMark.Input.Api.Diagnostics;
+using ParkMark.Input.Security;
+
+namespace ParkMark.Input.Hosting;
+
+/// <summary>Безопасность: access-токены, сеанс, текущий пользователь, отказы доступа, ограничение частоты и CORS.</summary>
+internal static class ApiSecurityRegistration
+{
+    /// <summary>Регистрирует безопасность входного слоя. Неверные настройки не дают приложению стартовать.</summary>
+    public static IServiceCollection AddApiSecurity(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .Validate(jwt => jwt.HasStrongSigningKey(),
+                $"Jwt:SigningKey не задан или короче {JwtOptions.MinimumSigningKeyBytes * 8} бит. Задайте его в user-secrets или переменной окружения Jwt__SigningKey.")
+            .Validate(jwt => !string.IsNullOrWhiteSpace(jwt.Issuer) && !string.IsNullOrWhiteSpace(jwt.Audience),
+                "Jwt:Issuer и Jwt:Audience не должны быть пустыми.")
+            .Validate(jwt => jwt.AccessTokenLifetime > TimeSpan.Zero, "Jwt:AccessTokenLifetime должен быть больше нуля.")
+            .ValidateOnStart();
+        services.AddOptions<RateLimitingOptions>()
+            .Bind(configuration.GetSection(RateLimitingOptions.SectionName))
+            .Validate(limit => limit.PermitLimit > 0 && limit.Window > TimeSpan.Zero,
+                "RateLimiting:PermitLimit и RateLimiting:Window должны быть больше нуля.")
+            .ValidateOnStart();
+        services.AddOptions<ClientCorsOptions>().Bind(configuration.GetSection(ClientCorsOptions.SectionName));
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtOptions>, TimeProvider>(ConfigureBearer);
+        services.AddAuthorization();
+        services.Replace(ServiceDescriptor.Singleton<IAuthorizationMiddlewareResultHandler, ApiAuthorizationResultHandler>());
+
+        services.AddCors();
+        services.AddOptions<CorsOptions>().Configure<IOptions<ClientCorsOptions>>((cors, client) =>
+            cors.AddDefaultPolicy(policy => policy
+                .WithOrigins(client.Value.AllowedOrigins)
+                .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
+                .WithHeaders("Authorization", "Content-Type", "traceparent")
+                .WithExposedHeaders(RequestLogContextMiddleware.TraceIdHeader, "Retry-After")));
+
+        services.AddAuthRateLimit();
+
+        services.TryAddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
+        services.TryAddScoped<ISessionTokens, SessionTokens>();
+        services.TryAddScoped<ICurrentUser, ClaimsCurrentUser>();
+        return services;
+    }
+
+    /// <summary>
+    /// Проверка access-токена: подпись, издатель, аудитория и срок по <see cref="TimeProvider"/> приложения без
+    /// допуска на сдвиг часов. Claims не переименовываются: <c>sub</c> и <c>role</c> остаются как в токене.
+    /// </summary>
+    private static void ConfigureBearer(JwtBearerOptions bearer, IOptions<JwtOptions> options, TimeProvider time)
+    {
+        var jwt = options.Value;
+        bearer.MapInboundClaims = false;
+        bearer.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = jwt.Issuer,
+            ValidAudience = jwt.Audience,
+            IssuerSigningKey = jwt.CreateSigningKey(),
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            RequireExpirationTime = true,
+            ClockSkew = TimeSpan.Zero,
+            NameClaimType = SessionClaims.UserId,
+            RoleClaimType = SessionClaims.Role,
+            LifetimeValidator = (notBefore, expires, _, _) =>
+            {
+                var now = time.GetUtcNow().UtcDateTime;
+                return expires is { } until && now < until && (notBefore is not { } from || from <= now);
+            }
+        };
+    }
+}

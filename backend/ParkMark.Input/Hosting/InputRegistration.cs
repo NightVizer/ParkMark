@@ -20,6 +20,7 @@ internal static class InputRegistration
         return services
             .AddLayers(configuration)
             .AddApiPlatform()
+            .AddApiSecurity(configuration)
             .AddTemporaryChannels();
     }
 
