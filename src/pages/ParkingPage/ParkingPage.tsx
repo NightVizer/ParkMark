@@ -3,7 +3,6 @@ import { ParkingPlaceholder } from '@/components/ParkingPlaceholder/ParkingPlace
 import { ParkingActions } from '@/components/ParkingActions/ParkingActions'
 import { ParkingDialogs } from '@/components/ParkingDialogs/ParkingDialogs'
 import { ParkingDemoControls } from '@/components/ParkingDemoControls/ParkingDemoControls'
-import { notifications } from '@/components/NotificationCard/notifications'
 import { useProfile } from '@/hooks/useProfile'
 import type { Profile } from '@/entities/profile'
 import { Button } from '@/UI/Button/Button'
@@ -18,7 +17,7 @@ export function ParkingPage({ demo = false }: { demo?: boolean }) {
   if (!profile)
     return (
       <main className={styles.page}>
-        <ParkingHeader hasUnread={false} />
+        <ParkingHeader />
         {error ? (
           <>
             <p role="alert">{error}</p>
@@ -60,7 +59,7 @@ function ParkingContent({
   const freshness = useDataFreshness(updatedAt)
   return (
     <main className={styles.page}>
-      <ParkingHeader hasUnread={notifications.some((notification) => notification.unread)} />
+      <ParkingHeader />
       <Select
         label="Этаж парковки"
         hideLabel
