@@ -19,7 +19,7 @@ public sealed record ConflictResponse
 {
     public required Guid HistoryId { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
-    public required string Action { get; init; }
+    public required OccupancyActionDto Action { get; init; }
     public required SpotRefDto Spot { get; init; }
     public UserSummaryResponse? User { get; init; }
     public required bool Resolved { get; init; }

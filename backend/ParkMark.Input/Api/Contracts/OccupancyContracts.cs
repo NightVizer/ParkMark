@@ -32,7 +32,7 @@ public sealed record OfflineEventDto
 {
     public required Guid ClientEventId { get; init; }
     public required int Sequence { get; init; }
-    public required string Action { get; init; }
+    public required OccupancyActionDto Action { get; init; }
     public required Guid SpotId { get; init; }
     public required DateTimeOffset DeviceCreatedAt { get; init; }
 }
@@ -56,4 +56,11 @@ public enum SyncResultDto
     Accepted,
     Rejected,
     Conflict
+}
+
+/// <summary>Действие офлайн-события и конфликта в контракте: «Занял» или «Освободить». По сети — имя значения строкой.</summary>
+public enum OccupancyActionDto
+{
+    Occupy,
+    Release
 }

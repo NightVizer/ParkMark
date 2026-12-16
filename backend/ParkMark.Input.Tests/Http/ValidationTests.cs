@@ -153,6 +153,37 @@ public sealed class ValidationTests(ContractApplication application) : IClassFix
         Assert.Equal(["correction"], Assert.IsType<Dictionary<string, string[]>>(problem.Errors).Keys);
     }
 
+    /// <summary>
+    /// Неизвестное или числовое <c>action</c> элемента офлайн-пакета — <c>400 validation_failed</c> с путём этого
+    /// элемента; пакет не уходит в координацию.
+    /// </summary>
+    [Theory]
+    [InlineData("\"Park\"")]
+    [InlineData("1")]
+    public async Task UnknownOfflineActionIsReportedWithElementPath(string action)
+    {
+        var body = $$"""
+            {"events":[
+              {"clientEventId":"6f9619ff-8b86-d011-b42d-00cf4fc964ff","sequence":1,"action":"Occupy",
+               "spotId":"6f9619ff-8b86-d011-b42d-00cf4fc964fe","deviceCreatedAt":"2026-12-14T06:00:00Z"},
+              {"clientEventId":"6f9619ff-8b86-d011-b42d-00cf4fc964fd","sequence":2,"action":{{action}},
+               "spotId":"6f9619ff-8b86-d011-b42d-00cf4fc964fe","deviceCreatedAt":"2026-12-14T06:05:00Z"}
+            ]}
+            """;
+        var (app, fake) = application.WithFake<ParkMark.Coordination.Offline.IOfflineSyncCoordinator>(
+            (method, _) => throw new InvalidOperationException($"Вызов {method.Name} не ожидался."));
+        using (app)
+        {
+            using var client = app.CreateAuthorizedClient();
+
+            using var response = await PostJsonAsync(client, "/api/v1/offline-sync", body);
+
+            var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "validation_failed");
+            Assert.Equal(["events[1].action"], Assert.IsType<Dictionary<string, string[]>>(problem.Errors).Keys);
+            Assert.Empty(fake.Calls);
+        }
+    }
+
     private static async Task<HttpResponseMessage> PostJsonAsync(HttpClient client, string path, string body)
     {
         using var content = new StringContent(body, Encoding.UTF8, "application/json");

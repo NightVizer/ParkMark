@@ -20,7 +20,7 @@ internal static class HttpContractDocumentation
         document.Info.Title = "ParkMark API";
         document.Info.Version = "v1";
         document.Info.Description =
-            "HTTP-контракт ParkMark. Дата и время передаются в UTC. Вызовы заглушек возвращают 501. " +
+            "HTTP-контракт ParkMark. Дата и время передаются в UTC. " +
             "Ошибки приходят в формате ApiProblem. Неизвестный путь — `404 route_not_found`, " +
             "известный путь с другим методом — `405 method_not_allowed` с заголовком Allow.";
 

@@ -352,6 +352,72 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(["Booking", "OccupancyEvent", "AdminAction"], EnumValues(schemas, properties.GetProperty("detailKind")));
     }
 
+    /// <summary>Офлайн-пакет и разбор конфликтов подключены: ответа <c>501</c> нет, все требуют access-токен.</summary>
+    [Theory]
+    [InlineData("/api/v1/offline-sync", "post")]
+    [InlineData("/api/v1/admin/conflicts", "get")]
+    [InlineData("/api/v1/admin/conflicts/{historyId}/resolve", "post")]
+    public async Task OfflineAndConflictOperationsAreConnected(string path, string method)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
+
+        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
+        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
+    }
+
+    /// <summary>Действие офлайн-события и конфликта — строковое перечисление «Занял» / «Освободить».</summary>
+    [Fact]
+    public async Task OfflineAndConflictActionIsStringEnum()
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        Assert.Equal(["Occupy", "Release"], EnumValues(schemas, schemas.GetProperty("OfflineEventDto").GetProperty("properties").GetProperty("action")));
+        Assert.Equal(["Occupy", "Release"], EnumValues(schemas, schemas.GetProperty("ConflictResponse").GetProperty("properties").GetProperty("action")));
+    }
+
+    /// <summary>Разрешение конфликта объявляет коды, которые координация возвращает при исправлении места.</summary>
+    [Theory]
+    [InlineData("404", "conflict_not_found")]
+    [InlineData("404", "user_not_found")]
+    [InlineData("409", "conflict_already_resolved")]
+    [InlineData("409", "transition_not_allowed")]
+    [InlineData("409", "spot_not_allowed")]
+    public async Task ConflictResolutionDeclaresCorrectionErrors(string status, string code)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var response = document.RootElement.GetProperty("paths").GetProperty("/api/v1/admin/conflicts/{historyId}/resolve")
+            .GetProperty("post").GetProperty("responses").GetProperty(status);
+
+        Assert.Contains($"`{code}`", response.GetProperty("description").GetString());
+    }
+
+    /// <summary>
+    /// Заглушек не осталось: ни одна операция не объявляет <c>501</c>, описание документа о заглушках не говорит,
+    /// пометки заглушки в коде нет.
+    /// </summary>
+    [Fact]
+    public async Task NoOperationIsAStub()
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+
+        var stubs = document.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject()
+                .Where(operation => operation.Value.GetProperty("responses").TryGetProperty("501", out _))
+                .Select(operation => $"{operation.Name} {path.Name}"))
+            .ToArray();
+        Assert.Empty(stubs);
+        var description = document.RootElement.GetProperty("info").GetProperty("description").GetString()!;
+        Assert.DoesNotContain("заглуш", description, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("501", description);
+        Assert.DoesNotContain(typeof(Program).Assembly.GetTypes(), type => type.Name == "ApiStubAttribute");
+    }
+
     private static IEnumerable<string?> EnumValues(JsonElement schemas, JsonElement schema)
     {
         if (schema.TryGetProperty("$ref", out var reference))

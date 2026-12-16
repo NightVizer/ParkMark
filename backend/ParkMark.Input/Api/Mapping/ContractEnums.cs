@@ -1,5 +1,9 @@
 using ParkMark.Input.Api.Contracts;
 using ParkMark.Models;
+using ContractAdminActionKind = ParkMark.Input.Api.Contracts.AdminActionKind;
+using ContractConflictState = ParkMark.Input.Api.Contracts.ConflictState;
+using ModelAdminActionKind = ParkMark.Models.AdminActionKind;
+using ScenarioConflictState = ParkMark.Coordination.Offline.ConflictState;
 
 namespace ParkMark.Input.Api.Mapping;
 
@@ -207,6 +211,60 @@ internal static class ContractEnums
         HistoryDetailKindDto.Booking => HistoryDetailKind.Booking,
         HistoryDetailKindDto.OccupancyEvent => HistoryDetailKind.OccupancyEvent,
         HistoryDetailKindDto.AdminAction => HistoryDetailKind.AdminAction,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Действие офлайн-события и конфликта: модель → контракт.</summary>
+    public static OccupancyActionDto ToContract(OccupancyStatus value) => value switch
+    {
+        OccupancyStatus.Occupy => OccupancyActionDto.Occupy,
+        OccupancyStatus.Release => OccupancyActionDto.Release,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Действие офлайн-события и конфликта: контракт → модель.</summary>
+    public static OccupancyStatus ToModel(OccupancyActionDto value) => value switch
+    {
+        OccupancyActionDto.Occupy => OccupancyStatus.Occupy,
+        OccupancyActionDto.Release => OccupancyStatus.Release,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Исправление места при разрешении конфликта: модель → контракт.</summary>
+    public static ContractAdminActionKind ToContract(ModelAdminActionKind value) => value switch
+    {
+        ModelAdminActionKind.Close => ContractAdminActionKind.Close,
+        ModelAdminActionKind.Reopen => ContractAdminActionKind.Reopen,
+        ModelAdminActionKind.Release => ContractAdminActionKind.Release,
+        ModelAdminActionKind.ReleaseWithoutAsking => ContractAdminActionKind.ReleaseWithoutAsking,
+        ModelAdminActionKind.Assign => ContractAdminActionKind.Assign,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Исправление места при разрешении конфликта: контракт → модель.</summary>
+    public static ModelAdminActionKind ToModel(ContractAdminActionKind value) => value switch
+    {
+        ContractAdminActionKind.Close => ModelAdminActionKind.Close,
+        ContractAdminActionKind.Reopen => ModelAdminActionKind.Reopen,
+        ContractAdminActionKind.Release => ModelAdminActionKind.Release,
+        ContractAdminActionKind.ReleaseWithoutAsking => ModelAdminActionKind.ReleaseWithoutAsking,
+        ContractAdminActionKind.Assign => ModelAdminActionKind.Assign,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Фильтр офлайн-конфликтов: координация → контракт.</summary>
+    public static ContractConflictState ToContract(ScenarioConflictState value) => value switch
+    {
+        ScenarioConflictState.Open => ContractConflictState.Open,
+        ScenarioConflictState.Resolved => ContractConflictState.Resolved,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Фильтр офлайн-конфликтов: контракт → координация.</summary>
+    public static ScenarioConflictState ToModel(ContractConflictState value) => value switch
+    {
+        ContractConflictState.Open => ScenarioConflictState.Open,
+        ContractConflictState.Resolved => ScenarioConflictState.Resolved,
         _ => throw Unknown(value)
     };
 
