@@ -13,6 +13,9 @@ internal static class HistoryMapping
     /// <summary>Параметры отчёта о загрузке → окно и интервал отчёта.</summary>
     public static AnalyticsRange ToRange(AnalyticsQuery query) => new(query.From, query.To, query.BucketMinutes);
 
+    /// <summary>Границы отчёта по запросам брони → окно отчёта; интервал этому отчёту не нужен.</summary>
+    public static AnalyticsRange ToRange(DateTimeOffset from, DateTimeOffset to) => new(from, to);
+
     /// <summary>Запись истории → запись контракта с перечислениями контракта.</summary>
     public static HistoryItemResponse ToResponse(HistoryItemView item) => new()
     {

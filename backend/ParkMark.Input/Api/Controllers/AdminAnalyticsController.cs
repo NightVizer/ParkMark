@@ -39,6 +39,6 @@ public sealed class AdminAnalyticsController(
         [FromQuery, BindRequired] DateTimeOffset to,
         CancellationToken ct) =>
         responder.Ok(
-            await history.GetRequestsAsync(user.UserId, new AnalyticsRange(from, to), ct),
+            await history.GetRequestsAsync(user.UserId, HistoryMapping.ToRange(from, to), ct),
             HistoryMapping.ToResponse);
 }

@@ -13,6 +13,7 @@ namespace ParkMark.Input.Tests.Http;
 public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
 {
     private const string Reason = "Ремонт разметки";
+    private const string ReleaseAllPath = "/api/v1/admin/parking/release-all";
 
     private InputTestApplication? _app;
     private ParkingSpot _spot = null!;
@@ -46,8 +47,8 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
         using var client = App.CreateClient();
         var admin = (await client.RegisterAsync("ADM001")).AccessToken();
 
-        using var response = await SendAsync(client, admin, _spot.Id, "close", new { reason = Reason });
-        using var repeated = await SendAsync(client, admin, _spot.Id, "close", new { reason = Reason });
+        using var response = await client.SendAdminSpotActionAsync(admin, _spot.Id, "close", new { reason = Reason });
+        using var repeated = await client.SendAdminSpotActionAsync(admin, _spot.Id, "close", new { reason = Reason });
 
         var result = await response.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Equal(["spot", "historyId", "ownerNotified"], result.AsObject().Select(property => property.Key));
@@ -67,11 +68,11 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
     {
         using var client = App.CreateClient();
         var admin = (await client.RegisterAsync("ADM001")).AccessToken();
-        using (var close = await SendAsync(client, admin, _spot.Id, "close", new { reason = Reason }))
+        using (var close = await client.SendAdminSpotActionAsync(admin, _spot.Id, "close", new { reason = Reason }))
             await close.ReadJsonAsync(HttpStatusCode.OK);
 
-        using var response = await SendAsync(client, admin, _spot.Id, "reopen", new { reason = "Разметка готова" });
-        using var openSpot = await SendAsync(client, admin, _secondSpot.Id, "reopen", new { reason = "Разметка готова" });
+        using var response = await client.SendAdminSpotActionAsync(admin, _spot.Id, "reopen", new { reason = "Разметка готова" });
+        using var openSpot = await client.SendAdminSpotActionAsync(admin, _secondSpot.Id, "reopen", new { reason = "Разметка готова" });
 
         var result = await response.ReadJsonAsync(HttpStatusCode.OK);
         AssertSpot(result["spot"]!, _spot, "Free");
@@ -82,7 +83,8 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
 
     /// <summary>
     /// Освободить с вопросом владельцу — <c>200</c>: владелец уведомлён, место остаётся занятым до ответа и
-    /// администратор видит, кто его занимает.
+    /// администратор видит, кто его занимает. Повтор при открытом вопросе — <c>200</c> с прежней записью истории,
+    /// второго вопроса нет.
     /// </summary>
     [Fact]
     public async Task ReleaseAsksOwnerAndKeepsSpotOccupied()
@@ -92,13 +94,16 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
         var owner = await client.RegisterAsync("EMP001");
         await client.OccupyAsync(App, owner.AccessToken(), _spot.Id);
 
-        using var response = await SendAsync(
-            client, admin, _spot.Id, "release", new { reason = Reason, doNotAskOwner = false });
+        using var response = await client.SendAdminSpotActionAsync(admin, _spot.Id, "release", new { reason = Reason, doNotAskOwner = false });
+        using var repeated = await client.SendAdminSpotActionAsync(admin, _spot.Id, "release", new { reason = Reason, doNotAskOwner = false });
 
         var result = await response.ReadJsonAsync(HttpStatusCode.OK);
         AssertSpot(result["spot"]!, _spot, "Occupied");
         Assert.Equal(owner.UserId().ToString(), result["spot"]!["occupant"]!["userId"]!.GetValue<string>());
         Assert.True(result["ownerNotified"]!.GetValue<bool>());
+        var again = await repeated.ReadJsonAsync(HttpStatusCode.OK);
+        Assert.Equal(result["historyId"]!.GetValue<string>(), again["historyId"]!.GetValue<string>());
+        Assert.True(again["ownerNotified"]!.GetValue<bool>());
     }
 
     /// <summary>
@@ -113,10 +118,8 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
         var owner = (await client.RegisterAsync("EMP001")).AccessToken();
         await client.OccupyAsync(App, owner, _spot.Id);
 
-        using var response = await SendAsync(
-            client, admin, _spot.Id, "release", new { reason = Reason, doNotAskOwner = true });
-        using var freeSpot = await SendAsync(
-            client, admin, _secondSpot.Id, "release", new { reason = Reason, doNotAskOwner = true });
+        using var response = await client.SendAdminSpotActionAsync(admin, _spot.Id, "release", new { reason = Reason, doNotAskOwner = true });
+        using var freeSpot = await client.SendAdminSpotActionAsync(admin, _secondSpot.Id, "release", new { reason = Reason, doNotAskOwner = true });
 
         var result = await response.ReadJsonAsync(HttpStatusCode.OK);
         AssertSpot(result["spot"]!, _spot, "Free");
@@ -136,11 +139,9 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
         var admin = await client.RegisterAsync("ADM001");
         var employee = await client.RegisterAsync("EMP001");
 
-        using var toEmployee = await SendAsync(
-            client, admin.AccessToken(), _spot.Id, "assign", new { targetUserId = employee.UserId(), reason = Reason });
-        using var toSelf = await SendAsync(client, admin.AccessToken(), _secondSpot.Id, "assign", new { reason = Reason });
-        using var unknown = await SendAsync(
-            client, admin.AccessToken(), _secondSpot.Id, "assign", new { targetUserId = Guid.NewGuid(), reason = Reason });
+        using var toEmployee = await client.SendAdminSpotActionAsync(admin.AccessToken(), _spot.Id, "assign", new { targetUserId = employee.UserId(), reason = Reason });
+        using var toSelf = await client.SendAdminSpotActionAsync(admin.AccessToken(), _secondSpot.Id, "assign", new { reason = Reason });
+        using var unknown = await client.SendAdminSpotActionAsync(admin.AccessToken(), _secondSpot.Id, "assign", new { targetUserId = Guid.NewGuid(), reason = Reason });
 
         var assigned = await toEmployee.ReadJsonAsync(HttpStatusCode.OK);
         AssertSpot(assigned["spot"]!, _spot, "Occupied");
@@ -167,9 +168,9 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
         await client.OccupyAsync(App, (await client.RegisterAsync("EMP002")).AccessToken(), _secondSpot.Id);
 
         using var response = await client.SendWithTokenAsync(
-            HttpMethod.Post, "/api/v1/admin/parking/release-all", admin, new { reason = "Снегоуборка" });
+            HttpMethod.Post, ReleaseAllPath, admin, new { reason = "Снегоуборка" });
         using var again = await client.SendWithTokenAsync(
-            HttpMethod.Post, "/api/v1/admin/parking/release-all", admin, new { reason = "Снегоуборка" });
+            HttpMethod.Post, ReleaseAllPath, admin, new { reason = "Снегоуборка" });
 
         var result = await response.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Equal(["releasedCount"], result.AsObject().Select(property => property.Key));
@@ -197,8 +198,8 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
         var admin = (await client.RegisterAsync("ADM001")).AccessToken();
 
         using var response = action == "release-all"
-            ? await client.SendWithTokenAsync(HttpMethod.Post, "/api/v1/admin/parking/release-all", admin, new { reason })
-            : await SendAsync(client, admin, _spot.Id, action, new { reason, doNotAskOwner = false });
+            ? await client.SendWithTokenAsync(HttpMethod.Post, ReleaseAllPath, admin, new { reason })
+            : await client.SendAdminSpotActionAsync(admin, _spot.Id, action, new { reason, doNotAskOwner = false });
 
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "validation_failed");
         using var map = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/parking/map", admin);
@@ -217,14 +218,10 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
         using var client = App.CreateClient();
         var admin = (await client.RegisterAsync("ADM001")).AccessToken();
 
-        using var response = await SendAsync(client, admin, Guid.NewGuid(), action, new { reason = Reason, doNotAskOwner = false });
+        using var response = await client.SendAdminSpotActionAsync(admin, Guid.NewGuid(), action, new { reason = Reason, doNotAskOwner = false });
 
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.NotFound, "spot_not_found");
     }
-
-    private static Task<HttpResponseMessage> SendAsync(
-        HttpClient client, string token, Guid spotId, string action, object body) =>
-        client.SendWithTokenAsync(HttpMethod.Post, $"/api/v1/admin/spots/{spotId}/{action}", token, body);
 
     private static void AssertSpot(JsonNode spot, ParkingSpot expected, string status)
     {

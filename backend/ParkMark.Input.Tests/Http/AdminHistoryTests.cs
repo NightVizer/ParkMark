@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using ParkMark.Input.Security;
 using ParkMark.Input.Tests.Infrastructure;
+using ParkMark.Models;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.Input.Tests.Http;
@@ -124,6 +127,32 @@ public sealed class AdminHistoryTests(PostgresDatabase database) : IAsyncLifetim
         Assert.Null(details["refusalReasonCode"]);
     }
 
+    /// <summary>
+    /// Разжалованный администратор: в живом access-токене роль Admin, а в БД — сотрудник. Политика пропускает запрос,
+    /// координация отвечает <c>403 forbidden</c> без записей истории и отчётов.
+    /// </summary>
+    [Theory]
+    [InlineData("POST", "/api/v1/admin/history/search")]
+    [InlineData("GET", "/api/v1/admin/history/{historyId}")]
+    [InlineData("GET", "/api/v1/admin/analytics/occupancy?from=2026-12-14T00:00:00Z&to=2026-12-14T06:00:00Z")]
+    [InlineData("GET", "/api/v1/admin/analytics/requests?from=2026-12-14T00:00:00Z&to=2026-12-14T06:00:00Z")]
+    public async Task DemotedAdministratorWithLiveTokenGetsNoData(string method, string path)
+    {
+        using var client = App.CreateClient();
+        var admin = (await client.RegisterAsync("ADM001")).AccessToken();
+        var (historyId, _) = await ReleaseOccupiedSpotAsync(client, admin);
+        var demoted = await client.RegisterAsync("EMP002", "Бывший", "Админ");
+        var staleToken = App.Services.GetRequiredService<IAccessTokenIssuer>().Issue(demoted.UserId(), UserRole.Admin).Value;
+
+        using var response = await client.SendWithTokenAsync(
+            new HttpMethod(method), path.Replace("{historyId}", historyId.ToString()), staleToken, method == "POST" ? new { } : null);
+
+        var text = await response.Content.ReadAsStringAsync();
+        await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Forbidden, "forbidden");
+        Assert.DoesNotContain(Reason, text);
+        Assert.DoesNotContain("items", text);
+    }
+
     /// <summary>Неизвестная запись истории — <c>404 history_not_found</c>.</summary>
     [Fact]
     public async Task UnknownRecordIsNotFound()
@@ -157,11 +186,8 @@ public sealed class AdminHistoryTests(PostgresDatabase database) : IAsyncLifetim
         var owner = await client.RegisterAsync("EMP001");
         await client.OccupyAsync(App, owner.AccessToken(), _spot.Id);
         App.Time.Advance(TimeSpan.FromMinutes(1));
-        using var release = await client.SendWithTokenAsync(
-            HttpMethod.Post,
-            $"/api/v1/admin/spots/{_spot.Id}/release",
-            adminToken,
-            new { reason = Reason, doNotAskOwner = true });
+        using var release = await client.SendAdminSpotActionAsync(
+            adminToken, _spot.Id, "release", new { reason = Reason, doNotAskOwner = true });
         var result = await release.ReadJsonAsync(HttpStatusCode.OK);
         return (Guid.Parse(result["historyId"]!.GetValue<string>()), owner);
     }

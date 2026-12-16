@@ -20,6 +20,11 @@ public static class TestSpotActions
         this HttpClient client, string accessToken, Guid spotId, string action, object body) =>
         client.SendWithTokenAsync(HttpMethod.Post, $"/api/v1/spots/{spotId}/{action}", accessToken, body);
 
+    /// <summary>Отправляет действие администратора над местом (<c>close</c>, <c>reopen</c>, <c>release</c>, <c>assign</c>).</summary>
+    public static Task<HttpResponseMessage> SendAdminSpotActionAsync(
+        this HttpClient client, string accessToken, Guid spotId, string action, object body) =>
+        client.SendWithTokenAsync(HttpMethod.Post, $"/api/v1/admin/spots/{spotId}/{action}", accessToken, body);
+
     /// <summary>Отмечает «Занял» с новым <c>clientEventId</c>; падает, если ответ не <c>200</c>.</summary>
     public static async Task OccupyAsync(this HttpClient client, InputTestApplication app, string accessToken, Guid spotId)
     {
