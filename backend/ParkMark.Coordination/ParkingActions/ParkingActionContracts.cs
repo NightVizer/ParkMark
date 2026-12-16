@@ -49,9 +49,10 @@ public sealed record SpotView(
     OccupantView? Occupant);
 
 /// <summary>Метка места.</summary>
+/// <param name="Id">Постоянный GUID строки справочника меток места.</param>
 /// <param name="Code">Имя значения <see cref="SpotTag"/>.</param>
 /// <param name="Name">Подпись для людей.</param>
-public sealed record SpotPropertyView(string Code, string Name);
+public sealed record SpotPropertyView(Guid Id, string Code, string Name);
 
 /// <summary>Кто занимает место — только для администратора.</summary>
 /// <param name="FullName">«Фамилия Имя Отчество»; отчества может не быть.</param>

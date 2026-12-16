@@ -2,6 +2,7 @@ using ParkMark.BusinessLogic.Parking;
 using ParkMark.Coordination.Accounts;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess.Interfaces;
+using ParkMark.DataAccess.Mappings;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
 
@@ -39,7 +40,9 @@ internal sealed class SpotViews(IUserRepository users, ICapacityRules capacity)
             spot.Number,
             spot.Status,
             spot.IsActive,
-            spot.SpotTags.Order().Select(tag => new SpotPropertyView(tag.ToString(), TagNames[tag])).ToArray(),
+            spot.SpotTags.Order()
+                .Select(tag => new SpotPropertyView(LookupMapping.SpotTagId(tag), tag.ToString(), TagNames[tag]))
+                .ToArray(),
             capacity.IsUsableBy(viewer, snapshot.Facts(spot)),
             occupantId == viewer.Id,
             occupantId is { } id && occupants is not null && occupants.TryGetValue(id, out var occupant)

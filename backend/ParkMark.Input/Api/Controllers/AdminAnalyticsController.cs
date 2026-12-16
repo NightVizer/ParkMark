@@ -1,32 +1,44 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using ParkMark.Coordination.History;
 using ParkMark.Input.Api.Contracts;
+using ParkMark.Input.Api.Mapping;
 using ParkMark.Input.Api.OpenApi;
+using ParkMark.Input.Api.Results;
+using ParkMark.Input.Security;
 
 namespace ParkMark.Input.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/analytics")]
 [ApiAccess(ApiAccessLevel.Administrator)]
-public sealed class AdminAnalyticsController : ControllerBase
+[Authorize(Policy = ApiPolicies.Admin)]
+public sealed class AdminAnalyticsController(
+    IHistoryCoordinator history,
+    ICurrentUser user,
+    IApiResponder responder) : ControllerBase
 {
-    /// <summary>Заглушка получения аналитики занятости и доступной вместимости по этажам и интервалам. Возвращает <c>501</c>.</summary>
+    /// <summary>Возвращает загрузку этажей на начало каждого интервала окна <c>[from, to)</c>.</summary>
     [HttpGet("occupancy")]
     [EndpointSummary("Получить аналитику занятости")]
     [EndpointDescription("occupied и available показывают занятость и доступную вместимость по этажам за интервалы. Если данных нет, возвращается 200 с пустыми рядами.")]
     [ProducesResponseType<OccupancyAnalyticsResponse>(StatusCodes.Status200OK, "application/json")]
-    [ApiStub]
-    public IActionResult GetOccupancy([FromQuery] AnalyticsQuery query) =>
-        StatusCode(StatusCodes.Status501NotImplemented);
+    public async Task<IActionResult> GetOccupancy([FromQuery] AnalyticsQuery query, CancellationToken ct) =>
+        responder.Ok(
+            await history.GetOccupancyAsync(user.UserId, HistoryMapping.ToRange(query), ct),
+            HistoryMapping.ToResponse);
 
-    /// <summary>Заглушка получения количества успешных броней и отказов по причине отсутствия мест. Возвращает <c>501</c>.</summary>
+    /// <summary>Возвращает число принятых запросов брони и отказов «Мест нет» за окно <c>[from, to)</c>.</summary>
     [HttpGet("requests")]
     [EndpointSummary("Получить аналитику запросов")]
     [EndpointDescription("succeeded — число успешных броней, refusedNoSpots — число отказов «Мест нет». Если данных нет, возвращается 200 с пустыми рядами.")]
     [ProducesResponseType<RequestAnalyticsResponse>(StatusCodes.Status200OK, "application/json")]
-    [ApiStub]
-    public IActionResult GetRequests(
+    public async Task<IActionResult> GetRequests(
         [FromQuery, BindRequired] DateTimeOffset from,
-        [FromQuery, BindRequired] DateTimeOffset to) =>
-        StatusCode(StatusCodes.Status501NotImplemented);
+        [FromQuery, BindRequired] DateTimeOffset to,
+        CancellationToken ct) =>
+        responder.Ok(
+            await history.GetRequestsAsync(user.UserId, HistoryMapping.ToRange(from, to), ct),
+            HistoryMapping.ToResponse);
 }

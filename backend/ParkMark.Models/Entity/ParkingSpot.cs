@@ -39,7 +39,7 @@ public class ParkingSpot
         SpotStatus initialStatus = SpotStatus.Free)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(number);
-        if (initialStatus is not (SpotStatus.Free or SpotStatus.Unavailable or SpotStatus.Mutal))
+        if (initialStatus is not (SpotStatus.Free or SpotStatus.Unavailable or SpotStatus.Mutual))
             throw new ArgumentOutOfRangeException(nameof(initialStatus), "Нельзя создать место в занятом состоянии.");
 
         _spotTags = spotTags?.Distinct().ToList() ?? [];

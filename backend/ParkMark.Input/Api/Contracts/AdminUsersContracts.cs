@@ -12,6 +12,6 @@ public sealed record UserSummaryResponse
     public required Guid Id { get; init; }
     public required string EmployeeId { get; init; }
     public required string FullName { get; init; }
-    public required string Role { get; init; }
-    public required string[] Tags { get; init; }
+    public required UserRoleDto Role { get; init; }
+    public required UserTagDto[] Tags { get; init; }
 }

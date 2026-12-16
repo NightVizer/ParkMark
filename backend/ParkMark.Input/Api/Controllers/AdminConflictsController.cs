@@ -1,34 +1,46 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ParkMark.Coordination.Offline;
 using ParkMark.Input.Api.Contracts;
+using ParkMark.Input.Api.Mapping;
 using ParkMark.Input.Api.OpenApi;
+using ParkMark.Input.Api.Results;
+using ParkMark.Input.Security;
 
 namespace ParkMark.Input.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/conflicts")]
 [ApiAccess(ApiAccessLevel.Administrator)]
-public sealed class AdminConflictsController : ControllerBase
+[Authorize(Policy = ApiPolicies.Admin)]
+public sealed class AdminConflictsController(
+    IConflictAdminCoordinator conflicts,
+    ICurrentUser user,
+    IApiResponder responder) : ControllerBase
 {
-    /// <summary>Заглушка получения списка конфликтов с фильтрацией по состоянию. Возвращает <c>501</c>.</summary>
+    /// <summary>Возвращает страницу офлайн-конфликтов, новые первыми; фильтр — открытые или разрешённые.</summary>
     [HttpGet]
     [EndpointSummary("Получить список конфликтов")]
     [EndpointDescription("Фильтр state принимает open и resolved.")]
     [ProducesResponseType<Page<ConflictResponse>>(StatusCodes.Status200OK, "application/json")]
-    [ApiStub]
-    public IActionResult List([FromQuery] ConflictListQuery query) =>
-        StatusCode(StatusCodes.Status501NotImplemented);
+    public async Task<IActionResult> List([FromQuery] ConflictListQuery query, CancellationToken ct) =>
+        responder.Ok(
+            await conflicts.ListConflictsAsync(user.UserId, OfflineMapping.ToQuery(query), ct),
+            page => PageMapping.ToResponse(page, OfflineMapping.ToResponse));
 
-    /// <summary>Заглушка разрешения конфликта с возможностью исправить состояние места. Возвращает <c>501</c>.</summary>
+    /// <summary>Разрешает офлайн-конфликт с причиной и, если задано, исправляет место той же операцией.</summary>
     [HttpPost("{historyId}/resolve")]
     [EndpointSummary("Разрешить конфликт")]
     [EndpointDescription("correction позволяет исправить состояние места в той же операции. При автоматическом разрешении resolvedBy отсутствует или имеет значение null.")]
     [Consumes("application/json")]
     [ProducesResponseType<ConflictResponse>(StatusCodes.Status200OK, "application/json")]
-    [ApiErrors(StatusCodes.Status404NotFound, "conflict_not_found")]
-    [ApiErrors(StatusCodes.Status409Conflict, "conflict_already_resolved", "transition_not_allowed")]
-    [ApiStub]
-    public IActionResult Resolve(
+    [ApiErrors(StatusCodes.Status404NotFound, "conflict_not_found", "user_not_found")]
+    [ApiErrors(StatusCodes.Status409Conflict, "conflict_already_resolved", "transition_not_allowed", "spot_not_allowed")]
+    public async Task<IActionResult> Resolve(
         [FromRoute] Guid historyId,
-        [FromBody] ResolveConflictRequest request) =>
-        StatusCode(StatusCodes.Status501NotImplemented);
+        [FromBody] ResolveConflictRequest request,
+        CancellationToken ct) =>
+        responder.Ok(
+            await conflicts.ResolveConflictAsync(user.UserId, historyId, OfflineMapping.ToCommand(request), ct),
+            OfflineMapping.ToResponse);
 }

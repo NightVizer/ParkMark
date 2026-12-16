@@ -1,0 +1,77 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Reflection;
+using ParkMark.Coordination;
+using ParkMark.Coordination.Accounts;
+using ParkMark.Input.Tests.Infrastructure;
+
+namespace ParkMark.Input.Tests.Http;
+
+/// <summary>Каталог «код → HTTP-статус»: каждый код отказа координации доходит до клиента со своим статусом.</summary>
+public sealed class ErrorCatalogTests(ContractApplication application) : IClassFixture<ContractApplication>
+{
+    /// <summary>Ожидаемый статус каждого кода отказа координации, как его обещает контракт.</summary>
+    public static TheoryData<string, HttpStatusCode> CoordinationCodes { get; } = new()
+    {
+        { CoordinationErrorCodes.ValidationFailed, HttpStatusCode.BadRequest },
+        { CoordinationErrorCodes.WrongCurrentPassword, HttpStatusCode.BadRequest },
+        { CoordinationErrorCodes.Unauthenticated, HttpStatusCode.Unauthorized },
+        { CoordinationErrorCodes.InvalidCredentials, HttpStatusCode.Unauthorized },
+        { CoordinationErrorCodes.InvalidRefreshToken, HttpStatusCode.Unauthorized },
+        { CoordinationErrorCodes.Forbidden, HttpStatusCode.Forbidden },
+        { CoordinationErrorCodes.EmployeeNotFound, HttpStatusCode.NotFound },
+        { CoordinationErrorCodes.BookingNotFound, HttpStatusCode.NotFound },
+        { CoordinationErrorCodes.SpotNotFound, HttpStatusCode.NotFound },
+        { CoordinationErrorCodes.UserNotFound, HttpStatusCode.NotFound },
+        { CoordinationErrorCodes.ConflictNotFound, HttpStatusCode.NotFound },
+        { CoordinationErrorCodes.NotificationNotFound, HttpStatusCode.NotFound },
+        { CoordinationErrorCodes.HistoryNotFound, HttpStatusCode.NotFound },
+        { CoordinationErrorCodes.EmployeeAlreadyRegistered, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.LoginTaken, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.ActiveState, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.NoSpots, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.BookingAlreadyActive, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.AlreadyOccupying, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.ExtensionNotOffered, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.ExtensionAlreadyUsed, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.BookingNotActive, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.SpotNotFree, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.SpotUnavailable, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.SpotNotAllowed, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.NotYourSpot, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.NightCheckNotPending, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.MoveQuestionNotPending, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.TransitionNotAllowed, HttpStatusCode.Conflict },
+        { CoordinationErrorCodes.ConflictAlreadyResolved, HttpStatusCode.Conflict }
+    };
+
+    /// <summary>Статическая проверка: в таблице выше есть каждый код отказа, объявленный координацией.</summary>
+    [Fact]
+    public void EveryCoordinationCodeIsCovered()
+    {
+        var declared = typeof(CoordinationErrorCodes)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .Order(StringComparer.Ordinal);
+        var covered = CoordinationCodes.Select(row => (string)row[0]).Order(StringComparer.Ordinal);
+
+        Assert.Equal(declared, covered);
+    }
+
+    /// <summary>Отказ сценария с кодом приходит клиенту ApiProblem со статусом из каталога и тем же кодом.</summary>
+    [Theory]
+    [MemberData(nameof(CoordinationCodes))]
+    public async Task DenialCodeMapsToItsStatus(string code, HttpStatusCode status)
+    {
+        var (app, _) = application.WithFake<IAccountCoordinator>((_, _) => Task.FromResult(ScenarioResult.Fail(code)));
+        await using (app)
+        {
+            using var client = app.CreateClient();
+
+            using var response = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "EMP001" });
+
+            await ApiProblemAssert.ReadAsync(response, status, code);
+        }
+    }
+}

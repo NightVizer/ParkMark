@@ -64,7 +64,7 @@ public sealed class AnalyticsRulesTests
         var snapshot = Snapshot(
             Guid.NewGuid(),
             From,
-            Spot(SpotStatus.Mutal),
+            Spot(SpotStatus.Mutual),
             Spot(SpotStatus.Unavailable, isActive: false),
             Spot(SpotStatus.Free, isActive: false));
 

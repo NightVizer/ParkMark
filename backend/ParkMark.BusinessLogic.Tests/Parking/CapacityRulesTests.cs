@@ -218,7 +218,7 @@ public sealed class CapacityRulesTests
     [InlineData(SpotStatus.Occupied, true, false)]
     [InlineData(SpotStatus.Questioned, true, false)]
     [InlineData(SpotStatus.Unavailable, false, false)]
-    [InlineData(SpotStatus.Mutal, true, false)]
+    [InlineData(SpotStatus.Mutual, true, false)]
     public void IsFreeCapacityAcceptsOnlyActiveFreeSpot(SpotStatus status, bool isActive, bool expected)
     {
         Assert.Equal(expected, _rules.IsFreeCapacity(status, isActive));

@@ -12,7 +12,7 @@ public class LookupMapping
             [SpotStatus.Free] = Guid.Parse("f59a8f69-ef54-40da-9d32-35fd346cfe36"),
             [SpotStatus.Occupied] = Guid.Parse("64ec4ee4-c75d-41aa-8ac4-7c668d552aac"),
             [SpotStatus.Unavailable] = Guid.Parse("767a18e3-d797-4d98-a1b9-6e66d9e6dbc2"),
-            [SpotStatus.Mutal] = Guid.Parse("56eba99b-9d08-474d-a704-04a01dc4149a"),
+            [SpotStatus.Mutual] = Guid.Parse("56eba99b-9d08-474d-a704-04a01dc4149a"),
             [SpotStatus.Questioned] = Guid.Parse("b73e0923-4aed-4ebf-a81e-3c89e01ed0cf")
         };
     private static readonly IReadOnlyDictionary<UserRole, Guid> UserRoleIds =
@@ -179,6 +179,9 @@ public class LookupMapping
     private static readonly IReadOnlyDictionary<Guid, SchedulerStatus> SchedulerStatusesById =
         SchedulerStatusIds.ToDictionary(entry => entry.Value, entry => entry.Key);
 
+
+    /// <summary>Постоянный GUID строки справочника <c>spot_tag</c> для метки места.</summary>
+    public static Guid SpotTagId(SpotTag tag) => SpotTagIds[tag];
 
     internal static readonly ValueConverter<SpotStatus, Guid> SpotStatusConverter = new(
         status => SpotStatusIds[status],

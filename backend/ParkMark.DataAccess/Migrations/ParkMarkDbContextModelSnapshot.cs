@@ -518,7 +518,7 @@ namespace ParkMark.DataAccess.Migrations
                         new
                         {
                             Id = new Guid("56eba99b-9d08-474d-a704-04a01dc4149a"),
-                            Name = "Mutal"
+                            Name = "Mutual"
                         },
                         new
                         {
