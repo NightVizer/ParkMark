@@ -1,14 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Xunit;
+using ParkMark.Input.Tests.Infrastructure;
 
-namespace ParkMark.Input.Tests;
+namespace ParkMark.Input.Tests.Contract;
 
 /// <summary>Использует фабрику тестового приложения для проверок Swagger и HTTP-контракта.</summary>
-public sealed class SwaggerContractTests(WebApplicationFactory<Program> application)
-    : IClassFixture<WebApplicationFactory<Program>>
+public sealed class SwaggerContractTests(ContractApplication application)
+    : IClassFixture<ContractApplication>
 {
     /// <summary>Проверяет доступность Swagger UI и наличие 40 операций в документе OpenAPI.</summary>
     [Fact]
