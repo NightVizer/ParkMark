@@ -18,7 +18,7 @@ public sealed record MoveAnswerRequest
 
 public sealed record OccupancyResultResponse
 {
-    public required string Result { get; init; }
+    public required SyncResultDto Result { get; init; }
     public required SpotRefDto Spot { get; init; }
     public required DateTimeOffset ServerTime { get; init; }
 }
@@ -46,6 +46,14 @@ public sealed record OfflineSyncResponse
 public sealed record OfflineEventResultDto
 {
     public required Guid ClientEventId { get; init; }
-    public required string Result { get; init; }
+    public required SyncResultDto Result { get; init; }
     public string? ReasonCode { get; init; }
+}
+
+/// <summary>Результат отметки «Занял» или «Освободить» в контракте. По сети — имя значения строкой.</summary>
+public enum SyncResultDto
+{
+    Accepted,
+    Rejected,
+    Conflict
 }

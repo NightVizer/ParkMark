@@ -17,3 +17,17 @@ public sealed record ArrivalResponse
     public required SpotRefDto Spot { get; init; }
     public required DateTimeOffset AssignedAt { get; init; }
 }
+
+/// <summary>
+/// Статус брони в контракте. По сети — имя значения строкой. Поле <see cref="BookingResponse.Status"/> пока строка:
+/// перечислением в документе оно станет вместе с подключением брони.
+/// </summary>
+public enum BookingStatusDto
+{
+    Active,
+    ExtensionOffered,
+    Assigned,
+    Completed,
+    Cancelled,
+    Expired
+}

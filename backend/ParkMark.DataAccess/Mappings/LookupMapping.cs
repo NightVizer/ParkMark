@@ -180,6 +180,9 @@ public class LookupMapping
         SchedulerStatusIds.ToDictionary(entry => entry.Value, entry => entry.Key);
 
 
+    /// <summary>Постоянный GUID строки справочника <c>spot_tag</c> для метки места.</summary>
+    public static Guid SpotTagId(SpotTag tag) => SpotTagIds[tag];
+
     internal static readonly ValueConverter<SpotStatus, Guid> SpotStatusConverter = new(
         status => SpotStatusIds[status],
         id => SpotStatusesById[id]);

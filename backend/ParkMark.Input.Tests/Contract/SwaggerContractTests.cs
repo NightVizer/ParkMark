@@ -211,6 +211,42 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(["Disability", "ElectricVehicle"], EnumValues(schemas, properties.GetProperty("tags").GetProperty("items")));
     }
 
+    /// <summary>Карта и действия над местом подключены: ответа <c>501</c> нет, все требуют access-токен.</summary>
+    [Theory]
+    [InlineData("/api/v1/parking/map", "get")]
+    [InlineData("/api/v1/spots/{spotId}/occupy", "post")]
+    [InlineData("/api/v1/spots/{spotId}/release", "post")]
+    [InlineData("/api/v1/spots/{spotId}/night-check", "post")]
+    [InlineData("/api/v1/spots/{spotId}/move-answer", "post")]
+    public async Task MapAndSpotOperationsAreConnected(string path, string method)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
+
+        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
+        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
+    }
+
+    /// <summary>
+    /// Статус места на карте и в ссылке на место — строковое перечисление статусов места; результат «Занял»,
+    /// «Освободить» и офлайн-события — строковое перечисление результатов синхронизации.
+    /// </summary>
+    [Fact]
+    public async Task SpotStatusAndSyncResultAreStringEnums()
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        string[] statuses = ["Free", "Occupied", "Unavailable", "Mutual", "Questioned"];
+        Assert.Equal(statuses, EnumValues(schemas, schemas.GetProperty("SpotDto").GetProperty("properties").GetProperty("status")));
+        Assert.Equal(statuses, EnumValues(schemas, schemas.GetProperty("SpotRefDto").GetProperty("properties").GetProperty("status")));
+        string[] results = ["Accepted", "Rejected", "Conflict"];
+        Assert.Equal(results, EnumValues(schemas, schemas.GetProperty("OccupancyResultResponse").GetProperty("properties").GetProperty("result")));
+        Assert.Equal(results, EnumValues(schemas, schemas.GetProperty("OfflineEventResultDto").GetProperty("properties").GetProperty("result")));
+    }
+
     private static IEnumerable<string?> EnumValues(JsonElement schemas, JsonElement schema)
     {
         if (schema.TryGetProperty("$ref", out var reference))

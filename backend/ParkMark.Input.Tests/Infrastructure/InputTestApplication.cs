@@ -53,18 +53,23 @@ public sealed class InputTestApplication : WebApplicationFactory<Program>
 
     /// <summary>
     /// Поднимает приложение на новой чистой базе с парковкой MVP. <paramref name="configure"/> подменяет службы
-    /// приложения после его собственных регистраций.
+    /// приложения после его собственных регистраций. <paramref name="floors"/> — этажи парковки с местами, которые
+    /// сохраняются вместе с ней: только так сохраняются метки мест (см. <see cref="AddFloorAsync"/>).
     /// </summary>
     public static async Task<InputTestApplication> StartAsync(
         PostgresDatabase database,
-        Action<IServiceCollection>? configure = null)
+        Action<IServiceCollection>? configure = null,
+        IEnumerable<(string Number, ParkingSpot[] Spots)>? floors = null)
     {
         var application = new InputTestApplication(await database.CreateDatabaseAsync(), configure);
         try
         {
+            var initialFloors = (floors ?? [])
+                .Select(floor => new Floor(application.ParkingId, floor.Number, floor.Spots))
+                .ToArray();
             await application.SeedAsync(services =>
-                services.GetRequiredService<IParkingRepository>().AddAsync(
-                    new Parking("Тестовая парковка", "Europe/Moscow", AlternativeAddress, id: application.ParkingId)));
+                services.GetRequiredService<IParkingRepository>().AddAsync(new Parking(
+                    "Тестовая парковка", "Europe/Moscow", AlternativeAddress, initialFloors, id: application.ParkingId)));
             return application;
         }
         catch
@@ -91,6 +96,27 @@ public sealed class InputTestApplication : WebApplicationFactory<Program>
         await seed(scope.ServiceProvider);
         if (await unitOfWork.CommitAsync() != CommitResult.Succeeded)
             throw new InvalidOperationException("Не удалось сохранить данные теста.");
+    }
+
+    /// <summary>
+    /// Добавляет на уже сохранённую парковку MVP этаж с местами без меток и возвращает ID этажа. Метки мест доступ к
+    /// БД сохраняет только при создании парковки, поэтому места с метками передаются в <see cref="StartAsync"/>.
+    /// </summary>
+    public async Task<Guid> AddFloorAsync(string number, params ParkingSpot[] spots)
+    {
+        if (spots.Any(spot => spot.SpotTags.Count > 0))
+            throw new ArgumentException(
+                "Метки мест, добавленных после создания парковки, не сохраняются: передайте этаж в StartAsync.",
+                nameof(spots));
+
+        var floor = new Floor(ParkingId, number, spots);
+        await SeedAsync(async services =>
+        {
+            var parking = await services.GetRequiredService<IParkingRepository>().GetByIdAsync(ParkingId)
+                ?? throw new InvalidOperationException("Парковки MVP нет в базе.");
+            parking.AddFloor(floor);
+        });
+        return floor.Id;
     }
 
     /// <inheritdoc />

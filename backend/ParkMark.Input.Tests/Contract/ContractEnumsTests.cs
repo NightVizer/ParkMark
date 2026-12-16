@@ -19,14 +19,20 @@ public sealed class ContractEnumsTests
         return data;
     }
 
-    /// <summary>Роль и метка пользователя переводятся в контракт.</summary>
+    /// <summary>
+    /// Роль и метка пользователя, статус места, результат синхронизации и статус брони (своя бронь на карте)
+    /// переводятся в контракт.
+    /// </summary>
     [Fact]
-    public void RoleAndTagHaveContractPairs()
+    public void ConnectedEnumsHaveContractPairs()
     {
         var models = ToContractMethods().Select(method => method.GetParameters()[0].ParameterType).ToArray();
 
         Assert.Contains(typeof(UserRole), models);
         Assert.Contains(typeof(UserTag), models);
+        Assert.Contains(typeof(SpotStatus), models);
+        Assert.Contains(typeof(SyncResult), models);
+        Assert.Contains(typeof(BookingStatus), models);
     }
 
     /// <summary>Каждое значение модели переводится в контракт и обратно в то же значение, и наоборот.</summary>

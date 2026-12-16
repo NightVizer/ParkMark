@@ -1,6 +1,10 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using ParkMark.Coordination.Accounts;
 using ParkMark.Coordination.ParkingActions;
 using ParkMark.Coordination.Tests.Infrastructure;
+using ParkMark.DataAccess;
+using ParkMark.DataAccess.Mappings;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
 
@@ -15,7 +19,7 @@ public sealed class ParkingMapCoordinatorTests(PostgresDatabase database)
 {
     /// <summary>
     /// Проверяет, что карта показывает парковку, время сервера, этажи и места со статусом, признаком закрытия и
-    /// метками места кодом и подписью.
+    /// метками места: постоянный GUID справочника, код и подпись.
     /// </summary>
     [Fact]
     public async Task MapShowsFloorsAndSpotsWithStatusClosureAndTags()
@@ -39,15 +43,46 @@ public sealed class ParkingMapCoordinatorTests(PostgresDatabase database)
         Assert.Equal("0", floor.Number);
         Assert.Equal(new[] { "A1", "A2", "A3" }, floor.Spots.Select(s => s.Number));
         Assert.Equal(
-            new[] { new SpotPropertyView("Invalid", "Место для людей с инвалидностью") },
+            new[] { new SpotPropertyView(
+                LookupMapping.SpotTagId(SpotTag.Invalid), "Invalid", "Место для людей с инвалидностью") },
             floor.Spots[0].Properties);
         Assert.Equal(
-            new[] { new SpotPropertyView("ElectricVehicleCharging", "Зарядное место") },
+            new[] { new SpotPropertyView(
+                LookupMapping.SpotTagId(SpotTag.ElectricVehicleCharging), "ElectricVehicleCharging", "Зарядное место") },
             floor.Spots[1].Properties);
         Assert.Equal(SpotStatus.Free, floor.Spots[0].Status);
         Assert.True(floor.Spots[0].IsActive);
         Assert.Equal(SpotStatus.Unavailable, floor.Spots[2].Status);
         Assert.False(floor.Spots[2].IsActive);
+    }
+
+    /// <summary>
+    /// Проверяет, что идентификатор метки места на карте — GUID строки справочника <c>spot_tag</c> в БД, у каждой
+    /// метки свой и постоянный.
+    /// </summary>
+    [Fact]
+    public async Task SpotTagIdIsTheGuidOfItsLookupRow()
+    {
+        var spot = new ParkingSpot("A1", [SpotTag.Invalid, SpotTag.ElectricVehicleCharging]);
+        await using var host = await CoordinationTestHost.StartAsync(database, initialSpots: [spot]);
+        var user = await host.RegisterAsync("EMP001");
+        Dictionary<string, Guid> rows;
+        await using (var scope = host.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<ParkMarkDbContext>();
+            rows = (await context.Database
+                    .SqlQuery<SpotTagRow>($"SELECT id AS \"Id\", code AS \"Code\" FROM spot_tag")
+                    .ToListAsync())
+                .ToDictionary(row => row.Code, row => row.Id);
+        }
+
+        var properties = (await host.GetSpotAsync(user.Id, spot.Id)).Properties;
+
+        Assert.Equal(rows["invalid"], LookupMapping.SpotTagId(SpotTag.Invalid));
+        Assert.Equal(rows["electric_vehicle_charging"], LookupMapping.SpotTagId(SpotTag.ElectricVehicleCharging));
+        Assert.Equal(
+            new[] { rows["invalid"], rows["electric_vehicle_charging"] },
+            properties.Select(property => property.Id));
     }
 
     /// <summary>
@@ -168,6 +203,8 @@ public sealed class ParkingMapCoordinatorTests(PostgresDatabase database)
 
         Assert.Equal(CoordinationErrorCodes.Unauthenticated, result.Error?.Code);
     }
+
+    private sealed record SpotTagRow(Guid Id, string Code);
 
     private static bool[] Suitability(ParkingMapView map) =>
         map.Floors.SelectMany(f => f.Spots).OrderBy(s => s.Number).Select(s => s.AvailableForMe).ToArray();

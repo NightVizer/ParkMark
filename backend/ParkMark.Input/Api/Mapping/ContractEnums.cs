@@ -42,6 +42,70 @@ internal static class ContractEnums
         _ => throw Unknown(tag)
     };
 
+    /// <summary>Статус места модели → статус места контракта.</summary>
+    public static SpotStatusDto ToContract(SpotStatus status) => status switch
+    {
+        SpotStatus.Free => SpotStatusDto.Free,
+        SpotStatus.Occupied => SpotStatusDto.Occupied,
+        SpotStatus.Unavailable => SpotStatusDto.Unavailable,
+        SpotStatus.Mutual => SpotStatusDto.Mutual,
+        SpotStatus.Questioned => SpotStatusDto.Questioned,
+        _ => throw Unknown(status)
+    };
+
+    /// <summary>Статус места контракта → статус места модели.</summary>
+    public static SpotStatus ToModel(SpotStatusDto status) => status switch
+    {
+        SpotStatusDto.Free => SpotStatus.Free,
+        SpotStatusDto.Occupied => SpotStatus.Occupied,
+        SpotStatusDto.Unavailable => SpotStatus.Unavailable,
+        SpotStatusDto.Mutual => SpotStatus.Mutual,
+        SpotStatusDto.Questioned => SpotStatus.Questioned,
+        _ => throw Unknown(status)
+    };
+
+    /// <summary>Результат синхронизации модели → результат контракта.</summary>
+    public static SyncResultDto ToContract(SyncResult result) => result switch
+    {
+        SyncResult.Accepted => SyncResultDto.Accepted,
+        SyncResult.Rejected => SyncResultDto.Rejected,
+        SyncResult.Conflict => SyncResultDto.Conflict,
+        _ => throw Unknown(result)
+    };
+
+    /// <summary>Результат синхронизации контракта → результат модели.</summary>
+    public static SyncResult ToModel(SyncResultDto result) => result switch
+    {
+        SyncResultDto.Accepted => SyncResult.Accepted,
+        SyncResultDto.Rejected => SyncResult.Rejected,
+        SyncResultDto.Conflict => SyncResult.Conflict,
+        _ => throw Unknown(result)
+    };
+
+    /// <summary>Статус брони модели → статус брони контракта.</summary>
+    public static BookingStatusDto ToContract(BookingStatus status) => status switch
+    {
+        BookingStatus.Active => BookingStatusDto.Active,
+        BookingStatus.ExtensionOffered => BookingStatusDto.ExtensionOffered,
+        BookingStatus.Assigned => BookingStatusDto.Assigned,
+        BookingStatus.Completed => BookingStatusDto.Completed,
+        BookingStatus.Cancelled => BookingStatusDto.Cancelled,
+        BookingStatus.Expired => BookingStatusDto.Expired,
+        _ => throw Unknown(status)
+    };
+
+    /// <summary>Статус брони контракта → статус брони модели.</summary>
+    public static BookingStatus ToModel(BookingStatusDto status) => status switch
+    {
+        BookingStatusDto.Active => BookingStatus.Active,
+        BookingStatusDto.ExtensionOffered => BookingStatus.ExtensionOffered,
+        BookingStatusDto.Assigned => BookingStatus.Assigned,
+        BookingStatusDto.Completed => BookingStatus.Completed,
+        BookingStatusDto.Cancelled => BookingStatus.Cancelled,
+        BookingStatusDto.Expired => BookingStatus.Expired,
+        _ => throw Unknown(status)
+    };
+
     private static ArgumentOutOfRangeException Unknown<T>(T value) where T : struct, Enum =>
         new(nameof(value), value, $"У значения {typeof(T).Name}.{value} нет пары в контракте.");
 }

@@ -1,0 +1,77 @@
+using ParkMark.Coordination;
+using ParkMark.Coordination.ParkingActions;
+using ParkMark.Input.Api.Contracts;
+
+namespace ParkMark.Input.Api.Mapping;
+
+/// <summary>Карта и действия над местом: запросы → команды координации, представления → DTO.</summary>
+internal static class ParkingMapping
+{
+    /// <summary>Карта глазами пользователя → ответ карты.</summary>
+    public static ParkingMapResponse ToResponse(ParkingMapView map) => new()
+    {
+        ParkingId = map.ParkingId,
+        Name = map.Name,
+        ServerTime = map.ServerTime,
+        AvailableForMe = map.AvailableForMe,
+        Floors = map.Floors.Select(ToDto).ToArray(),
+        My = new MyStateDto
+        {
+            Booking = map.My.Booking is { } booking ? BookingMapping.ToResponse(booking) : null,
+            OccupiedSpot = map.My.OccupiedSpot is { } spot ? ToDto(spot) : null
+        }
+    };
+
+    /// <summary>Отметка «Занял» или «Освободить» → команда координации.</summary>
+    public static ManualActionCommand ToCommand(ManualActionRequest request) =>
+        new(request.ClientEventId, request.DeviceCreatedAt);
+
+    /// <summary>
+    /// Результат отметки → ответ с местом и временем сервера. Код причины не передаётся: в контракте его нет, отказ
+    /// ручной отметки приходит кодом ошибки.
+    /// </summary>
+    public static OccupancyResultResponse ToResponse(OccupancyResultView result) => new()
+    {
+        Result = ContractEnums.ToContract(result.Result),
+        Spot = ToDto(result.Spot),
+        ServerTime = result.ServerTime
+    };
+
+    /// <summary>Место → место карты; <c>occupant</c> заполнен, только если координация показала его администратору.</summary>
+    public static SpotDto ToDto(SpotView spot) => new()
+    {
+        Id = spot.Id,
+        Number = spot.Number,
+        Status = ContractEnums.ToContract(spot.Status),
+        IsActive = spot.IsActive,
+        Properties = spot.Properties.Select(property => new PropertyDto { Id = property.Id, Name = property.Name }).ToArray(),
+        AvailableForMe = spot.AvailableForMe,
+        IsMine = spot.IsMine,
+        Occupant = spot.Occupant is { } occupant
+            ? new OccupantDto
+            {
+                UserId = occupant.UserId,
+                EmployeeId = occupant.EmployeeId,
+                FullName = occupant.FullName,
+                OccupiedAt = occupant.OccupiedAt
+            }
+            : null
+    };
+
+    /// <summary>Ссылка на место → ссылка контракта со статусом места.</summary>
+    public static SpotRefDto ToDto(SpotRefView spot) => new()
+    {
+        SpotId = spot.SpotId,
+        Number = spot.Number,
+        FloorId = spot.FloorId,
+        FloorNumber = spot.FloorNumber,
+        Status = ContractEnums.ToContract(spot.Status)
+    };
+
+    private static FloorDto ToDto(FloorView floor) => new()
+    {
+        Id = floor.Id,
+        Number = floor.Number,
+        Spots = floor.Spots.Select(ToDto).ToArray()
+    };
+}

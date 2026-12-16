@@ -2187,9 +2187,6 @@
               }
             }
           },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
-          },
           "404": {
             "description": "\u0060spot_not_found\u0060",
             "content": {
@@ -2286,9 +2283,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
           },
           "404": {
             "description": "\u0060spot_not_found\u0060",
@@ -2387,9 +2381,6 @@
               }
             }
           },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
-          },
           "404": {
             "description": "\u0060spot_not_found\u0060",
             "content": {
@@ -2486,9 +2477,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
           },
           "404": {
             "description": "\u0060spot_not_found\u0060",
@@ -2634,9 +2622,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
           },
           "401": {
             "description": "\u0060unauthenticated\u0060",
@@ -3925,7 +3910,7 @@
         "type": "object",
         "properties": {
           "result": {
-            "type": "string"
+            "$ref": "#/components/schemas/SyncResultDto"
           },
           "spot": {
             "$ref": "#/components/schemas/SpotRefDto"
@@ -4004,7 +3989,7 @@
             "format": "uuid"
           },
           "result": {
-            "type": "string"
+            "$ref": "#/components/schemas/SyncResultDto"
           },
           "reasonCode": {
             "type": [
@@ -4378,7 +4363,7 @@
             "type": "string"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/SpotStatusDto"
           },
           "isActive": {
             "type": "boolean"
@@ -4432,9 +4417,27 @@
             "type": "string"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/SpotStatusDto"
           }
         }
+      },
+      "SpotStatusDto": {
+        "enum": [
+          "Free",
+          "Occupied",
+          "Unavailable",
+          "Mutual",
+          "Questioned"
+        ],
+        "type": "string"
+      },
+      "SyncResultDto": {
+        "enum": [
+          "Accepted",
+          "Rejected",
+          "Conflict"
+        ],
+        "type": "string"
       },
       "TokenPairResponse": {
         "required": [
