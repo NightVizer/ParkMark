@@ -30,7 +30,7 @@ public sealed class AccessMetadataTests(ContractApplication application) : IClas
         var mismatches = operations
             .Select(operation =>
             {
-                var documented = DocumentedAccess(operation.Action!);
+                var documented = DocumentedAccess(operation.Endpoint);
                 var applied = AppliedAccess(operation.Endpoint);
                 return documented == applied
                     ? null
@@ -56,12 +56,12 @@ public sealed class AccessMetadataTests(ContractApplication application) : IClas
         Assert.Empty(notAdministrative);
     }
 
-    /// <summary>Уровень доступа для Swagger: атрибут метода важнее атрибута контроллера; без атрибута — вошедший пользователь.</summary>
-    private static ApiAccessLevel? DocumentedAccess(ControllerActionDescriptor action) =>
-        (action.MethodInfo.GetCustomAttributes(typeof(ApiAccessAttribute), inherit: true)
-            .Concat(action.ControllerTypeInfo.GetCustomAttributes(typeof(ApiAccessAttribute), inherit: true))
-            .OfType<ApiAccessAttribute>()
-            .FirstOrDefault())?.Level;
+    /// <summary>
+    /// Уровень доступа, который видит Swagger: последний <see cref="ApiAccessAttribute"/> в метаданных конечной точки
+    /// (атрибут метода идёт после атрибута контроллера); без атрибута — вошедший пользователь.
+    /// </summary>
+    private static ApiAccessLevel? DocumentedAccess(Endpoint endpoint) =>
+        endpoint.Metadata.GetOrderedMetadata<ApiAccessAttribute>().LastOrDefault()?.Level;
 
     /// <summary>Доступ, который применяет конвейер авторизации по метаданным конечной точки.</summary>
     private static ApiAccessLevel? AppliedAccess(Endpoint endpoint)

@@ -16,6 +16,9 @@ public interface IApiResponder
     /// <summary>Успех — <c>200</c> с DTO из данных сценария, отказ — ошибка по коду сценария.</summary>
     IActionResult Ok<TView, TBody>(ScenarioResult<TView> result, Func<TView, TBody> map);
 
+    /// <summary>Успех — <c>200</c> с DTO, которое строится только после успеха сценария; отказ — ошибка по коду сценария.</summary>
+    IActionResult Ok<TBody>(ScenarioResult result, Func<TBody> body);
+
     /// <summary>Отказ сценария: ошибка по его коду, при «Мест нет» — с адресом запасной парковки.</summary>
     IActionResult Problem(ScenarioError error);
 
@@ -39,6 +42,14 @@ internal sealed class ApiResponder(IApiProblemFactory problems) : IApiResponder
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(map);
         return result.Error is { } error ? Problem(error) : new OkObjectResult(map(result.Data!));
+    }
+
+    /// <inheritdoc />
+    public IActionResult Ok<TBody>(ScenarioResult result, Func<TBody> body)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(body);
+        return result.Error is { } error ? Problem(error) : new OkObjectResult(body());
     }
 
     /// <inheritdoc />

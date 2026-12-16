@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.Input.Tests.Infrastructure;
@@ -39,7 +38,7 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         var current = await client.RegisterAsync("EMP001");
         var other = await client.LoginAsync("EMP001");
 
-        using var response = await client.SendAsync(HttpMethod.Put, "/api/v1/me/password", current.AccessToken(), new
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/password", current.AccessToken(), new
         {
             currentPassword = TestSessions.Password,
             newPassword = NewPassword,
@@ -50,7 +49,7 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         Assert.Equal(current.RefreshToken(), pair["refreshToken"]!.GetValue<string>());
         Assert.Equal(App.Time.GetUtcNow().AddMinutes(15),
             DateTimeOffset.Parse(pair["accessTokenExpiresAt"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture));
-        using var profile = await client.SendAsync(HttpMethod.Get, "/api/v1/me", pair["accessToken"]!.GetValue<string>());
+        using var profile = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/me", pair["accessToken"]!.GetValue<string>());
         Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
 
         using var currentRefresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = current.RefreshToken() });
@@ -71,7 +70,7 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         var current = await client.RegisterAsync("EMP002");
         var other = await client.LoginAsync("EMP002");
 
-        using var response = await client.SendAsync(HttpMethod.Put, "/api/v1/me/password", current.AccessToken(), new
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/password", current.AccessToken(), new
         {
             currentPassword = "Wrong#Pass1",
             newPassword = NewPassword,
@@ -92,7 +91,7 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         using var client = App.CreateClient();
         var auth = await client.RegisterAsync("EMP003");
 
-        using var response = await client.SendAsync(HttpMethod.Put, "/api/v1/me/login", auth.AccessToken(),
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/login", auth.AccessToken(),
             new { newLogin = "ivanov7", currentPassword = TestSessions.Password });
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
@@ -110,7 +109,7 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         var auth = await client.RegisterAsync("EMP004");
         await client.RegisterAsync("EMP005");
 
-        using var response = await client.SendAsync(HttpMethod.Put, "/api/v1/me/login", auth.AccessToken(),
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/login", auth.AccessToken(),
             new { newLogin = "EMP005", currentPassword = TestSessions.Password });
 
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Conflict, "login_taken");
@@ -128,7 +127,7 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         using var client = App.CreateClient();
         var auth = await client.RegisterAsync("EMP006");
 
-        using var response = await client.SendAsync(HttpMethod.Put, "/api/v1/me/login", auth.AccessToken(),
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/login", auth.AccessToken(),
             new { newLogin, currentPassword = TestSessions.Password });
 
         var text = await response.Content.ReadAsStringAsync();
@@ -147,7 +146,7 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         using var client = App.CreateClient();
         var auth = await client.RegisterAsync("EMP007");
 
-        using var response = await client.SendAsync(HttpMethod.Put, "/api/v1/me/login", auth.AccessToken(),
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/login", auth.AccessToken(),
             new { newLogin = "ivanov7", currentPassword = "Wrong#Pass1" });
 
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "wrong_current_password");
@@ -164,11 +163,11 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         using var client = App.CreateClient();
         var token = (await client.RegisterAsync("EMP008")).AccessToken();
 
-        using var set = await client.SendAsync(HttpMethod.Put, $"/api/v1/me/tags/{tag}", token);
-        using var setAgain = await client.SendAsync(HttpMethod.Put, $"/api/v1/me/tags/{tag}", token);
+        using var set = await client.SendWithTokenAsync(HttpMethod.Put, $"/api/v1/me/tags/{tag}", token);
+        using var setAgain = await client.SendWithTokenAsync(HttpMethod.Put, $"/api/v1/me/tags/{tag}", token);
         var tagged = await ProfileTagsAsync(client, token);
-        using var removed = await client.SendAsync(HttpMethod.Delete, $"/api/v1/me/tags/{tag}", token);
-        using var removedAgain = await client.SendAsync(HttpMethod.Delete, $"/api/v1/me/tags/{tag}", token);
+        using var removed = await client.SendWithTokenAsync(HttpMethod.Delete, $"/api/v1/me/tags/{tag}", token);
+        using var removedAgain = await client.SendWithTokenAsync(HttpMethod.Delete, $"/api/v1/me/tags/{tag}", token);
         var untagged = await ProfileTagsAsync(client, token);
 
         Assert.All(new[] { set, setAgain, removed, removedAgain },
@@ -186,7 +185,7 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         using var client = App.CreateClient();
         var token = (await client.RegisterAsync("EMP009")).AccessToken();
 
-        using var response = await client.SendAsync(new HttpMethod(method), "/api/v1/me/tags/Rocket", token);
+        using var response = await client.SendWithTokenAsync(new HttpMethod(method), "/api/v1/me/tags/Rocket", token);
 
         var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "validation_failed");
         Assert.Equal(["tag"], problem.Errors!.Keys);
@@ -199,13 +198,13 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         using var client = App.CreateClient();
         var auth = await client.RegisterAsync("EMP010");
         var token = auth.AccessToken();
-        using var tagged = await client.SendAsync(HttpMethod.Put, "/api/v1/me/tags/Disability", token);
+        using var tagged = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/tags/Disability", token);
         Assert.Equal(HttpStatusCode.NoContent, tagged.StatusCode);
         await App.SeedAsync(services => services.GetRequiredService<IBookingRepository>()
             .AddAsync(new Booking(auth.UserId(), App.ParkingId, App.Time.GetUtcNow())));
 
-        using var set = await client.SendAsync(HttpMethod.Put, "/api/v1/me/tags/ElectricVehicle", token);
-        using var removed = await client.SendAsync(HttpMethod.Delete, "/api/v1/me/tags/Disability", token);
+        using var set = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/tags/ElectricVehicle", token);
+        using var removed = await client.SendWithTokenAsync(HttpMethod.Delete, "/api/v1/me/tags/Disability", token);
 
         await ApiProblemAssert.ReadAsync(set, HttpStatusCode.Conflict, "active_state");
         await ApiProblemAssert.ReadAsync(removed, HttpStatusCode.Conflict, "active_state");
@@ -214,7 +213,7 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
 
     private static async Task<string[]> ProfileTagsAsync(HttpClient client, string token)
     {
-        using var response = await client.SendAsync(HttpMethod.Get, "/api/v1/me", token);
+        using var response = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/me", token);
         var profile = await response.ReadJsonAsync(HttpStatusCode.OK);
         return profile["tags"]!.AsArray().Select(tag => tag!.GetValue<string>()).ToArray();
     }

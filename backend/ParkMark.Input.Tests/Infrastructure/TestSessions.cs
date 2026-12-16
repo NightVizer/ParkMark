@@ -5,7 +5,10 @@ using System.Text.Json.Nodes;
 
 namespace ParkMark.Input.Tests.Infrastructure;
 
-/// <summary>Вход через HTTP для тестов на настоящей координации: регистрация, вход и запросы с access-токеном.</summary>
+/// <summary>
+/// Вход через HTTP для тестов на настоящей координации: регистрация, вход, части ответа входа и запросы с
+/// access-токеном.
+/// </summary>
 public static class TestSessions
 {
     /// <summary>Пароль, с которым тесты регистрируют сотрудников.</summary>
@@ -51,7 +54,7 @@ public static class TestSessions
     public static Guid UserId(this JsonNode auth) => Guid.Parse(auth["profile"]!["id"]!.GetValue<string>());
 
     /// <summary>Отправляет запрос с access-токеном и необязательным телом JSON.</summary>
-    public static async Task<HttpResponseMessage> SendAsync(
+    public static async Task<HttpResponseMessage> SendWithTokenAsync(
         this HttpClient client, HttpMethod method, string path, string accessToken, object? body = null)
     {
         using var request = new HttpRequestMessage(method, path);

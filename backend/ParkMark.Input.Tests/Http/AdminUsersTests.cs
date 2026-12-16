@@ -34,17 +34,17 @@ public sealed class AdminUsersTests(PostgresDatabase database) : IAsyncLifetime
     public async Task AdministratorSearchesEmployeesPageByPage()
     {
         using var client = App.CreateClient();
-        var admin = (await client.RegisterAsync("ADM001", "Админов", "Пётр")).AccessToken();
+        var adminToken = (await client.RegisterAsync("ADM001", "Админов", "Пётр")).AccessToken();
         var ivanov = await client.RegisterAsync("EMP011", "Иванов", "Иван", "Иванович");
-        using (var tag = await client.SendAsync(HttpMethod.Put, "/api/v1/me/tags/ElectricVehicle", ivanov.AccessToken()))
+        using (var tag = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/tags/ElectricVehicle", ivanov.AccessToken()))
             Assert.Equal(HttpStatusCode.NoContent, tag.StatusCode);
         await client.RegisterAsync("EMP012", "Иванова", "Мария");
         await client.RegisterAsync("EMP013", "Петров", "Пётр");
 
-        using var first = await client.SendAsync(HttpMethod.Post, SearchPath, admin, new { search = "иванов", limit = 1 });
+        using var first = await client.SendWithTokenAsync(HttpMethod.Post, SearchPath, adminToken, new { search = "иванов", limit = 1 });
         var firstPage = await first.ReadJsonAsync(HttpStatusCode.OK);
         var cursor = firstPage["nextCursor"]!.GetValue<string>();
-        using var second = await client.SendAsync(HttpMethod.Post, SearchPath, admin, new { search = "иванов", cursor, limit = 1 });
+        using var second = await client.SendWithTokenAsync(HttpMethod.Post, SearchPath, adminToken, new { search = "иванов", cursor, limit = 1 });
         var secondPage = await second.ReadJsonAsync(HttpStatusCode.OK);
 
         var found = Assert.Single(firstPage["items"]!.AsArray())!;
@@ -62,9 +62,9 @@ public sealed class AdminUsersTests(PostgresDatabase database) : IAsyncLifetime
     public async Task EmployeeGetsForbiddenWithoutData()
     {
         using var client = App.CreateClient();
-        var employee = (await client.RegisterAsync("EMP014", "Сидоров", "Олег")).AccessToken();
+        var employeeToken = (await client.RegisterAsync("EMP014", "Сидоров", "Олег")).AccessToken();
 
-        using var response = await client.SendAsync(HttpMethod.Post, SearchPath, employee, new { search = "Сидоров" });
+        using var response = await client.SendWithTokenAsync(HttpMethod.Post, SearchPath, employeeToken, new { search = "Сидоров" });
 
         var text = await response.Content.ReadAsStringAsync();
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Forbidden, "forbidden");
@@ -83,7 +83,7 @@ public sealed class AdminUsersTests(PostgresDatabase database) : IAsyncLifetime
         var demoted = await client.RegisterAsync("EMP015", "Бывший", "Админ");
         var staleToken = App.Services.GetRequiredService<IAccessTokenIssuer>().Issue(demoted.UserId(), UserRole.Admin).Value;
 
-        using var response = await client.SendAsync(HttpMethod.Post, SearchPath, staleToken, new { search = "Бывший" });
+        using var response = await client.SendWithTokenAsync(HttpMethod.Post, SearchPath, staleToken, new { search = "Бывший" });
 
         var text = await response.Content.ReadAsStringAsync();
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Forbidden, "forbidden");

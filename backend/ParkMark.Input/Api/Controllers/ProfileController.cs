@@ -17,6 +17,9 @@ public sealed class ProfileController(
     ICurrentUser user,
     IApiResponder responder) : ControllerBase
 {
+    private const string ActiveStateDescription =
+        "Метку нельзя менять, пока у пользователя есть действующая бронь или занятое место.";
+
     /// <summary>Возвращает профиль текущего пользователя с ролью и метками.</summary>
     [HttpGet]
     [EndpointSummary("Получить текущий профиль")]
@@ -36,14 +39,11 @@ public sealed class ProfileController(
     [ProducesResponseType<TokenPairResponse>(StatusCodes.Status200OK, "application/json")]
     [ApiErrors(StatusCodes.Status400BadRequest, "wrong_current_password")]
     [ApiErrors(StatusCodes.Status429TooManyRequests, "too_many_requests")]
-    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct)
-    {
-        var result = await accounts.ChangePasswordAsync(
-            user.UserId, request.CurrentPassword, request.NewPassword, request.RefreshToken, ct);
-        return result.Error is { } error
-            ? responder.Problem(error)
-            : Ok(sessionTokens.ReissueAccess(user.UserId, user.Role, request.RefreshToken));
-    }
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct) =>
+        responder.Ok(
+            await accounts.ChangePasswordAsync(
+                user.UserId, request.CurrentPassword, request.NewPassword, request.RefreshToken, ct),
+            () => sessionTokens.ReissueAccess(user.UserId, user.Role, request.RefreshToken));
 
     /// <summary>Меняет логин текущего пользователя, подтверждённый текущим паролем.</summary>
     [HttpPut("login")]
@@ -64,7 +64,7 @@ public sealed class ProfileController(
     [ApiErrors(StatusCodes.Status400BadRequest, "validation_failed")]
     [ApiErrors(StatusCodes.Status409Conflict, "active_state", Description = ActiveStateDescription)]
     public async Task<IActionResult> SetTag([FromRoute] UserTagDto tag, CancellationToken ct) =>
-        responder.NoContent(await accounts.ChangeOwnTagAsync(user.UserId, ContractEnums.ToModel(tag), true, ct));
+        responder.NoContent(await accounts.ChangeOwnTagAsync(user.UserId, ContractEnums.ToModel(tag), enable: true, ct));
 
     /// <summary>Снимает метку у текущего пользователя.</summary>
     [HttpDelete("tags/{tag}")]
@@ -73,8 +73,5 @@ public sealed class ProfileController(
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ApiErrors(StatusCodes.Status409Conflict, "active_state", Description = ActiveStateDescription)]
     public async Task<IActionResult> RemoveTag([FromRoute] UserTagDto tag, CancellationToken ct) =>
-        responder.NoContent(await accounts.ChangeOwnTagAsync(user.UserId, ContractEnums.ToModel(tag), false, ct));
-
-    private const string ActiveStateDescription =
-        "Метку нельзя менять, пока у сотрудника есть действующая бронь или занятое место.";
+        responder.NoContent(await accounts.ChangeOwnTagAsync(user.UserId, ContractEnums.ToModel(tag), enable: false, ct));
 }

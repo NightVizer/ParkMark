@@ -1,4 +1,3 @@
-using ParkMark.Coordination;
 using ParkMark.Coordination.Accounts;
 using ParkMark.Input.Api.Contracts;
 
@@ -32,12 +31,5 @@ internal static class AccountMapping
         FullName = user.FullName,
         Role = ContractEnums.ToContract(user.Role),
         Tags = user.Tags.Select(ContractEnums.ToContract).ToArray()
-    };
-
-    /// <summary>Страница сотрудников из поиска → страница контракта.</summary>
-    public static Page<UserSummaryResponse> ToResponse(PageView<UserSummaryView> page) => new()
-    {
-        Items = page.Items.Select(ToResponse).ToArray(),
-        NextCursor = page.NextCursor
     };
 }

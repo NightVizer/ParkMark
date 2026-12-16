@@ -27,5 +27,5 @@ public sealed class AdminUsersController(
     public async Task<IActionResult> Search([FromBody] UserSearchRequest request, CancellationToken ct) =>
         responder.Ok(
             await accounts.SearchUsersAsync(user.UserId, request.Search, request.Cursor, request.Limit, ct),
-            AccountMapping.ToResponse);
+            page => PageMapping.ToResponse(page, AccountMapping.ToResponse));
 }

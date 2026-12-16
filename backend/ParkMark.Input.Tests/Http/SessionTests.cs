@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -16,8 +15,6 @@ namespace ParkMark.Input.Tests.Http;
 [Collection(PostgresCollection.Name)]
 public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
 {
-    private const string Password = "Secret#Pass1";
-
     private InputTestApplication? _app;
 
     private InputTestApplication App => _app ?? throw new InvalidOperationException("Приложение теста не запущено.");
@@ -46,7 +43,7 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
         using var response = await client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             employeeId,
-            password = Password,
+            password = TestSessions.Password,
             firstName = "Иван",
             lastName = "Петров",
             middleName = (string?)null
@@ -71,7 +68,7 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
     public async Task RepeatedRegistrationIsConflict()
     {
         using var client = App.CreateClient();
-        await RegisterAsync(client, "EMP004");
+        await client.RegisterAsync("EMP004");
 
         using var response = await PostRegisterAsync(client, "EMP004");
 
@@ -83,9 +80,9 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
     public async Task LoginReturnsProfileAndTokenPair()
     {
         using var client = App.CreateClient();
-        await RegisterAsync(client, "EMP005");
+        await client.RegisterAsync("EMP005");
 
-        using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { login = "EMP005", password = Password });
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { login = "EMP005", password = TestSessions.Password });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
@@ -99,12 +96,12 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
     public async Task WrongPasswordAndUnknownLoginLookTheSame()
     {
         using var client = App.CreateClient();
-        await RegisterAsync(client, "EMP006");
+        await client.RegisterAsync("EMP006");
 
         using var wrongPassword = await client.PostAsJsonAsync(
             "/api/v1/auth/login", new { login = "EMP006", password = "Wrong#Pass1" });
         using var unknownLogin = await client.PostAsJsonAsync(
-            "/api/v1/auth/login", new { login = "NOBODY", password = Password });
+            "/api/v1/auth/login", new { login = "NOBODY", password = TestSessions.Password });
 
         var first = await ApiProblemAssert.ReadAsync(wrongPassword, HttpStatusCode.Unauthorized, "invalid_credentials");
         var second = await ApiProblemAssert.ReadAsync(unknownLogin, HttpStatusCode.Unauthorized, "invalid_credentials");
@@ -116,9 +113,9 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
     public async Task AccessTokenOpensOwnProfile()
     {
         using var client = App.CreateClient();
-        var auth = await RegisterAsync(client, "ADM002");
+        var auth = await client.RegisterAsync("ADM002");
 
-        using var response = await SendAsync(client, HttpMethod.Get, "/api/v1/me", AccessToken(auth));
+        using var response = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/me", auth.AccessToken());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var profile = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
@@ -133,11 +130,11 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
     public async Task MissingOrForgedTokenIsUnauthenticated()
     {
         using var client = App.CreateClient();
-        var auth = await RegisterAsync(client, "EMP007");
+        var auth = await client.RegisterAsync("EMP007");
 
         using var noToken = await client.GetAsync("/api/v1/me");
-        using var garbage = await SendAsync(client, HttpMethod.Get, "/api/v1/me", "not-a-jwt");
-        using var forged = await SendAsync(client, HttpMethod.Get, "/api/v1/me", WithAdminRole(AccessToken(auth)));
+        using var garbage = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/me", "not-a-jwt");
+        using var forged = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/me", WithAdminRole(auth.AccessToken()));
 
         foreach (var response in new[] { noToken, garbage, forged })
         {
@@ -156,12 +153,12 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
     public async Task AccessTokenExpiresAfterFifteenMinutesOfApplicationTime()
     {
         using var client = App.CreateClient();
-        var token = AccessToken(await RegisterAsync(client, "EMP008"));
+        var token = (await client.RegisterAsync("EMP008")).AccessToken();
 
         App.Time.Advance(TimeSpan.FromMinutes(14));
-        using var fresh = await SendAsync(client, HttpMethod.Get, "/api/v1/me", token);
+        using var fresh = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/me", token);
         App.Time.Advance(TimeSpan.FromMinutes(2));
-        using var expired = await SendAsync(client, HttpMethod.Get, "/api/v1/me", token);
+        using var expired = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/me", token);
 
         Assert.Equal(HttpStatusCode.OK, fresh.StatusCode);
         await ApiProblemAssert.ReadAsync(expired, HttpStatusCode.Unauthorized, "unauthenticated");
@@ -175,7 +172,7 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
     public async Task RefreshTokenIsExchangedOnce()
     {
         using var client = App.CreateClient();
-        var auth = await RegisterAsync(client, "EMP009");
+        var auth = await client.RegisterAsync("EMP009");
         var refreshToken = auth["tokens"]!["refreshToken"]!.GetValue<string>();
         App.Time.Advance(TimeSpan.FromMinutes(20));
 
@@ -186,7 +183,7 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
         var pair = JsonNode.Parse(await refreshed.Content.ReadAsStringAsync())!;
         AssertTokenPair(pair);
         Assert.NotEqual(refreshToken, pair["refreshToken"]!.GetValue<string>());
-        using var profile = await SendAsync(client, HttpMethod.Get, "/api/v1/me", pair["accessToken"]!.GetValue<string>());
+        using var profile = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/me", pair["accessToken"]!.GetValue<string>());
         Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
         await ApiProblemAssert.ReadAsync(reused, HttpStatusCode.Unauthorized, "invalid_refresh_token");
     }
@@ -199,13 +196,13 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
     public async Task LogoutRevokesRefreshTokenAndDevicePush()
     {
         using var client = App.CreateClient();
-        var auth = await RegisterAsync(client, "EMP010");
+        var auth = await client.RegisterAsync("EMP010");
         var userId = Guid.Parse(auth["profile"]!["id"]!.GetValue<string>());
         var refreshToken = auth["tokens"]!["refreshToken"]!.GetValue<string>();
         await SubscribeAsync(userId, "https://push.example/this-device");
         await SubscribeAsync(userId, "https://push.example/other-device");
 
-        using var logout = await SendAsync(client, HttpMethod.Post, "/api/v1/auth/logout", AccessToken(auth),
+        using var logout = await client.SendWithTokenAsync(HttpMethod.Post, "/api/v1/auth/logout", auth.AccessToken(),
             new { refreshToken, pushEndpoint = "https://push.example/this-device" });
         using var refresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
 
@@ -222,7 +219,7 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
     public async Task LogoutRequiresAccessToken()
     {
         using var client = App.CreateClient();
-        var refreshToken = (await RegisterAsync(client, "EMP011"))["tokens"]!["refreshToken"]!.GetValue<string>();
+        var refreshToken = (await client.RegisterAsync("EMP011"))["tokens"]!["refreshToken"]!.GetValue<string>();
 
         using var logout = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken });
         using var refresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
@@ -247,34 +244,14 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
             DateTimeOffset.Parse(pair["accessTokenExpiresAt"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture));
     }
 
-    private static string AccessToken(JsonNode auth) => auth["tokens"]!["accessToken"]!.GetValue<string>();
-
     private static Task<HttpResponseMessage> PostRegisterAsync(HttpClient client, string employeeId) =>
         client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             employeeId,
-            password = Password,
+            password = TestSessions.Password,
             firstName = "Тест",
             lastName = "Тестов"
         });
-
-    private static async Task<JsonNode> RegisterAsync(HttpClient client, string employeeId)
-    {
-        using var response = await PostRegisterAsync(client, employeeId);
-        var text = await response.Content.ReadAsStringAsync();
-        Assert.True(response.StatusCode == HttpStatusCode.Created, $"Регистрация не прошла: {(int)response.StatusCode} {text}");
-        return JsonNode.Parse(text)!;
-    }
-
-    private static async Task<HttpResponseMessage> SendAsync(
-        HttpClient client, HttpMethod method, string path, string accessToken, object? body = null)
-    {
-        using var request = new HttpRequestMessage(method, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        if (body is not null)
-            request.Content = JsonContent.Create(body);
-        return await client.SendAsync(request);
-    }
 
     /// <summary>Подделка: в полезной нагрузке роль заменена на Admin, подпись осталась от исходного токена.</summary>
     private static string WithAdminRole(string token)
