@@ -1,12 +1,15 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ParkMark.Input.Api.Contracts;
 using ParkMark.Input.Api.OpenApi;
+using ParkMark.Input.Security;
 
 namespace ParkMark.Input.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/conflicts")]
 [ApiAccess(ApiAccessLevel.Administrator)]
+[Authorize(Policy = ApiPolicies.Admin)]
 public sealed class AdminConflictsController : ControllerBase
 {
     /// <summary>Заглушка получения списка конфликтов с фильтрацией по состоянию. Возвращает <c>501</c>.</summary>

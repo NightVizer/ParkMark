@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using ParkMark.Input.Api.Diagnostics;
 using ParkMark.Input.Security;
+using ParkMark.Models;
 
 namespace ParkMark.Input.Hosting;
 
@@ -36,7 +37,10 @@ internal static class ApiSecurityRegistration
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<IOptions<JwtOptions>, TimeProvider>(ConfigureBearer);
-        services.AddAuthorization();
+        // Политика смотрит только на роль в токене; роль по БД сверяет координация (разжалованному — forbidden).
+        services.AddAuthorizationBuilder().AddPolicy(ApiPolicies.Admin, policy => policy
+            .RequireAuthenticatedUser()
+            .RequireClaim(SessionClaims.Role, nameof(UserRole.Admin)));
         services.Replace(ServiceDescriptor.Singleton<IAuthorizationMiddlewareResultHandler, ApiAuthorizationResultHandler>());
 
         services.AddCors();

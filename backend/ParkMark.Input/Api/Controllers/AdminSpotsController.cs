@@ -1,12 +1,15 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ParkMark.Input.Api.Contracts;
 using ParkMark.Input.Api.OpenApi;
+using ParkMark.Input.Security;
 
 namespace ParkMark.Input.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin")]
 [ApiAccess(ApiAccessLevel.Administrator)]
+[Authorize(Policy = ApiPolicies.Admin)]
 public sealed class AdminSpotsController : ControllerBase
 {
     /// <summary>Заглушка закрытия парковочного места администратором. Возвращает <c>501</c>.</summary>

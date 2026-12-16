@@ -1,12 +1,15 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ParkMark.Input.Api.Contracts;
 using ParkMark.Input.Api.OpenApi;
+using ParkMark.Input.Security;
 
 namespace ParkMark.Input.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/history")]
 [ApiAccess(ApiAccessLevel.Administrator)]
+[Authorize(Policy = ApiPolicies.Admin)]
 public sealed class AdminHistoryController : ControllerBase
 {
     /// <summary>Заглушка поиска записей истории по переданным фильтрам. Возвращает <c>501</c>.</summary>

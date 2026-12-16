@@ -159,6 +159,58 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(["Disability", "ElectricVehicle"], EnumValues(schemas, properties.GetProperty("tags").GetProperty("items")));
     }
 
+    /// <summary>Операции профиля и поиска сотрудников подключены: ответа <c>501</c> нет, все требуют access-токен.</summary>
+    [Theory]
+    [InlineData("/api/v1/me/password", "put")]
+    [InlineData("/api/v1/me/login", "put")]
+    [InlineData("/api/v1/me/tags/{tag}", "put")]
+    [InlineData("/api/v1/me/tags/{tag}", "delete")]
+    [InlineData("/api/v1/admin/users/search", "post")]
+    public async Task ProfileAndUserSearchOperationsAreConnected(string path, string method)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
+
+        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
+        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
+    }
+
+    /// <summary>
+    /// У меток объявлены <c>409 active_state</c> и <c>400 validation_failed</c>, а параметр <c>{tag}</c> — строковое
+    /// перечисление меток.
+    /// </summary>
+    [Theory]
+    [InlineData("put")]
+    [InlineData("delete")]
+    public async Task TagOperationsDeclareActiveStateAndTagEnum(string method)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var operation = document.RootElement.GetProperty("paths").GetProperty("/api/v1/me/tags/{tag}").GetProperty(method);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        var responses = operation.GetProperty("responses");
+        Assert.Contains("`active_state`", responses.GetProperty("409").GetProperty("description").GetString());
+        Assert.Contains("`validation_failed`", responses.GetProperty("400").GetProperty("description").GetString());
+        var tag = Assert.Single(operation.GetProperty("parameters").EnumerateArray());
+        Assert.Equal("tag", tag.GetProperty("name").GetString());
+        Assert.Equal(["Disability", "ElectricVehicle"], EnumValues(schemas, tag.GetProperty("schema")));
+    }
+
+    /// <summary>Сотрудник в поиске: роль и метки — те же строковые перечисления, что в профиле.</summary>
+    [Fact]
+    public async Task UserSummaryRoleAndTagsAreStringEnums()
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var properties = schemas.GetProperty("UserSummaryResponse").GetProperty("properties");
+
+        Assert.Equal(["Employee", "Admin"], EnumValues(schemas, properties.GetProperty("role")));
+        Assert.Equal(["Disability", "ElectricVehicle"], EnumValues(schemas, properties.GetProperty("tags").GetProperty("items")));
+    }
+
     private static IEnumerable<string?> EnumValues(JsonElement schemas, JsonElement schema)
     {
         if (schema.TryGetProperty("$ref", out var reference))

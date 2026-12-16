@@ -117,6 +117,44 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
         }
     }
 
+    /// <summary>
+    /// Смена пароля ограничена по пользователю: исчерпавший попытки получает <c>429</c> с <c>Retry-After</c>, а другой
+    /// пользователь с того же IP — нет.
+    /// </summary>
+    [Fact]
+    public async Task PasswordChangeIsLimitedPerUser()
+    {
+        var (app, fake) = application.WithFake<IAccountCoordinator>((_, _) =>
+            Task.FromResult(ScenarioResult.Fail(CoordinationErrorCodes.WrongCurrentPassword)));
+        await using (app)
+        await using (var limited = app.WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}")))
+        {
+            using var first = limited.CreateAuthorizedClient();
+            using var second = limited.CreateAuthorizedClient();
+            const string body = """{"currentPassword":"Wrong#Pass1","newPassword":"Fresh#Pass2","refreshToken":"token"}""";
+
+            for (var attempt = 0; attempt < Limit; attempt++)
+            {
+                using var allowed = await PutAsync(first, "/api/v1/me/password", body);
+                await ApiProblemAssert.ReadAsync(allowed, HttpStatusCode.BadRequest, "wrong_current_password");
+            }
+
+            using var rejected = await PutAsync(first, "/api/v1/me/password", body);
+            using var otherUser = await PutAsync(second, "/api/v1/me/password", body);
+
+            await ApiProblemAssert.ReadAsync(rejected, HttpStatusCode.TooManyRequests, "too_many_requests");
+            Assert.NotNull(rejected.Headers.RetryAfter?.Delta);
+            await ApiProblemAssert.ReadAsync(otherUser, HttpStatusCode.BadRequest, "wrong_current_password");
+            Assert.Equal(Limit + 1, fake.Calls.Count);
+        }
+    }
+
+    private static async Task<HttpResponseMessage> PutAsync(HttpClient client, string path, string body)
+    {
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        return await client.PutAsync(path, content);
+    }
+
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, string body)
     {
         using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");

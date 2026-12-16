@@ -7,7 +7,10 @@ using ParkMark.Models;
 
 namespace ParkMark.Input.Security;
 
-/// <summary>Сеансовые шаги входного слоя: выдать пару токенов и обменять refresh-токен на новую пару.</summary>
+/// <summary>
+/// Сеансовые шаги входного слоя: выдать пару токенов, обменять refresh-токен на новую пару и выпустить новый access-токен
+/// к прежнему refresh-токену.
+/// </summary>
 public interface ISessionTokens
 {
     /// <summary>
@@ -21,6 +24,12 @@ public interface ISessionTokens
     /// координации возвращается без выпуска access-токена.
     /// </summary>
     Task<ScenarioResult<TokenPairResponse>> RefreshAsync(string refreshToken, CancellationToken ct);
+
+    /// <summary>
+    /// Смена пароля: новый access-токен к прежнему refresh-токену текущего сеанса. Refresh-токен не проверяется и не
+    /// сохраняется: его оставила или отозвала координация при смене пароля.
+    /// </summary>
+    TokenPairResponse ReissueAccess(Guid userId, UserRole role, string keptRefreshToken);
 }
 
 /// <inheritdoc />
@@ -45,6 +54,10 @@ internal sealed class SessionTokens(IAccessTokenIssuer accessTokens, ISessionCoo
             ? ScenarioResult<TokenPairResponse>.Fail(error)
             : ScenarioResult<TokenPairResponse>.Ok(Pair(accessTokens.Issue(rotated.Data!.UserId, rotated.Data.Role), replacement));
     }
+
+    /// <inheritdoc />
+    public TokenPairResponse ReissueAccess(Guid userId, UserRole role, string keptRefreshToken) =>
+        Pair(accessTokens.Issue(userId, role), keptRefreshToken);
 
     /// <summary>Refresh-токен: 32 случайных байта в Base64Url. Координация хранит только его хеш.</summary>
     private static string NewRefreshToken() =>
