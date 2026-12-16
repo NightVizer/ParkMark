@@ -247,6 +247,36 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(results, EnumValues(schemas, schemas.GetProperty("OfflineEventResultDto").GetProperty("properties").GetProperty("result")));
     }
 
+    /// <summary>Операции брони подключены: ответа <c>501</c> нет, все требуют access-токен.</summary>
+    [Theory]
+    [InlineData("/api/v1/bookings", "post")]
+    [InlineData("/api/v1/bookings/current", "get")]
+    [InlineData("/api/v1/bookings/{bookingId}/extend", "post")]
+    [InlineData("/api/v1/bookings/{bookingId}/arrive", "post")]
+    [InlineData("/api/v1/bookings/{bookingId}", "delete")]
+    public async Task BookingOperationsAreConnected(string path, string method)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
+
+        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
+        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
+    }
+
+    /// <summary>Статус брони — строковое перечисление статусов брони (в ответах брони и в своей брони на карте).</summary>
+    [Fact]
+    public async Task BookingStatusIsStringEnum()
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        Assert.Equal(
+            ["Active", "ExtensionOffered", "Assigned", "Completed", "Cancelled", "Expired"],
+            EnumValues(schemas, schemas.GetProperty("BookingResponse").GetProperty("properties").GetProperty("status")));
+    }
+
     private static IEnumerable<string?> EnumValues(JsonElement schemas, JsonElement schema)
     {
         if (schema.TryGetProperty("$ref", out var reference))

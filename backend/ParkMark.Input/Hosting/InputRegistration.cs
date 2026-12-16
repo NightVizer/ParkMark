@@ -4,6 +4,7 @@ using ParkMark.BusinessLogic;
 using ParkMark.Coordination;
 using ParkMark.DataAccess;
 using ParkMark.Input.Hosting.TemporaryChannels;
+using ParkMark.Input.TimeTriggers;
 using ParkMark.Utility.Logging;
 
 namespace ParkMark.Input.Hosting;
@@ -21,6 +22,7 @@ internal static class InputRegistration
             .AddLayers(configuration)
             .AddApiPlatform()
             .AddApiSecurity(configuration)
+            .AddTimeTriggers(configuration)
             .AddTemporaryChannels();
     }
 

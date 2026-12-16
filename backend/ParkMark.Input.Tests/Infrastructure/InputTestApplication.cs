@@ -17,7 +17,7 @@ namespace ParkMark.Input.Tests.Infrastructure;
 /// <summary>
 /// Настоящее приложение для одного теста: своя чистая база из шаблона, настоящие координация, бизнес-логика и доступ к
 /// БД. Подменена только граница: управляемое время, запоминающий журнал, записывающие каналы push и карты.
-/// «Запуск по времени» выключен.
+/// «Запуск по времени» выключен, если тест не включил его настройками.
 /// </summary>
 public sealed class InputTestApplication : WebApplicationFactory<Program>
 {
@@ -29,11 +29,16 @@ public sealed class InputTestApplication : WebApplicationFactory<Program>
 
     private readonly string _connectionString;
     private readonly Action<IServiceCollection>? _configure;
+    private readonly IReadOnlyDictionary<string, string> _settings;
 
-    private InputTestApplication(string connectionString, Action<IServiceCollection>? configure)
+    private InputTestApplication(
+        string connectionString,
+        Action<IServiceCollection>? configure,
+        IReadOnlyDictionary<string, string>? settings)
     {
         _connectionString = connectionString;
         _configure = configure;
+        _settings = settings ?? new Dictionary<string, string>();
     }
 
     /// <summary>Парковка MVP, заданная в настройках координации.</summary>
@@ -55,13 +60,15 @@ public sealed class InputTestApplication : WebApplicationFactory<Program>
     /// Поднимает приложение на новой чистой базе с парковкой MVP. <paramref name="configure"/> подменяет службы
     /// приложения после его собственных регистраций. <paramref name="floors"/> — этажи парковки с местами, которые
     /// сохраняются вместе с ней: только так сохраняются метки мест (см. <see cref="AddFloorAsync"/>).
+    /// <paramref name="settings"/> — настройки приложения поверх общих тестовых, например включённый «Запуск по времени».
     /// </summary>
     public static async Task<InputTestApplication> StartAsync(
         PostgresDatabase database,
         Action<IServiceCollection>? configure = null,
-        IEnumerable<(string Number, ParkingSpot[] Spots)>? floors = null)
+        IEnumerable<(string Number, ParkingSpot[] Spots)>? floors = null,
+        IReadOnlyDictionary<string, string>? settings = null)
     {
-        var application = new InputTestApplication(await database.CreateDatabaseAsync(), configure);
+        var application = new InputTestApplication(await database.CreateDatabaseAsync(), configure, settings);
         try
         {
             var initialFloors = (floors ?? [])
@@ -126,6 +133,8 @@ public sealed class InputTestApplication : WebApplicationFactory<Program>
             builder.UseSetting(key, value);
         builder.UseSetting("ConnectionStrings:ParkMark", _connectionString);
         builder.UseSetting("Coordination:ParkingId", ParkingId.ToString());
+        foreach (var (key, value) in _settings)
+            builder.UseSetting(key, value);
 
         builder.ConfigureLogging(logging => logging.AddProvider(Log).SetMinimumLevel(LogLevel.Trace));
         builder.ConfigureTestServices(services =>
