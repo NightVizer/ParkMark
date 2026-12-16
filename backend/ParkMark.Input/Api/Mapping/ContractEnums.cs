@@ -214,7 +214,7 @@ internal static class ContractEnums
         _ => throw Unknown(value)
     };
 
-    /// <summary>Действие офлайн-события и конфликта: модель → контракт.</summary>
+    /// <summary>«Занял» / «Освободить» офлайн-действия и конфликта: модель → контракт.</summary>
     public static OccupancyActionDto ToContract(OccupancyStatus value) => value switch
     {
         OccupancyStatus.Occupy => OccupancyActionDto.Occupy,
@@ -222,7 +222,7 @@ internal static class ContractEnums
         _ => throw Unknown(value)
     };
 
-    /// <summary>Действие офлайн-события и конфликта: контракт → модель.</summary>
+    /// <summary>«Занял» / «Освободить» офлайн-действия и конфликта: контракт → модель.</summary>
     public static OccupancyStatus ToModel(OccupancyActionDto value) => value switch
     {
         OccupancyActionDto.Occupy => OccupancyStatus.Occupy,

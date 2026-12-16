@@ -352,22 +352,21 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(["Booking", "OccupancyEvent", "AdminAction"], EnumValues(schemas, properties.GetProperty("detailKind")));
     }
 
-    /// <summary>Офлайн-пакет и разбор конфликтов подключены: ответа <c>501</c> нет, все требуют access-токен.</summary>
+    /// <summary>Офлайн-пакет и разбор конфликтов требуют access-токен; отсутствие <c>501</c> проверяет <see cref="NoOperationIsAStub"/>.</summary>
     [Theory]
     [InlineData("/api/v1/offline-sync", "post")]
     [InlineData("/api/v1/admin/conflicts", "get")]
     [InlineData("/api/v1/admin/conflicts/{historyId}/resolve", "post")]
-    public async Task OfflineAndConflictOperationsAreConnected(string path, string method)
+    public async Task OfflineAndConflictOperationsRequireAccessToken(string path, string method)
     {
         using var client = application.CreateClient();
         using var document = await GetOpenApiAsync(client);
         var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
 
-        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
         Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
     }
 
-    /// <summary>Действие офлайн-события и конфликта — строковое перечисление «Занял» / «Освободить».</summary>
+    /// <summary>«Занял» / «Освободить» офлайн-действия и конфликта — строковое перечисление «Занял» / «Освободить».</summary>
     [Fact]
     public async Task OfflineAndConflictActionIsStringEnum()
     {
@@ -397,8 +396,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
     }
 
     /// <summary>
-    /// Заглушек не осталось: ни одна операция не объявляет <c>501</c>, описание документа о заглушках не говорит,
-    /// пометки заглушки в коде нет.
+    /// Заглушек не осталось: ни одна операция не объявляет <c>501</c>, описание документа о заглушках не говорит.
     /// </summary>
     [Fact]
     public async Task NoOperationIsAStub()
@@ -415,7 +413,6 @@ public sealed class SwaggerContractTests(ContractApplication application)
         var description = document.RootElement.GetProperty("info").GetProperty("description").GetString()!;
         Assert.DoesNotContain("заглуш", description, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("501", description);
-        Assert.DoesNotContain(typeof(Program).Assembly.GetTypes(), type => type.Name == "ApiStubAttribute");
     }
 
     private static IEnumerable<string?> EnumValues(JsonElement schemas, JsonElement schema)

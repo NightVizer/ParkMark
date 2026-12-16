@@ -115,6 +115,28 @@ public sealed class AdminConflictTests(PostgresDatabase database) : IAsyncLifeti
         Assert.Equal("Free", conflict["spot"]!["status"]!.GetValue<string>());
     }
 
+    /// <summary>
+    /// Конфликт разрешается сам: занявший освобождает место, и офлайн-«Занял» автора применяется — место занято
+    /// автором, конфликт в фильтре <c>resolved</c> с решением без администратора (<c>resolvedBy = null</c>).
+    /// </summary>
+    [Fact]
+    public async Task ConflictIsResolvedAutomaticallyWhenSpotIsReleased()
+    {
+        using var client = App.CreateClient();
+        var admin = (await client.RegisterAsync("ADM001")).AccessToken();
+        var (occupant, authorId) = await client.OpenConflictAsync(App, _spot.Id);
+
+        using (var release = await client.SendSpotActionAsync(occupant, _spot.Id, "release", App.ManualAction()))
+            await release.ReadJsonAsync(HttpStatusCode.OK);
+
+        var conflict = Assert.Single((await ListAsync(client, admin, "resolved"))["items"]!.AsArray())!;
+        Assert.True(conflict["resolved"]!.GetValue<bool>());
+        Assert.Equal("Occupied", conflict["spot"]!["status"]!.GetValue<string>());
+        Assert.Equal(authorId.ToString(), conflict["user"]!["id"]!.GetValue<string>());
+        Assert.Null(conflict["resolution"]!["resolvedBy"]);
+        Assert.Empty((await ListAsync(client, admin, "open"))["items"]!.AsArray());
+    }
+
     /// <summary>Неизвестный конфликт — <c>404 conflict_not_found</c>.</summary>
     [Fact]
     public async Task ResolvingUnknownConflictIsNotFound()
@@ -137,7 +159,7 @@ public sealed class AdminConflictTests(PostgresDatabase database) : IAsyncLifeti
         var admin = (await client.RegisterAsync("ADM001")).AccessToken();
         await client.OpenConflictAsync(App, _spot.Id);
         await client.OpenConflictAsync(App, second.Id, "EMP003", "EMP004");
-        var resolvedId = await SingleConflictOfSpotAsync(client, admin, _spot.Id);
+        var resolvedId = await SingleOpenConflictAsync(client, admin, _spot.Id);
         using (var resolve = await ResolveAsync(client, admin, resolvedId, new { reason = Reason }))
             await resolve.ReadJsonAsync(HttpStatusCode.OK);
 
@@ -159,16 +181,12 @@ public sealed class AdminConflictTests(PostgresDatabase database) : IAsyncLifeti
         return await response.ReadJsonAsync(HttpStatusCode.OK);
     }
 
-    private static async Task<Guid> SingleOpenConflictAsync(HttpClient client, string admin)
+    /// <summary>ID единственного открытого конфликта — всего или только указанного места.</summary>
+    private static async Task<Guid> SingleOpenConflictAsync(HttpClient client, string admin, Guid? spotId = null)
     {
         var open = await ListAsync(client, admin, "open");
-        return Guid.Parse(Assert.Single(open["items"]!.AsArray())!["historyId"]!.GetValue<string>());
-    }
-
-    private static async Task<Guid> SingleConflictOfSpotAsync(HttpClient client, string admin, Guid spotId)
-    {
-        var open = await ListAsync(client, admin, "open");
-        var conflict = Assert.Single(open["items"]!.AsArray(), item => item!["spot"]!["spotId"]!.GetValue<string>() == spotId.ToString());
+        var conflict = Assert.Single(open["items"]!.AsArray(),
+            item => spotId is null || item!["spot"]!["spotId"]!.GetValue<string>() == spotId.ToString());
         return Guid.Parse(conflict!["historyId"]!.GetValue<string>());
     }
 

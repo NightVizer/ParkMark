@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using ParkMark.Input.Tests.Infrastructure;
 using ParkMark.Models.Entity;
@@ -102,7 +103,7 @@ public sealed class OfflineSyncTests(PostgresDatabase database) : IAsyncLifetime
     {
         using var client = App.CreateClient();
 
-        using var response = await client.PostAsync("/api/v1/offline-sync", JsonContent(new { events = Array.Empty<object>() }));
+        using var response = await client.PostAsync("/api/v1/offline-sync", JsonContent.Create(new { events = Array.Empty<object>() }));
 
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Unauthorized, "unauthenticated");
     }
@@ -111,6 +112,4 @@ public sealed class OfflineSyncTests(PostgresDatabase database) : IAsyncLifetime
         (Guid.Parse(item!["clientEventId"]!.GetValue<string>()),
             item["result"]!.GetValue<string>(),
             item["reasonCode"]?.GetValue<string>());
-
-    private static System.Net.Http.Json.JsonContent JsonContent(object body) => System.Net.Http.Json.JsonContent.Create(body);
 }

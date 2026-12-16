@@ -46,18 +46,22 @@ public static class TestSpotActions
 
     /// <summary>
     /// Создаёт офлайн-конфликт: офлайн-«Занял» автора на месте, которое онлайн занял другой сотрудник. Возвращает
-    /// access-токен автора и его ID.
+    /// access-токены занявшего и автора и ID автора.
     /// </summary>
-    public static async Task<(string AccessToken, Guid UserId)> OpenConflictAsync(
-        this HttpClient client, InputTestApplication app, Guid spotId, string occupantId = "EMP001", string authorId = "EMP002")
+    public static async Task<(string OccupantToken, Guid AuthorId)> OpenConflictAsync(
+        this HttpClient client,
+        InputTestApplication app,
+        Guid spotId,
+        string occupantEmployeeId = "EMP001",
+        string authorEmployeeId = "EMP002")
     {
-        var occupant = (await client.RegisterAsync(occupantId)).AccessToken();
-        var author = await client.RegisterAsync(authorId);
+        var occupant = (await client.RegisterAsync(occupantEmployeeId)).AccessToken();
+        var author = await client.RegisterAsync(authorEmployeeId);
         await client.OccupyAsync(app, occupant, spotId);
         using var response = await client.SubmitOfflineAsync(author.AccessToken(), app.OfflineEvent(1, "Occupy", spotId));
         var result = await response.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Equal("Conflict", result["results"]![0]!["result"]!.GetValue<string>());
-        return (author.AccessToken(), author.UserId());
+        return (occupant, author.UserId());
     }
 
     /// <summary>Отмечает «Занял» с новым <c>clientEventId</c>; падает, если ответ не <c>200</c>.</summary>
