@@ -13,6 +13,12 @@ internal sealed record ApiErrorDescriptor(int Status, string Title);
 /// </summary>
 internal static class ApiErrorCatalog
 {
+    /// <summary>Пути нет среди операций API.</summary>
+    public const string RouteNotFound = "route_not_found";
+
+    /// <summary>Путь есть, но с другим HTTP-методом.</summary>
+    public const string MethodNotAllowed = "method_not_allowed";
+
     /// <summary>Превышена частота запросов.</summary>
     public const string TooManyRequests = "too_many_requests";
 
@@ -31,6 +37,7 @@ internal static class ApiErrorCatalog
 
             [CoordinationErrorCodes.Forbidden] = new(StatusCodes.Status403Forbidden, "Недостаточно прав"),
 
+            [RouteNotFound] = new(StatusCodes.Status404NotFound, "Адрес не найден"),
             [CoordinationErrorCodes.EmployeeNotFound] = new(StatusCodes.Status404NotFound, "ID сотрудника не найден"),
             [CoordinationErrorCodes.BookingNotFound] = new(StatusCodes.Status404NotFound, "Бронь не найдена"),
             [CoordinationErrorCodes.SpotNotFound] = new(StatusCodes.Status404NotFound, "Место не найдено"),
@@ -38,6 +45,8 @@ internal static class ApiErrorCatalog
             [CoordinationErrorCodes.ConflictNotFound] = new(StatusCodes.Status404NotFound, "Конфликт не найден"),
             [CoordinationErrorCodes.NotificationNotFound] = new(StatusCodes.Status404NotFound, "Уведомление не найдено"),
             [CoordinationErrorCodes.HistoryNotFound] = new(StatusCodes.Status404NotFound, "Запись истории не найдена"),
+
+            [MethodNotAllowed] = new(StatusCodes.Status405MethodNotAllowed, "Метод не поддерживается"),
 
             [CoordinationErrorCodes.EmployeeAlreadyRegistered] = new(StatusCodes.Status409Conflict, "Сотрудник уже зарегистрирован"),
             [CoordinationErrorCodes.LoginTaken] = new(StatusCodes.Status409Conflict, "Логин занят"),
