@@ -31,7 +31,7 @@ public sealed class NotificationsController(
     [EndpointDescription("Число непрочитанных уведомлений для индикатора на колокольчике.")]
     [ProducesResponseType<UnreadCountResponse>(StatusCodes.Status200OK, "application/json")]
     public async Task<IActionResult> GetUnreadCount(CancellationToken ct) =>
-        Ok(new UnreadCountResponse { UnreadCount = await notifications.GetUnreadCountAsync(user.UserId, ct) });
+        Ok(NotificationMapping.ToUnreadCountResponse(await notifications.GetUnreadCountAsync(user.UserId, ct)));
 
     /// <summary>Возвращает своё уведомление; чужое не отличается от несуществующего.</summary>
     [HttpGet("{notificationId}")]

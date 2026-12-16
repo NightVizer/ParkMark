@@ -114,13 +114,8 @@ public sealed class TimeTriggerTests(ContractApplication application) : IClassFi
         var error = Record.Exception(() => app.CreateClient());
 
         Assert.NotNull(error);
-        Assert.Contains("TimeTriggers:Interval", Flatten(error));
+        Assert.Contains("TimeTriggers:Interval", ExceptionText.Flatten(error));
     }
-
-    private static string Flatten(Exception error) =>
-        error is AggregateException aggregate
-            ? string.Join(" | ", aggregate.Flatten().InnerExceptions.Select(Flatten))
-            : error.Message + (error.InnerException is { } inner ? " | " + Flatten(inner) : "");
 
     /// <summary>
     /// Приложение без БД с управляемыми часами и подделками трёх координаторов сроков. Каждое разрешение координатора

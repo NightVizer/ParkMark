@@ -4,7 +4,7 @@ using ParkMark.Coordination.Notifications;
 using ParkMark.Input.Api.Contracts;
 using ParkMark.Input.Api.Mapping;
 using ParkMark.Input.Api.Results;
-using ParkMark.Input.Hosting;
+using ParkMark.Input.Push;
 using ParkMark.Input.Security;
 
 namespace ParkMark.Input.Api.Controllers;
@@ -23,7 +23,7 @@ public sealed class PushSubscriptionsController(
     [EndpointDescription("Открытый ключ берётся из конфигурации.")]
     [ProducesResponseType<PushPublicKeyResponse>(StatusCodes.Status200OK, "application/json")]
     public IActionResult GetPublicKey() =>
-        Ok(new PushPublicKeyResponse { PublicKey = push.Value.VapidPublicKey });
+        Ok(NotificationMapping.ToPublicKeyResponse(push.Value));
 
     /// <summary>Подписывает устройство на push; повтор с тем же адресом доставки не создаёт дубль.</summary>
     [HttpPut("subscription")]

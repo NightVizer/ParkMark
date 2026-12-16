@@ -18,7 +18,7 @@ public sealed class SecuritySettingsTests(ContractApplication application) : ICl
         var error = Record.Exception(() => app.CreateClient());
 
         Assert.NotNull(error);
-        Assert.Contains("Jwt", Flatten(error));
+        Assert.Contains("Jwt", ExceptionText.Flatten(error));
     }
 
     /// <summary>Ключ ровно в 256 бит подходит.</summary>
@@ -82,7 +82,4 @@ public sealed class SecuritySettingsTests(ContractApplication application) : ICl
 
     private static string? Header(HttpResponseMessage response, string name) =>
         response.Headers.TryGetValues(name, out var values) ? string.Join(",", values) : null;
-
-    private static string Flatten(Exception error) =>
-        error.InnerException is null ? error.Message : $"{error.Message} {Flatten(error.InnerException)}";
 }

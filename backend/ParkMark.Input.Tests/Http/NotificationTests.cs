@@ -1,10 +1,10 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using ParkMark.Coordination;
-using ParkMark.Coordination.Bookings;
 using ParkMark.Coordination.ParkingActions;
 using ParkMark.Input.Tests.Infrastructure;
 using ParkMark.Models.Entity;
+using static ParkMark.Input.Tests.Infrastructure.TestNotifications;
 
 namespace ParkMark.Input.Tests.Http;
 
@@ -12,14 +12,6 @@ namespace ParkMark.Input.Tests.Http;
 [Collection(PostgresCollection.Name)]
 public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetime
 {
-    /// <summary>Путь уведомлений.</summary>
-    internal const string NotificationsPath = "/api/v1/notifications";
-    /// <summary>Путь числа непрочитанных уведомлений.</summary>
-    internal const string UnreadCountPath = "/api/v1/notifications/unread-count";
-
-    /// <summary>Срок первого часа брони, созданной в начале теста.</summary>
-    private static readonly DateTimeOffset FirstDeadline = InputTestApplication.StartTime.AddHours(1);
-
     /// <summary>Полночь парковки (Москва), которой заканчивается первый день теста: 15.12.2026 00:00 МСК.</summary>
     private static readonly DateTimeOffset FirstMidnight = new(2026, 12, 14, 21, 0, 0, TimeSpan.Zero);
 
@@ -65,7 +57,7 @@ public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetim
         Assert.Null(notification["readAt"]);
         Assert.Equal(bookingId, notification["bookingId"]!.GetValue<string>());
         Assert.Null(notification["spot"]);
-        Assert.Equal(1, await UnreadCountAsync(client, token));
+        Assert.Equal(1, await client.UnreadCountAsync(token));
     }
 
     /// <summary>Чужих уведомлений в списке нет, счётчик другого сотрудника — 0.</summary>
@@ -82,7 +74,7 @@ public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetim
 
         var page = await response.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Empty(page["items"]!.AsArray());
-        Assert.Equal(0, await UnreadCountAsync(client, stranger));
+        Assert.Equal(0, await client.UnreadCountAsync(stranger));
     }
 
     /// <summary>
@@ -96,7 +88,7 @@ public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetim
         using var client = App.CreateClient();
         await OfferExtensionAsync(client, "EMP001");
         App.Time.SetUtcNow(FirstDeadline.AddMinutes(10));
-        await ProcessDueDeadlinesAsync();
+        await App.ProcessDueDeadlinesAsync();
         var token = (await client.LoginAsync("EMP001")).AccessToken();
 
         using var firstResponse = await client.SendWithTokenAsync(HttpMethod.Get, $"{NotificationsPath}?limit=1", token);
@@ -109,7 +101,7 @@ public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetim
         Assert.Equal("BookingEnded", Assert.Single(first["items"]!.AsArray())!["type"]!.GetValue<string>());
         Assert.Equal("BookingExtensionOffered", Assert.Single(second["items"]!.AsArray())!["type"]!.GetValue<string>());
         Assert.Null(second["nextCursor"]);
-        Assert.Equal(2, await UnreadCountAsync(client, token));
+        Assert.Equal(2, await client.UnreadCountAsync(token));
     }
 
     /// <summary>Размер страницы меньше 1 — <c>400 validation_failed</c>.</summary>
@@ -157,7 +149,7 @@ public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetim
         await App.AddFloorAsync("1", new ParkingSpot("1-1"));
         using var client = App.CreateClient();
         var (token, _) = await OfferExtensionAsync(client, "EMP001");
-        var listed = await SingleNotificationAsync(client, token);
+        var listed = await client.SingleNotificationAsync(token);
 
         using var response = await client.SendWithTokenAsync(
             HttpMethod.Get, $"{NotificationsPath}/{listed["id"]!.GetValue<string>()}", token);
@@ -174,7 +166,7 @@ public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetim
         using var client = App.CreateClient();
         await client.RegisterAsync("EMP002");
         var (token, _) = await OfferExtensionAsync(client, "EMP001");
-        var id = (await SingleNotificationAsync(client, token))["id"]!.GetValue<string>();
+        var id = (await client.SingleNotificationAsync(token))["id"]!.GetValue<string>();
         var stranger = (await client.LoginAsync("EMP002")).AccessToken();
 
         using var response = await client.SendWithTokenAsync(HttpMethod.Get, $"{NotificationsPath}/{id}", stranger);
@@ -192,7 +184,7 @@ public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetim
         await App.AddFloorAsync("1", new ParkingSpot("1-1"));
         using var client = App.CreateClient();
         var (token, _) = await OfferExtensionAsync(client, "EMP001");
-        var id = (await SingleNotificationAsync(client, token))["id"]!.GetValue<string>();
+        var id = (await client.SingleNotificationAsync(token))["id"]!.GetValue<string>();
         App.Time.Advance(TimeSpan.FromMinutes(1));
         var readAt = App.Time.GetUtcNow();
 
@@ -203,8 +195,8 @@ public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetim
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Empty(await response.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NoContent, repeated.StatusCode);
-        Assert.Equal(0, await UnreadCountAsync(client, token));
-        Assert.Equal(readAt, (await SingleNotificationAsync(client, token))["readAt"]!.GetTime());
+        Assert.Equal(0, await client.UnreadCountAsync(token));
+        Assert.Equal(readAt, (await client.SingleNotificationAsync(token))["readAt"]!.GetTime());
     }
 
     /// <summary>Прочтение чужого уведомления — <c>404 notification_not_found</c>, у владельца оно не прочитано.</summary>
@@ -215,13 +207,13 @@ public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetim
         using var client = App.CreateClient();
         await client.RegisterAsync("EMP002");
         var (token, _) = await OfferExtensionAsync(client, "EMP001");
-        var id = (await SingleNotificationAsync(client, token))["id"]!.GetValue<string>();
+        var id = (await client.SingleNotificationAsync(token))["id"]!.GetValue<string>();
         var stranger = (await client.LoginAsync("EMP002")).AccessToken();
 
         using var response = await client.SendWithTokenAsync(HttpMethod.Post, $"{NotificationsPath}/{id}/read", stranger);
 
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.NotFound, "notification_not_found");
-        Assert.Equal(1, await UnreadCountAsync(client, token));
+        Assert.Equal(1, await client.UnreadCountAsync(token));
     }
 
     /// <summary>Список уведомлений без access-токена — <c>401 unauthenticated</c>.</summary>
@@ -236,38 +228,12 @@ public sealed class NotificationTests(PostgresDatabase database) : IAsyncLifetim
     }
 
     /// <summary>
-    /// Регистрирует сотрудника, бронирует место и наступает срок первого часа: бронь получает предложение продления, а
-    /// сотрудник — уведомление. Возвращает свежий access-токен (прежний истёк за час) и ID брони.
+    /// Регистрирует сотрудника и доводит его бронь до предложения продления. Возвращает свежий access-токен и ID брони.
     /// </summary>
-    private async Task<(string AccessToken, string BookingId)> OfferExtensionAsync(HttpClient client, string employeeId)
-    {
-        var token = (await client.RegisterAsync(employeeId)).AccessToken();
-        using var created = await client.SendWithTokenAsync(HttpMethod.Post, BookingTests.BookingsPath, token);
-        var bookingId = (await created.ReadJsonAsync(HttpStatusCode.Created))["id"]!.GetValue<string>();
-        App.Time.SetUtcNow(FirstDeadline);
-        await ProcessDueDeadlinesAsync();
-        return ((await client.LoginAsync(employeeId)).AccessToken(), bookingId);
-    }
-
-    private Task<DueRunReport> ProcessDueDeadlinesAsync() =>
-        App.CallAsync<IBookingCoordinator, DueRunReport>(
-            bookings => bookings.ProcessDueDeadlinesAsync(CancellationToken.None));
+    private async Task<(string AccessToken, string BookingId)> OfferExtensionAsync(HttpClient client, string employeeId) =>
+        await App.OfferExtensionAsync(client, employeeId, (await client.RegisterAsync(employeeId)).AccessToken());
 
     private Task<DueRunReport> ProcessDueMidnightsAsync() =>
         App.CallAsync<IParkingDayCoordinator, DueRunReport>(
             parkingDay => parkingDay.ProcessDueMidnightsAsync(CancellationToken.None));
-
-    private static async Task<JsonNode> SingleNotificationAsync(HttpClient client, string token)
-    {
-        using var response = await client.SendWithTokenAsync(HttpMethod.Get, NotificationsPath, token);
-        return Assert.Single((await response.ReadJsonAsync(HttpStatusCode.OK))["items"]!.AsArray())!;
-    }
-
-    private static async Task<int> UnreadCountAsync(HttpClient client, string token)
-    {
-        using var response = await client.SendWithTokenAsync(HttpMethod.Get, UnreadCountPath, token);
-        var count = (await response.ReadJsonAsync(HttpStatusCode.OK)).AsObject();
-        Assert.Equal(["unreadCount"], count.Select(property => property.Key));
-        return count["unreadCount"]!.GetValue<int>();
-    }
 }

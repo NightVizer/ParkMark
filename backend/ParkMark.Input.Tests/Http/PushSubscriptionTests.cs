@@ -1,12 +1,11 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using ParkMark.Coordination;
-using ParkMark.Coordination.Bookings;
 using ParkMark.ExternalChannels.Push;
 using ParkMark.Input.Hosting.TemporaryChannels;
 using ParkMark.Input.Tests.Infrastructure;
 using ParkMark.Models.Entity;
+using static ParkMark.Input.Tests.Infrastructure.TestNotifications;
 
 namespace ParkMark.Input.Tests.Http;
 
@@ -19,9 +18,6 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
     private const string Endpoint = "https://push.example.test/device-1";
 
     private static readonly object Subscription = new { endpoint = Endpoint, p256dh = "device-key", auth = "device-auth" };
-
-    /// <summary>Срок первого часа брони, созданной в начале теста.</summary>
-    private static readonly DateTimeOffset FirstDeadline = InputTestApplication.StartTime.AddHours(1);
 
     private InputTestApplication? _app;
 
@@ -55,7 +51,7 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Empty(await response.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NoContent, repeated.StatusCode);
-        token = await OfferExtensionAsync(client, token);
+        token = await OfferExtensionAsync(client, "EMP001", token);
         var push = Assert.Single(App.Pushes.Pushes);
         Assert.Equal(auth.UserId(), push.UserId);
         Assert.Equal(Endpoint, push.Endpoint);
@@ -79,7 +75,7 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Empty(await response.Content.ReadAsStringAsync());
-        token = await OfferExtensionAsync(client, token);
+        token = await OfferExtensionAsync(client, "EMP001", token);
         Assert.Empty(App.Pushes.Pushes);
         await SingleNotificationIdAsync(client, token);
     }
@@ -137,7 +133,7 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
         using (var subscribed = await client.SendWithTokenAsync(HttpMethod.Put, SubscriptionPath, token, Subscription))
             Assert.Equal(HttpStatusCode.NoContent, subscribed.StatusCode);
 
-        token = await OfferExtensionAsync(client, token);
+        token = await OfferExtensionAsync(client, "EMP001", token);
 
         var id = await SingleNotificationIdAsync(client, token);
         var stub = Assert.Single(App.Log.WithCode("push.stub"));
@@ -146,8 +142,7 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
         Assert.DoesNotContain("device-key", stub.Everything);
         Assert.DoesNotContain("device-auth", stub.Everything);
         Assert.Empty(App.Pushes.Pushes);
-        using var count = await client.SendWithTokenAsync(HttpMethod.Get, NotificationTests.UnreadCountPath, token);
-        Assert.Equal(1, (await count.ReadJsonAsync(HttpStatusCode.OK))["unreadCount"]!.GetValue<int>());
+        Assert.Equal(1, await client.UnreadCountAsync(token));
     }
 
     private async Task StartAsync(Action<IServiceCollection>? configure = null)
@@ -156,24 +151,10 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
         await _app.AddFloorAsync("1", new ParkingSpot("1-1"));
     }
 
-    /// <summary>
-    /// Бронирует место и наступает срок первого часа: сотрудник получает уведомление о предложении продления.
-    /// Возвращает свежий access-токен (прежний истёк за час).
-    /// </summary>
-    private async Task<string> OfferExtensionAsync(HttpClient client, string token)
-    {
-        using var created = await client.SendWithTokenAsync(HttpMethod.Post, BookingTests.BookingsPath, token);
-        await created.ReadJsonAsync(HttpStatusCode.Created);
-        App.Time.SetUtcNow(FirstDeadline);
-        await App.CallAsync<IBookingCoordinator, DueRunReport>(
-            bookings => bookings.ProcessDueDeadlinesAsync(CancellationToken.None));
-        return (await client.LoginAsync("EMP001")).AccessToken();
-    }
+    /// <summary>Доводит бронь сотрудника до предложения продления и возвращает свежий access-токен.</summary>
+    private async Task<string> OfferExtensionAsync(HttpClient client, string employeeId, string token) =>
+        (await App.OfferExtensionAsync(client, employeeId, token)).AccessToken;
 
-    private static async Task<Guid> SingleNotificationIdAsync(HttpClient client, string token)
-    {
-        using var response = await client.SendWithTokenAsync(HttpMethod.Get, NotificationTests.NotificationsPath, token);
-        var notification = Assert.Single((await response.ReadJsonAsync(HttpStatusCode.OK))["items"]!.AsArray())!;
-        return Guid.Parse(notification["id"]!.GetValue<string>());
-    }
+    private static async Task<Guid> SingleNotificationIdAsync(HttpClient client, string token) =>
+        Guid.Parse((await client.SingleNotificationAsync(token))["id"]!.GetValue<string>());
 }

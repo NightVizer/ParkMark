@@ -45,9 +45,6 @@ public sealed class PushSettingsTests(ContractApplication application) : IClassF
         var error = Record.Exception(() => app.CreateClient());
 
         Assert.NotNull(error);
-        Assert.Contains("Push:VapidPublicKey", Flatten(error));
+        Assert.Contains("Push:VapidPublicKey", ExceptionText.Flatten(error));
     }
-
-    private static string Flatten(Exception error) =>
-        error.InnerException is null ? error.Message : $"{error.Message} {Flatten(error.InnerException)}";
 }
