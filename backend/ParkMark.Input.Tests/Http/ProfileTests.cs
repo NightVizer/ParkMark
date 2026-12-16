@@ -48,7 +48,7 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         var pair = await response.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Equal(current.RefreshToken(), pair["refreshToken"]!.GetValue<string>());
         Assert.Equal(App.Time.GetUtcNow().AddMinutes(15),
-            DateTimeOffset.Parse(pair["accessTokenExpiresAt"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture));
+            pair["accessTokenExpiresAt"]!.GetTime());
         using var profile = await client.SendWithTokenAsync(HttpMethod.Get, "/api/v1/me", pair["accessToken"]!.GetValue<string>());
         Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
 

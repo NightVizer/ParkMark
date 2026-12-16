@@ -241,7 +241,7 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
         Assert.False(string.IsNullOrWhiteSpace(pair["refreshToken"]!.GetValue<string>()));
         Assert.Equal(
             App.Time.GetUtcNow().AddMinutes(15),
-            DateTimeOffset.Parse(pair["accessTokenExpiresAt"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture));
+            pair["accessTokenExpiresAt"]!.GetTime());
     }
 
     private static Task<HttpResponseMessage> PostRegisterAsync(HttpClient client, string employeeId) =>

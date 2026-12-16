@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using ParkMark.Coordination;
 using ParkMark.Coordination.ParkingActions;
@@ -54,13 +54,13 @@ public sealed class OccupancyTests(PostgresDatabase database) : IAsyncLifetime
         var result = await response.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Equal("Accepted", result["result"]!.GetValue<string>());
         AssertSpot(result["spot"]!, "Occupied");
-        Assert.Equal(App.Time.GetUtcNow(), Time(result["serverTime"]!));
+        Assert.Equal(App.Time.GetUtcNow(), result["serverTime"]!.GetTime());
         Assert.Equal(["result", "spot", "serverTime"], result.AsObject().Select(property => property.Key));
     }
 
     /// <summary>
-    /// Повтор «Занял» с тем же <c>clientEventId</c> — <c>200</c> с первым результатом и ничего не применяет: место,
-    /// освобождённое после первой отметки, остаётся свободным.
+    /// Повтор «Занял» с тем же <c>clientEventId</c> — <c>200</c> с первым результатом (<c>result</c>) и текущим
+    /// местом, ничего не применяет: место, освобождённое после первой отметки, остаётся свободным.
     /// </summary>
     [Fact]
     public async Task RepeatedOccupyReturnsFirstResultAndAppliesNothing()
@@ -129,12 +129,12 @@ public sealed class OccupancyTests(PostgresDatabase database) : IAsyncLifetime
         var result = await own.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Equal("Accepted", result["result"]!.GetValue<string>());
         AssertSpot(result["spot"]!, "Free");
-        Assert.Equal(App.Time.GetUtcNow(), Time(result["serverTime"]!));
+        Assert.Equal(App.Time.GetUtcNow(), result["serverTime"]!.GetTime());
     }
 
     /// <summary>
-    /// Ответ «да» на ночной вопрос утром (вход заново: ночной access-токен истёк) — <c>200</c>: место снова занято
-    /// владельцем, отметки «под вопросом» нет.
+    /// Ответ «ещё здесь» (<c>keepSpot = true</c>) на ночной вопрос утром (вход заново: ночной access-токен истёк) —
+    /// <c>200</c>: место снова занято владельцем, отметки «под вопросом» нет.
     /// </summary>
     [Fact]
     public async Task NightCheckAnswerKeepsSpot()
@@ -152,7 +152,7 @@ public sealed class OccupancyTests(PostgresDatabase database) : IAsyncLifetime
         var result = await response.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Equal("Accepted", result["result"]!.GetValue<string>());
         AssertSpot(result["spot"]!, "Occupied");
-        Assert.Equal(FirstMidnight.AddHours(9), Time(result["serverTime"]!));
+        Assert.Equal(FirstMidnight.AddHours(9), result["serverTime"]!.GetTime());
     }
 
     /// <summary>Ответ на ночной вопрос, когда вопроса нет, — <c>409 night_check_not_pending</c>.</summary>
@@ -169,7 +169,7 @@ public sealed class OccupancyTests(PostgresDatabase database) : IAsyncLifetime
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Conflict, "night_check_not_pending");
     }
 
-    /// <summary>Ответ «уберу» на вопрос администратора — <c>200</c>: место сразу свободно.</summary>
+    /// <summary>Ответ «уберу» (<c>willMove = true</c>) на вопрос администратора — <c>200</c>: место сразу свободно.</summary>
     [Fact]
     public async Task MoveAnswerWillMoveFreesSpot()
     {
@@ -210,19 +210,15 @@ public sealed class OccupancyTests(PostgresDatabase database) : IAsyncLifetime
         using var client = App.CreateClient();
 
         using var response = await client.PostAsync(
-            $"/api/v1/spots/{_spot.Id}/occupy", System.Net.Http.Json.JsonContent.Create(Manual(Guid.NewGuid())));
+            $"/api/v1/spots/{_spot.Id}/occupy", JsonContent.Create(Manual(Guid.NewGuid())));
 
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Unauthorized, "unauthenticated");
     }
 
     private Task<HttpResponseMessage> SendAsync(HttpClient client, string token, string action, object body) =>
-        client.SendWithTokenAsync(HttpMethod.Post, $"/api/v1/spots/{_spot.Id}/{action}", token, body);
+        client.SendSpotActionAsync(token, _spot.Id, action, body);
 
-    private object Manual(Guid clientEventId) => new
-    {
-        clientEventId,
-        deviceCreatedAt = App.Time.GetUtcNow().AddSeconds(-5)
-    };
+    private object Manual(Guid clientEventId) => App.ManualAction(clientEventId);
 
     /// <summary>Ночной вопрос в первую полночь: первый проход заводит задание полуночи, второй его выполняет.</summary>
     private async Task QuestionAtFirstMidnightAsync()
@@ -244,7 +240,4 @@ public sealed class OccupancyTests(PostgresDatabase database) : IAsyncLifetime
         Assert.Equal("1", spot["floorNumber"]!.GetValue<string>());
         Assert.Equal(status, spot["status"]!.GetValue<string>());
     }
-
-    private static DateTimeOffset Time(JsonNode value) =>
-        DateTimeOffset.Parse(value.GetValue<string>(), CultureInfo.InvariantCulture);
 }

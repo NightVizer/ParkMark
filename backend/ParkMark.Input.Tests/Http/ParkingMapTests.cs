@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Net;
-using System.Text.Json.Nodes;
 using ParkMark.Coordination;
 using ParkMark.Coordination.Bookings;
 using ParkMark.DataAccess.Mappings;
@@ -47,7 +45,7 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
     {
         using var client = App.CreateClient();
         var token = (await client.RegisterAsync("EMP001")).AccessToken();
-        await OccupyAsync(client, (await client.RegisterAsync("EMP002")).AccessToken(), _other.Id);
+        await client.OccupyAsync(App, (await client.RegisterAsync("EMP002")).AccessToken(), _other.Id);
         App.Time.Advance(TimeSpan.FromMinutes(7));
 
         using var response = await client.SendWithTokenAsync(HttpMethod.Get, MapPath, token);
@@ -55,7 +53,7 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
         var map = await response.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Equal(App.ParkingId.ToString(), map["parkingId"]!.GetValue<string>());
         Assert.Equal("Тестовая парковка", map["name"]!.GetValue<string>());
-        Assert.Equal(App.Time.GetUtcNow(), Time(map["serverTime"]!));
+        Assert.Equal(App.Time.GetUtcNow(), map["serverTime"]!.GetTime());
         var floors = map["floors"]!.AsArray();
         Assert.All(floors, floor => Assert.NotEqual(Guid.Empty, Guid.Parse(floor!["id"]!.GetValue<string>())));
         Assert.Equal(["1", "2"], floors.Select(floor => floor!["number"]!.GetValue<string>()));
@@ -88,7 +86,7 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
     {
         using var client = App.CreateClient();
         var token = (await client.RegisterAsync("EMP001")).AccessToken();
-        await OccupyAsync(client, token, _plain.Id);
+        await client.OccupyAsync(App, token, _plain.Id);
 
         using var response = await client.SendWithTokenAsync(HttpMethod.Get, MapPath, token);
 
@@ -123,8 +121,8 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
         var mine = map["my"]!["booking"]!.AsObject();
         Assert.Equal(booking.Data!.Id.ToString(), mine["id"]!.GetValue<string>());
         Assert.Equal("Active", mine["status"]!.GetValue<string>());
-        Assert.Equal(InputTestApplication.StartTime, Time(mine["createdAt"]!));
-        Assert.Equal(InputTestApplication.StartTime.AddHours(1), Time(mine["deadlineAt"]!));
+        Assert.Equal(InputTestApplication.StartTime, mine["createdAt"]!.GetTime());
+        Assert.Equal(InputTestApplication.StartTime.AddHours(1), mine["deadlineAt"]!.GetTime());
         Assert.False(mine["extensionOffered"]!.GetValue<bool>());
         Assert.False(mine["isVirtual"]!.GetValue<bool>());
         Assert.Null(mine["alternativeAddress"]);
@@ -146,7 +144,7 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
     {
         using var client = App.CreateClient();
         var occupant = await client.RegisterAsync("EMP021", "Занятов", "Олег", "Петрович");
-        await OccupyAsync(client, occupant.AccessToken(), _plain.Id);
+        await client.OccupyAsync(App, occupant.AccessToken(), _plain.Id);
         var employeeToken = (await client.RegisterAsync("EMP022")).AccessToken();
         var adminToken = (await client.RegisterAsync("ADM001", "Админов", "Пётр")).AccessToken();
         App.Time.Advance(TimeSpan.FromMinutes(5));
@@ -166,7 +164,7 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
         Assert.Equal(occupant.UserId().ToString(), seen["userId"]!.GetValue<string>());
         Assert.Equal("EMP021", seen["employeeId"]!.GetValue<string>());
         Assert.Equal("Занятов Олег Петрович", seen["fullName"]!.GetValue<string>());
-        Assert.Equal(InputTestApplication.StartTime, Time(seen["occupiedAt"]!));
+        Assert.Equal(InputTestApplication.StartTime, seen["occupiedAt"]!.GetTime());
     }
 
     /// <summary>Карта без access-токена — <c>401 unauthenticated</c>.</summary>
@@ -180,16 +178,4 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Unauthorized, "unauthenticated");
     }
 
-    private async Task OccupyAsync(HttpClient client, string token, Guid spotId)
-    {
-        using var response = await client.SendWithTokenAsync(HttpMethod.Post, $"/api/v1/spots/{spotId}/occupy", token, new
-        {
-            clientEventId = Guid.NewGuid(),
-            deviceCreatedAt = App.Time.GetUtcNow().AddSeconds(-5)
-        });
-        await response.ReadJsonAsync(HttpStatusCode.OK);
-    }
-
-    private static DateTimeOffset Time(JsonNode value) =>
-        DateTimeOffset.Parse(value.GetValue<string>(), CultureInfo.InvariantCulture);
 }

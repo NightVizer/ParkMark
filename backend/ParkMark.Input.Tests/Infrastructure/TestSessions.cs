@@ -53,6 +53,10 @@ public static class TestSessions
     /// <summary>ID пользователя из ответа регистрации или входа.</summary>
     public static Guid UserId(this JsonNode auth) => Guid.Parse(auth["profile"]!["id"]!.GetValue<string>());
 
+    /// <summary>Значение JSON с датой и временем (ISO 8601) как <see cref="DateTimeOffset"/>.</summary>
+    public static DateTimeOffset GetTime(this JsonNode value) =>
+        DateTimeOffset.Parse(value.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>Отправляет запрос с access-токеном и необязательным телом JSON.</summary>
     public static async Task<HttpResponseMessage> SendWithTokenAsync(
         this HttpClient client, HttpMethod method, string path, string accessToken, object? body = null)
