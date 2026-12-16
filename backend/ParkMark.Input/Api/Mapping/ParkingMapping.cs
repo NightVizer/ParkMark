@@ -37,6 +37,17 @@ internal static class ParkingMapping
         ServerTime = result.ServerTime
     };
 
+    /// <summary>Итог действия администратора над местом → место, ID записи истории и признак вопроса владельцу.</summary>
+    public static AdminSpotActionResponse ToResponse(AdminSpotActionView action) => new()
+    {
+        Spot = ToDto(action.Spot),
+        HistoryId = action.HistoryId,
+        OwnerNotified = action.OwnerNotified
+    };
+
+    /// <summary>Итог «Освободить все» → число освобождённых мест.</summary>
+    public static ReleaseAllResponse ToResponse(ReleaseAllView result) => new() { ReleasedCount = result.ReleasedCount };
+
     /// <summary>Место → место карты; <c>occupant</c> заполнен, только если координация показала его администратору.</summary>
     public static SpotDto ToDto(SpotView spot) => new()
     {

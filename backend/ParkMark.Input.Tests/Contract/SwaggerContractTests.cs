@@ -310,6 +310,48 @@ public sealed class SwaggerContractTests(ContractApplication application)
             EnumValues(schemas, schemas.GetProperty("NotificationResponse").GetProperty("properties").GetProperty("type")));
     }
 
+    /// <summary>
+    /// Действия администратора над местом, история и аналитика подключены: ответа <c>501</c> нет, все требуют
+    /// access-токен.
+    /// </summary>
+    [Theory]
+    [InlineData("/api/v1/admin/spots/{spotId}/close", "post")]
+    [InlineData("/api/v1/admin/spots/{spotId}/reopen", "post")]
+    [InlineData("/api/v1/admin/spots/{spotId}/release", "post")]
+    [InlineData("/api/v1/admin/spots/{spotId}/assign", "post")]
+    [InlineData("/api/v1/admin/parking/release-all", "post")]
+    [InlineData("/api/v1/admin/history/search", "post")]
+    [InlineData("/api/v1/admin/history/{historyId}", "get")]
+    [InlineData("/api/v1/admin/analytics/occupancy", "get")]
+    [InlineData("/api/v1/admin/analytics/requests", "get")]
+    public async Task AdminSpotHistoryAndAnalyticsOperationsAreConnected(string path, string method)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
+
+        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
+        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
+    }
+
+    /// <summary>Тип действия, исход и вид записи истории — строковые перечисления.</summary>
+    [Fact]
+    public async Task HistoryActionTypeStatusAndDetailKindAreStringEnums()
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var properties = schemas.GetProperty("HistoryItemResponse").GetProperty("properties");
+
+        Assert.Equal(
+            ["BookingCreated", "BookingExtensionOffered", "BookingExtended", "BookingAssigned", "BookingCancelled",
+                "BookingExpired", "BookingCompleted", "SpotOccupied", "SpotReleased", "NightQuestioned",
+                "NightConfirmed", "OfflineConflictDetected", "OfflineConflictResolved", "AdminCorrection"],
+            EnumValues(schemas, properties.GetProperty("actionType")));
+        Assert.Equal(["Succeeded", "Rejected", "Conflict"], EnumValues(schemas, properties.GetProperty("status")));
+        Assert.Equal(["Booking", "OccupancyEvent", "AdminAction"], EnumValues(schemas, properties.GetProperty("detailKind")));
+    }
+
     private static IEnumerable<string?> EnumValues(JsonElement schemas, JsonElement schema)
     {
         if (schema.TryGetProperty("$ref", out var reference))

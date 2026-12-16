@@ -20,8 +20,8 @@ public sealed class ContractEnumsTests
     }
 
     /// <summary>
-    /// Роль и метка пользователя, статус места, результат синхронизации, статус брони (своя бронь на карте) и тип
-    /// уведомления переводятся в контракт.
+    /// Роль и метка пользователя, статус места, результат синхронизации, статус брони (своя бронь на карте), тип
+    /// уведомления, тип действия, исход и вид записи истории переводятся в контракт.
     /// </summary>
     [Fact]
     public void ConnectedEnumsHaveContractPairs()
@@ -34,6 +34,9 @@ public sealed class ContractEnumsTests
         Assert.Contains(typeof(SyncResult), models);
         Assert.Contains(typeof(BookingStatus), models);
         Assert.Contains(typeof(NotificationType), models);
+        Assert.Contains(typeof(HistoryActionType), models);
+        Assert.Contains(typeof(HistoryStatus), models);
+        Assert.Contains(typeof(HistoryDetailKind), models);
     }
 
     /// <summary>Каждое значение модели переводится в контракт и обратно в то же значение, и наоборот.</summary>

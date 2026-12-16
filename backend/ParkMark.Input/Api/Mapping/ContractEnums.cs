@@ -134,6 +134,82 @@ internal static class ContractEnums
         _ => throw Unknown(type)
     };
 
+    /// <summary>Тип действия записи истории: модель → контракт.</summary>
+    public static HistoryActionTypeDto ToContract(HistoryActionType value) => value switch
+    {
+        HistoryActionType.BookingCreated => HistoryActionTypeDto.BookingCreated,
+        HistoryActionType.BookingExtensionOffered => HistoryActionTypeDto.BookingExtensionOffered,
+        HistoryActionType.BookingExtended => HistoryActionTypeDto.BookingExtended,
+        HistoryActionType.BookingAssigned => HistoryActionTypeDto.BookingAssigned,
+        HistoryActionType.BookingCancelled => HistoryActionTypeDto.BookingCancelled,
+        HistoryActionType.BookingExpired => HistoryActionTypeDto.BookingExpired,
+        HistoryActionType.BookingCompleted => HistoryActionTypeDto.BookingCompleted,
+        HistoryActionType.SpotOccupied => HistoryActionTypeDto.SpotOccupied,
+        HistoryActionType.SpotReleased => HistoryActionTypeDto.SpotReleased,
+        HistoryActionType.NightQuestioned => HistoryActionTypeDto.NightQuestioned,
+        HistoryActionType.NightConfirmed => HistoryActionTypeDto.NightConfirmed,
+        HistoryActionType.OfflineConflictDetected => HistoryActionTypeDto.OfflineConflictDetected,
+        HistoryActionType.OfflineConflictResolved => HistoryActionTypeDto.OfflineConflictResolved,
+        HistoryActionType.AdminCorrection => HistoryActionTypeDto.AdminCorrection,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Тип действия записи истории: контракт → модель.</summary>
+    public static HistoryActionType ToModel(HistoryActionTypeDto value) => value switch
+    {
+        HistoryActionTypeDto.BookingCreated => HistoryActionType.BookingCreated,
+        HistoryActionTypeDto.BookingExtensionOffered => HistoryActionType.BookingExtensionOffered,
+        HistoryActionTypeDto.BookingExtended => HistoryActionType.BookingExtended,
+        HistoryActionTypeDto.BookingAssigned => HistoryActionType.BookingAssigned,
+        HistoryActionTypeDto.BookingCancelled => HistoryActionType.BookingCancelled,
+        HistoryActionTypeDto.BookingExpired => HistoryActionType.BookingExpired,
+        HistoryActionTypeDto.BookingCompleted => HistoryActionType.BookingCompleted,
+        HistoryActionTypeDto.SpotOccupied => HistoryActionType.SpotOccupied,
+        HistoryActionTypeDto.SpotReleased => HistoryActionType.SpotReleased,
+        HistoryActionTypeDto.NightQuestioned => HistoryActionType.NightQuestioned,
+        HistoryActionTypeDto.NightConfirmed => HistoryActionType.NightConfirmed,
+        HistoryActionTypeDto.OfflineConflictDetected => HistoryActionType.OfflineConflictDetected,
+        HistoryActionTypeDto.OfflineConflictResolved => HistoryActionType.OfflineConflictResolved,
+        HistoryActionTypeDto.AdminCorrection => HistoryActionType.AdminCorrection,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Исход записи истории: модель → контракт.</summary>
+    public static HistoryStatusDto ToContract(HistoryStatus value) => value switch
+    {
+        HistoryStatus.Succeeded => HistoryStatusDto.Succeeded,
+        HistoryStatus.Rejected => HistoryStatusDto.Rejected,
+        HistoryStatus.Conflict => HistoryStatusDto.Conflict,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Исход записи истории: контракт → модель.</summary>
+    public static HistoryStatus ToModel(HistoryStatusDto value) => value switch
+    {
+        HistoryStatusDto.Succeeded => HistoryStatus.Succeeded,
+        HistoryStatusDto.Rejected => HistoryStatus.Rejected,
+        HistoryStatusDto.Conflict => HistoryStatus.Conflict,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Вид записи истории: модель → контракт.</summary>
+    public static HistoryDetailKindDto ToContract(HistoryDetailKind value) => value switch
+    {
+        HistoryDetailKind.Booking => HistoryDetailKindDto.Booking,
+        HistoryDetailKind.OccupancyEvent => HistoryDetailKindDto.OccupancyEvent,
+        HistoryDetailKind.AdminAction => HistoryDetailKindDto.AdminAction,
+        _ => throw Unknown(value)
+    };
+
+    /// <summary>Вид записи истории: контракт → модель.</summary>
+    public static HistoryDetailKind ToModel(HistoryDetailKindDto value) => value switch
+    {
+        HistoryDetailKindDto.Booking => HistoryDetailKind.Booking,
+        HistoryDetailKindDto.OccupancyEvent => HistoryDetailKind.OccupancyEvent,
+        HistoryDetailKindDto.AdminAction => HistoryDetailKind.AdminAction,
+        _ => throw Unknown(value)
+    };
+
     private static ArgumentOutOfRangeException Unknown<T>(T value) where T : struct, Enum =>
         new(nameof(value), value, $"У значения {typeof(T).Name}.{value} нет пары в контракте.");
 }
