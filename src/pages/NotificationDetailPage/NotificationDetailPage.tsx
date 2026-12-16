@@ -1,40 +1,64 @@
-import { Navigate, useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { Button } from '@/UI/Button/Button'
-import { notifications } from '@/components/NotificationCard/notifications'
+import { ApiError, apiErrorMessage } from '@/api/client'
+import { formatNotificationDate } from '@/entities/notification'
+import { useNotification } from '@/hooks/useNotifications'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import styles from './NotificationDetailPage.module.scss'
 
 export function NotificationDetailPage() {
-  const { notificationId } = useParams()
+  const { notificationId = '' } = useParams()
   const navigate = useNavigate()
-  const notification = notifications.find((item) => item.id === notificationId)
+  const location = useLocation()
+  const { query, readFailed, retryRead } = useNotification(notificationId)
+  const notification = query.data
+  const notFound = query.error instanceof ApiError && query.error.status === 404
 
-  if (!notification) {
-    return <Navigate to="/notifications" replace />
+  function backToList() {
+    if (location.state?.fromList) void navigate(-1)
+    else void navigate('/notifications', { replace: true })
   }
 
   return (
     <main className={styles.page}>
-      <PageHeader title="Уведомление" onBack={() => void navigate('/notifications')} />
-      <article className={styles.content}>
-        <h2 className={styles.title}>{notification.title}</h2>
-        <p className={styles.date}>{notification.date}</p>
-        {notification.place && (
-          <p className={styles.location}>
-            Место №{notification.place.number} · {notification.place.floor} этаж
-          </p>
-        )}
-        <div className={styles.details}>
-          {notification.details.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
-          ))}
-        </div>
-      </article>
+      <PageHeader title="Уведомление" onBack={backToList} />
+      {query.isPending && <p role="status">Загружаем уведомление…</p>}
+      {query.isError && (
+        <>
+          <p role="alert">{notFound ? 'Уведомление не найдено' : apiErrorMessage(query.error)}</p>
+          {!notFound && <Button onClick={() => void query.refetch()}>Повторить</Button>}
+        </>
+      )}
+      {notification && !notFound && (
+        <article className={styles.content}>
+          <h2 className={styles.title}>{notification.title}</h2>
+          <p className={styles.date}>{formatNotificationDate(notification.createdAt)}</p>
+          {notification.spot && (
+            <p className={styles.location}>
+              Место №{notification.spot.number} · {notification.spot.floorNumber} этаж
+            </p>
+          )}
+          <div className={styles.details}>
+            <p>{notification.body}</p>
+            {notification.reason && <p>Причина: {notification.reason}</p>}
+          </div>
+        </article>
+      )}
+      {readFailed && notification?.unread && !notFound && (
+        <>
+          <p role="alert">Не удалось отметить уведомление прочитанным.</p>
+          <Button variant="secondary" onClick={retryRead}>
+            Повторить
+          </Button>
+        </>
+      )}
       <div className={styles.actions}>
-        <Button className={styles.mapButton} disabled title="Карта пока недоступна">
-          Открыть карту
-        </Button>
-        <Button className={styles.listButton} onClick={() => void navigate('/notifications')}>
+        {notification && !notFound && (
+          <Button className={styles.mapButton} disabled title="Карта пока недоступна">
+            Открыть карту
+          </Button>
+        )}
+        <Button className={styles.listButton} onClick={backToList}>
           К уведомлениям
         </Button>
       </div>

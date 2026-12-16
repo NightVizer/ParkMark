@@ -1,4 +1,5 @@
 .card {
+  overflow-wrap: anywhere;
   display: grid;
   gap: 10px;
   padding: 14px 12px 12px;
@@ -27,6 +28,10 @@
 }
 
 .summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   margin: 0;
   color: var(--color-text);
   font-size: 14px;

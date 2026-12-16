@@ -1,5 +1,5 @@
 import { Button } from '@/UI/Button/Button'
-import type { Notification } from './notifications'
+import { formatNotificationDate, type Notification } from '@/entities/notification'
 import styles from './NotificationCard.module.scss'
 
 type NotificationCardProps = {
@@ -11,10 +11,11 @@ export function NotificationCard({ notification, onOpen }: NotificationCardProps
   return (
     <article className={`${styles.card} ${notification.unread ? styles.unread : ''}`}>
       <p className={styles.date}>
-        {notification.date} · {notification.unread ? 'Не прочитано' : 'Прочитано'}
+        {formatNotificationDate(notification.createdAt)} ·{' '}
+        {notification.unread ? 'Не прочитано' : 'Прочитано'}
       </p>
       <h2 className={styles.title}>{notification.title}</h2>
-      <p className={styles.summary}>{notification.summary}</p>
+      <p className={styles.summary}>{notification.body}</p>
       <Button className={styles.openButton} onClick={onOpen}>
         Подробнее
       </Button>
