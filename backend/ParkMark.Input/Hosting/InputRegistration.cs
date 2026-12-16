@@ -23,6 +23,7 @@ internal static class InputRegistration
             .AddApiPlatform()
             .AddApiSecurity(configuration)
             .AddTimeTriggers(configuration)
+            .AddPushOptions(configuration)
             .AddTemporaryChannels();
     }
 

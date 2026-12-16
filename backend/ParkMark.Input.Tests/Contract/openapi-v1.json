@@ -1891,9 +1891,6 @@
               }
             }
           },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
-          },
           "400": {
             "description": "\u0060validation_failed\u0060",
             "content": {
@@ -1950,9 +1947,6 @@
               }
             }
           },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
-          },
           "401": {
             "description": "\u0060unauthenticated\u0060",
             "content": {
@@ -2008,9 +2002,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
           },
           "404": {
             "description": "\u0060notification_not_found\u0060",
@@ -2081,9 +2072,6 @@
         "responses": {
           "204": {
             "description": "No Content"
-          },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
           },
           "404": {
             "description": "\u0060notification_not_found\u0060",
@@ -2980,9 +2968,6 @@
               }
             }
           },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
-          },
           "401": {
             "description": "\u0060unauthenticated\u0060",
             "content": {
@@ -3031,9 +3016,6 @@
         "responses": {
           "204": {
             "description": "No Content"
-          },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
           },
           "400": {
             "description": "\u0060validation_failed\u0060",
@@ -3093,9 +3075,6 @@
         "responses": {
           "204": {
             "description": "No Content"
-          },
-          "501": {
-            "description": "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u043A\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043A\u0430\u043A \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430."
           },
           "400": {
             "description": "\u0060validation_failed\u0060",
@@ -3839,7 +3818,7 @@
             "format": "uuid"
           },
           "type": {
-            "type": "string"
+            "$ref": "#/components/schemas/NotificationTypeDto"
           },
           "title": {
             "type": "string"
@@ -3882,6 +3861,19 @@
             ]
           }
         }
+      },
+      "NotificationTypeDto": {
+        "enum": [
+          "BookingReminder",
+          "BookingExtensionOffered",
+          "BookingEnded",
+          "NightConfirmationRequested",
+          "MoveRequested",
+          "SpotReleased",
+          "ConflictDetected",
+          "ConflictResolved"
+        ],
+        "type": "string"
       },
       "OccupancyAnalyticsResponse": {
         "required": [

@@ -277,6 +277,39 @@ public sealed class SwaggerContractTests(ContractApplication application)
             EnumValues(schemas, schemas.GetProperty("BookingResponse").GetProperty("properties").GetProperty("status")));
     }
 
+    /// <summary>Операции уведомлений и push-подписки подключены: ответа <c>501</c> нет, все требуют access-токен.</summary>
+    [Theory]
+    [InlineData("/api/v1/notifications", "get")]
+    [InlineData("/api/v1/notifications/unread-count", "get")]
+    [InlineData("/api/v1/notifications/{notificationId}", "get")]
+    [InlineData("/api/v1/notifications/{notificationId}/read", "post")]
+    [InlineData("/api/v1/push/public-key", "get")]
+    [InlineData("/api/v1/push/subscription", "put")]
+    [InlineData("/api/v1/push/subscription/revoke", "post")]
+    public async Task NotificationOperationsAreConnected(string path, string method)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
+
+        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
+        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
+    }
+
+    /// <summary>Тип уведомления — строковое перечисление восьми типов уведомлений.</summary>
+    [Fact]
+    public async Task NotificationTypeIsStringEnum()
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        Assert.Equal(
+            ["BookingReminder", "BookingExtensionOffered", "BookingEnded", "NightConfirmationRequested",
+                "MoveRequested", "SpotReleased", "ConflictDetected", "ConflictResolved"],
+            EnumValues(schemas, schemas.GetProperty("NotificationResponse").GetProperty("properties").GetProperty("type")));
+    }
+
     private static IEnumerable<string?> EnumValues(JsonElement schemas, JsonElement schema)
     {
         if (schema.TryGetProperty("$ref", out var reference))

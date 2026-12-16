@@ -106,6 +106,34 @@ internal static class ContractEnums
         _ => throw Unknown(status)
     };
 
+    /// <summary>Тип уведомления модели → тип уведомления контракта.</summary>
+    public static NotificationTypeDto ToContract(NotificationType type) => type switch
+    {
+        NotificationType.BookingReminder => NotificationTypeDto.BookingReminder,
+        NotificationType.BookingExtensionOffered => NotificationTypeDto.BookingExtensionOffered,
+        NotificationType.BookingEnded => NotificationTypeDto.BookingEnded,
+        NotificationType.NightConfirmationRequested => NotificationTypeDto.NightConfirmationRequested,
+        NotificationType.MoveRequested => NotificationTypeDto.MoveRequested,
+        NotificationType.SpotReleased => NotificationTypeDto.SpotReleased,
+        NotificationType.ConflictDetected => NotificationTypeDto.ConflictDetected,
+        NotificationType.ConflictResolved => NotificationTypeDto.ConflictResolved,
+        _ => throw Unknown(type)
+    };
+
+    /// <summary>Тип уведомления контракта → тип уведомления модели.</summary>
+    public static NotificationType ToModel(NotificationTypeDto type) => type switch
+    {
+        NotificationTypeDto.BookingReminder => NotificationType.BookingReminder,
+        NotificationTypeDto.BookingExtensionOffered => NotificationType.BookingExtensionOffered,
+        NotificationTypeDto.BookingEnded => NotificationType.BookingEnded,
+        NotificationTypeDto.NightConfirmationRequested => NotificationType.NightConfirmationRequested,
+        NotificationTypeDto.MoveRequested => NotificationType.MoveRequested,
+        NotificationTypeDto.SpotReleased => NotificationType.SpotReleased,
+        NotificationTypeDto.ConflictDetected => NotificationType.ConflictDetected,
+        NotificationTypeDto.ConflictResolved => NotificationType.ConflictResolved,
+        _ => throw Unknown(type)
+    };
+
     private static ArgumentOutOfRangeException Unknown<T>(T value) where T : struct, Enum =>
         new(nameof(value), value, $"У значения {typeof(T).Name}.{value} нет пары в контракте.");
 }
