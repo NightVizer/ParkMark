@@ -9,4 +9,9 @@
     <ProjectReference Include="../ParkMark.Models/ParkMark.Models.csproj" />
     <ProjectReference Include="../ParkMark.Utility/ParkMark.Utility.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Lib.Net.Http.WebPush" Version="3.3.1" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 </Project>

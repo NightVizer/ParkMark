@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using ParkMark.BusinessLogic;
 using ParkMark.Coordination;
 using ParkMark.DataAccess;
-using ParkMark.Input.Hosting.TemporaryChannels;
+using ParkMark.ExternalChannels;
+using ParkMark.ExternalChannels.WebPush;
 using ParkMark.Input.Push;
 using ParkMark.Input.TimeTriggers;
 using ParkMark.Utility.Logging;
@@ -19,13 +21,15 @@ internal static class InputRegistration
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddOptions<PushOptions>().Configure<IOptions<WebPushOptions>>(
+            (push, webPush) => push.VapidPublicKey = webPush.Value.VapidPublicKey);
+
         return services
             .AddLayers(configuration)
             .AddApiPlatform()
             .AddApiSecurity(configuration)
             .AddTimeTriggers(configuration)
-            .AddPushOptions(configuration)
-            .AddTemporaryChannels();
+            .AddExternalChannels(configuration);
     }
 
     /// <summary>Время, журнал Utility, бизнес-логика, доступ к БД и координация.</summary>

@@ -1,3 +1,4 @@
+using ParkMark.ExternalChannels.Map;
 using ParkMark.Input.Api.Diagnostics;
 
 namespace ParkMark.Input.Hosting;
@@ -33,6 +34,8 @@ internal static class InputPipeline
 
         // Политика по умолчанию — вошедший пользователь; открытые операции помечены [AllowAnonymous].
         app.MapControllers().RequireAuthorization();
+        app.MapHub<ParkingMapHub>(ParkingMapHub.Route, options => options.CloseOnAuthenticationExpiration = true)
+            .RequireCors(ApiSecurityRegistration.MapHubCorsPolicy);
         return app;
     }
 }

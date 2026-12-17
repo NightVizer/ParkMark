@@ -1,8 +1,5 @@
 using System.Net;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using ParkMark.ExternalChannels.Push;
-using ParkMark.Input.Hosting.TemporaryChannels;
 using ParkMark.Input.Tests.Infrastructure;
 using ParkMark.Models.Entity;
 using static ParkMark.Input.Tests.Infrastructure.TestNotifications;
@@ -121,13 +118,13 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
     }
 
     /// <summary>
-    /// Временный канал push: уведомление на подписанное устройство не доставляется, но видно в списке и в счётчике.
-    /// В журнале — событие <c>push.stub</c> с ID уведомления, без адреса доставки и ключей.
+    /// При неудачной доставке push уведомление остаётся в списке и в счётчике.
     /// </summary>
     [Fact]
-    public async Task TemporaryChannelKeepsNotificationVisibleAndLogsWithoutDeviceData()
+    public async Task FailedPushDeliveryKeepsNotificationVisible()
     {
-        await StartAsync(services => services.Replace(ServiceDescriptor.Singleton<IWebPushSender, LoggingWebPushSender>()));
+        await StartAsync();
+        App.Pushes.Respond = _ => PushDeliveryResult.Failed;
         using var client = App.CreateClient();
         var token = (await client.RegisterAsync("EMP001")).AccessToken();
         using (var subscribed = await client.SendWithTokenAsync(HttpMethod.Put, SubscriptionPath, token, Subscription))
@@ -136,18 +133,13 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
         token = await OfferExtensionAsync(client, "EMP001", token);
 
         var id = await SingleNotificationIdAsync(client, token);
-        var stub = Assert.Single(App.Log.WithCode("push.stub"));
-        Assert.Equal(id.ToString(), stub.Property("NotificationId"));
-        Assert.DoesNotContain(Endpoint, stub.Everything);
-        Assert.DoesNotContain("device-key", stub.Everything);
-        Assert.DoesNotContain("device-auth", stub.Everything);
-        Assert.Empty(App.Pushes.Pushes);
+        Assert.Equal(id, Assert.Single(App.Pushes.Pushes).Message.NotificationId);
         Assert.Equal(1, await client.UnreadCountAsync(token));
     }
 
-    private async Task StartAsync(Action<IServiceCollection>? configure = null)
+    private async Task StartAsync()
     {
-        _app = await InputTestApplication.StartAsync(database, configure);
+        _app = await InputTestApplication.StartAsync(database);
         await _app.AddFloorAsync("1", new ParkingSpot("1-1"));
     }
 
