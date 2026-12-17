@@ -22,7 +22,7 @@ public sealed class OccupancyController(
     [Consumes("application/json")]
     [ProducesResponseType<OccupancyResultResponse>(StatusCodes.Status200OK, "application/json")]
     [ApiErrors(StatusCodes.Status404NotFound, "spot_not_found")]
-    [ApiErrors(StatusCodes.Status409Conflict, "spot_not_free", "spot_unavailable", "spot_not_allowed", "booking_active", "already_occupying")]
+    [ApiErrors(StatusCodes.Status409Conflict, "spot_not_free", "spot_unavailable", "spot_not_allowed", "already_occupying")]
     public async Task<IActionResult> Occupy(
         [FromRoute] Guid spotId,
         [FromBody] ManualActionRequest request,

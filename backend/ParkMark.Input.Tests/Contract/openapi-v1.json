@@ -2113,7 +2113,7 @@
             }
           },
           "409": {
-            "description": "\u0060already_occupying\u0060, \u0060booking_active\u0060, \u0060spot_not_allowed\u0060, \u0060spot_not_free\u0060, \u0060spot_unavailable\u0060",
+            "description": "\u0060already_occupying\u0060, \u0060spot_not_allowed\u0060, \u0060spot_not_free\u0060, \u0060spot_unavailable\u0060",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {

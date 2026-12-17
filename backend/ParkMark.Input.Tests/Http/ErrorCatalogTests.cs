@@ -73,20 +73,12 @@ public sealed class ErrorCatalogTests(ContractApplication application) : IClassF
     public void DeclaredOperationErrorsMatchTheCatalog()
     {
         var mismatches = DeclaredErrors()
-            .Where(declared => !ContractOnlyCodes.Contains(declared.Code))
             .Where(declared => !ApiErrorCatalog.TryGet(declared.Code, out var entry) || entry.Status != declared.Status)
             .Select(declared => $"{declared.Operation}: {declared.Status} {declared.Code}")
             .ToArray();
 
         Assert.Empty(mismatches);
     }
-
-    /// <summary>
-    /// Коды, объявленные в контракте с исходного эталона, которые координация не возвращает: у них нет строки в
-    /// каталоге, а убрать их из документа — изменение API. <c>booking_active</c> у «Занял»: при действующей брони «Занял»
-    /// отменяет её, а не отказывает (решение 26 координации от 12.12.2026; код из документа ещё не убран).
-    /// </summary>
-    private static readonly HashSet<string> ContractOnlyCodes = new(StringComparer.Ordinal) { "booking_active" };
 
     private static IEnumerable<(string Operation, int Status, string Code)> DeclaredErrors() =>
         typeof(ApiErrorCatalog).Assembly.GetTypes()
