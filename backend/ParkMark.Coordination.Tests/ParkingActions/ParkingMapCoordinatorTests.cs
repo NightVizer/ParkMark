@@ -4,6 +4,7 @@ using ParkMark.Coordination.Accounts;
 using ParkMark.Coordination.ParkingActions;
 using ParkMark.Coordination.Tests.Infrastructure;
 using ParkMark.DataAccess;
+using ParkMark.DataAccess.Interfaces;
 using ParkMark.DataAccess.Mappings;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
@@ -83,6 +84,56 @@ public sealed class ParkingMapCoordinatorTests(PostgresDatabase database)
         Assert.Equal(
             new[] { rows["invalid"], rows["electric_vehicle_charging"] },
             properties.Select(property => property.Id));
+    }
+
+    /// <summary>
+    /// Проверяет (ВР11), что место с метками, добавленное на этаже к уже сохранённой парковке, после перечитывания
+    /// несёт свои метки: карта их показывает, и место не подходит сотруднику без метки «инвалидность».
+    /// </summary>
+    [Fact]
+    public async Task SpotAddedToSavedParkingKeepsItsTags()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(database);
+        var user = await host.RegisterAsync("EMP001");
+
+        var spotId = await host.AddSpotAsync(spot =>
+        {
+            spot.AddTag(SpotTag.Invalid);
+            spot.AddTag(SpotTag.ElectricVehicleCharging);
+        });
+
+        var spot = await host.GetSpotAsync(user.Id, spotId);
+        Assert.Equal(
+            new[] { LookupMapping.SpotTagId(SpotTag.Invalid), LookupMapping.SpotTagId(SpotTag.ElectricVehicleCharging) }
+                .Order(),
+            spot.Properties.Select(property => property.Id).Order());
+        Assert.False(spot.AvailableForMe);
+    }
+
+    /// <summary>
+    /// Проверяет (ВР11), что метки сохранённого места синхронизируются при каждом сохранении: снятая метка после
+    /// перечитывания отсутствует, добавленная — есть.
+    /// </summary>
+    [Fact]
+    public async Task TagChangesOfSavedSpotArePersisted()
+    {
+        var spot = new ParkingSpot("A1", [SpotTag.Invalid]);
+        await using var host = await CoordinationTestHost.StartAsync(database, initialSpots: [spot]);
+        var user = await host.RegisterAsync("EMP001");
+
+        await host.SeedAsync(async services =>
+        {
+            var saved = await services.GetRequiredService<IParkingRepository>().GetParkingSpotByIdAsync(spot.Id)
+                ?? throw new InvalidOperationException("Места нет в базе.");
+            saved.RemoveTag(SpotTag.Invalid);
+            saved.AddTag(SpotTag.ElectricVehicleCharging);
+        });
+
+        var reread = await host.GetSpotAsync(user.Id, spot.Id);
+        Assert.Equal(
+            new[] { LookupMapping.SpotTagId(SpotTag.ElectricVehicleCharging) },
+            reread.Properties.Select(property => property.Id));
+        Assert.True(reread.AvailableForMe);
     }
 
     /// <summary>

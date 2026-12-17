@@ -178,4 +178,27 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Unauthorized, "unauthenticated");
     }
 
+    /// <summary>
+    /// Место с меткой, добавленное на новом этаже к уже сохранённой парковке, показано на карте со своей меткой и не
+    /// подходит сотруднику без метки «инвалидность» (ВР11).
+    /// </summary>
+    [Fact]
+    public async Task SpotAddedAfterParkingCreationShowsItsTags()
+    {
+        var added = new ParkingSpot("3-1", [SpotTag.Invalid]);
+        await App.AddFloorAsync("3", added);
+        using var client = App.CreateClient();
+        var token = (await client.RegisterAsync("EMP001")).AccessToken();
+
+        using var response = await client.SendWithTokenAsync(HttpMethod.Get, MapPath, token);
+
+        var map = await response.ReadJsonAsync(HttpStatusCode.OK);
+        var spot = map["floors"]!.AsArray()
+            .SelectMany(floor => floor!["spots"]!.AsArray())
+            .Single(spot => spot!["id"]!.GetValue<string>() == added.Id.ToString())!;
+        var tag = Assert.Single(spot["properties"]!.AsArray())!;
+        Assert.Equal(LookupMapping.SpotTagId(SpotTag.Invalid).ToString(), tag["id"]!.GetValue<string>());
+        Assert.Equal("Место для людей с инвалидностью", tag["name"]!.GetValue<string>());
+        Assert.False(spot["availableForMe"]!.GetValue<bool>());
+    }
 }

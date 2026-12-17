@@ -4,7 +4,10 @@ namespace ParkMark.DataAccess.Interfaces;
 
 public interface IParkingRepository
 {
-    /// <summary>Добавляет парковку для сохранения при фиксации транзакции.</summary>
+    /// <summary>
+    /// Добавляет парковку для сохранения при фиксации транзакции. Метки мест сохраняет фиксация — так же, как у мест,
+    /// добавленных к уже сохранённой парковке.
+    /// </summary>
     Task AddAsync(Parking parking, CancellationToken ct = default);
 
     /// <summary>

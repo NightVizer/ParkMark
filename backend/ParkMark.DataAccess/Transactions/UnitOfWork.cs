@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using ParkMark.DataAccess.Interfaces;
+using ParkMark.DataAccess.Repositories;
 using System.Data.Common;
 
 namespace ParkMark.DataAccess.Transactions;
@@ -34,6 +35,7 @@ public class UnitOfWork : IUnitOfWork
         
         try
         {
+            await ParkingRepository.SyncSpotTagsAsync(_parkMarkDbContext, cancellationToken);
             await _parkMarkDbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 

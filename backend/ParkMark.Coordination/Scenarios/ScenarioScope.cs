@@ -12,6 +12,7 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     private readonly HashSet<string> _afterCommitKeys = new(StringComparer.Ordinal);
     private readonly HashSet<Guid> _suppressedConflicts = [];
     private readonly HashSet<Guid> _recheckedSpots = [];
+    private readonly HashSet<(Guid RecipientId, string DedupKey)> _notificationKeys = [];
 
     /// <summary>Код операции сценария.</summary>
     public string Operation { get; } = operation;
@@ -67,6 +68,14 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     /// перепроверено: не больше одной перепроверки и одного разрешения на место за сценарий.
     /// </summary>
     public bool MarkRechecked(Guid spotId) => _recheckedSpots.Add(spotId);
+
+    /// <summary>
+    /// Отмечает ключ дедупликации уведомления получателю добавленным в этом сценарии. <see langword="false"/> — такое
+    /// уведомление сценарий уже добавил: проверка по БД его ещё не видит, а повтор нарушил бы уникальность ключа при
+    /// фиксации (Р4).
+    /// </summary>
+    public bool MarkNotificationKey(Guid recipientId, string dedupKey) =>
+        _notificationKeys.Add((recipientId, dedupKey));
 
     /// <summary>Отмечает уведомление созданным в этом сценарии вместе с его страховочным заданием повтора.</summary>
     public void AddNotification(Guid notificationId, Guid guardTriggerId) =>

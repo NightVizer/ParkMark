@@ -90,7 +90,7 @@ public sealed class CoordinationTestHost : IAsyncDisposable
 
     /// <summary>
     /// Поднимает приложение на новой чистой базе и создаёт в ней парковку MVP. <paramref name="initialSpots"/> —
-    /// места этажа «0», созданные вместе с парковкой: только так сохраняются метки мест. <paramref name="settings"/> —
+    /// места этажа «0», созданные вместе с парковкой. <paramref name="settings"/> —
     /// дополнительные настройки конфигурации, например «Coordination:DueBatchSize».
     /// </summary>
     public static async Task<CoordinationTestHost> StartAsync(

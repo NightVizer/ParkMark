@@ -13,7 +13,8 @@ namespace ParkMark.Coordination.Notifications;
 /// Исходящая очередь уведомлений: уведомления создаются в транзакции сценария по фактически применённому исходу, push
 /// по ним уходит после фиксации, один раз на сценарий. Вместе с уведомлением ставится страховочное задание повтора
 /// доставки: так уведомление не теряется, если итог первой отправки не записан. Единственный вызывающий правила
-/// уведомлений.
+/// уведомлений. Повтор события с тем же ключом дедупликации — сохранённого раньше или переданного этим же сценарием —
+/// второго уведомления не создаёт.
 /// </summary>
 internal interface INotificationOutbox
 {
@@ -135,7 +136,9 @@ internal sealed class NotificationOutbox(
 
         foreach (var decision in decisions)
         {
-            if (await notifications.ExistsByDedupKeyAsync(decision.RecipientId, decision.DedupKey, ct))
+            // Повтор события в этом же сценарии виден только области сценария, сохранённое раньше — только БД.
+            if (!scope.MarkNotificationKey(decision.RecipientId, decision.DedupKey)
+                || await notifications.ExistsByDedupKeyAsync(decision.RecipientId, decision.DedupKey, ct))
                 continue;
 
             var notification = new Notification(

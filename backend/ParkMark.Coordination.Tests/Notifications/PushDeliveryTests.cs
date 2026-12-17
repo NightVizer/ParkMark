@@ -302,6 +302,78 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
     }
 
     /// <summary>
+    /// Проверяет (Р6 п.2), что push, ушедший на подписку, которая во время отправки перешла к другому сотруднику, не
+    /// засчитывается доставленным: уведомление ждёт отправки, и через 5 с повтор доставляет его на новое устройство
+    /// получателя.
+    /// </summary>
+    [Fact]
+    public async Task PushToSubscriptionMovedToAnotherUserDuringSendIsRetried()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var other = await _host.RegisterAsync("EMP002");
+        var endpoint = await _host.AddPushSubscriptionAsync(user.Id);
+        _host.Pushes.OnSend = async _ =>
+        {
+            _host.Pushes.OnSend = null;
+            Assert.Equal(ScenarioOutcome.Succeeded, (await _host.SubscribeAsync(other.Id, endpoint, auth: "other-auth")).Outcome);
+        };
+
+        await _host.OfferExtensionAsync(user.Id);
+
+        Assert.Equal(NotificationStatus.Pending, (await _host.SingleNotificationOfAsync(user.Id)).Status);
+        var newDevice = await _host.AddPushSubscriptionAsync(user.Id);
+        _host.SetTime(_host.Time.GetUtcNow() + RetryDelays[0]);
+        Assert.Equal(new DueRunReport(1, 0, 0), await _host.ProcessDueRetriesAsync());
+        Assert.Equal(new[] { endpoint, newDevice }, _host.Pushes.Pushes.Select(push => push.Endpoint));
+        Assert.Equal(NotificationStatus.Sent, (await _host.SingleNotificationOfAsync(user.Id)).Status);
+    }
+
+    /// <summary>
+    /// Проверяет (Р6 п.2), что push не засчитывается доставленным, если за время отправки у подписки получателя
+    /// сменился ключ auth: устройство не расшифрует push со старыми ключами, и через 5 с повтор уходит с новыми.
+    /// </summary>
+    [Fact]
+    public async Task PushSentWithReplacedAuthIsRetriedWithNewKeys()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var endpoint = await _host.AddPushSubscriptionAsync(user.Id);
+        _host.Pushes.OnSend = async _ =>
+        {
+            _host.Pushes.OnSend = null;
+            Assert.Equal(ScenarioOutcome.Succeeded, (await _host.SubscribeAsync(user.Id, endpoint, auth: "new-auth")).Outcome);
+        };
+
+        await _host.OfferExtensionAsync(user.Id);
+
+        Assert.Equal(NotificationStatus.Pending, (await _host.SingleNotificationOfAsync(user.Id)).Status);
+        _host.SetTime(_host.Time.GetUtcNow() + RetryDelays[0]);
+        Assert.Equal(new DueRunReport(1, 0, 0), await _host.ProcessDueRetriesAsync());
+        Assert.Equal(new[] { TestNotificationActions.Auth, "new-auth" }, _host.Pushes.Pushes.Select(push => push.Auth));
+        Assert.Equal(NotificationStatus.Sent, (await _host.SingleNotificationOfAsync(user.Id)).Status);
+    }
+
+    /// <summary>
+    /// Проверяет (Р6 п.2), что повторная подписка того же устройства тем же владельцем с прежним ключом auth во время
+    /// отправки доставку не отменяет: уведомление отправлено, как раньше.
+    /// </summary>
+    [Fact]
+    public async Task PushToSameOwnerWithSameAuthStaysDelivered()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var endpoint = await _host.AddPushSubscriptionAsync(user.Id);
+        _host.Pushes.OnSend = async _ =>
+        {
+            _host.Pushes.OnSend = null;
+            Assert.Equal(ScenarioOutcome.Succeeded, (await _host.SubscribeAsync(user.Id, endpoint)).Outcome);
+        };
+
+        await _host.OfferExtensionAsync(user.Id);
+
+        Assert.Single(_host.Pushes.Pushes);
+        Assert.Equal(NotificationStatus.Sent, (await _host.SingleNotificationOfAsync(user.Id)).Status);
+    }
+
+    /// <summary>
     /// Проверяет (перенесено из тикета 01), что доставка после фиксации открывает свой сценарий в той же области DI и
     /// видит текущее состояние БД, а не прочитанное прежним сценарием: уведомление, прочитанное, пока шла отправка,
     /// после доставки прочитанное, а не просто отправленное.

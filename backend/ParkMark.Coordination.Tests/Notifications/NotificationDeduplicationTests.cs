@@ -8,9 +8,10 @@ using ParkMark.Models.Entity;
 namespace ParkMark.Coordination.Tests.Notifications;
 
 /// <summary>
-/// Проверяет ключ дедупликации уведомлений в доступе к БД. Через координаторы повтор того же события до уведомления не
-/// доходит — брони и задания отсекаются по статусу раньше, — поэтому тест работает через публичные репозитории
-/// (решение пользователя 14.12.2026).
+/// Проверяет ключ дедупликации уведомлений. Через координаторы повтор того же события до уведомления не доходит — брони
+/// и задания отсекаются по статусу раньше, — поэтому ключ в доступе к БД проверяется через публичные репозитории
+/// (решение пользователя 14.12.2026), а повтор внутри одного сценария — через координатор с правилами уведомлений,
+/// передающими каждое событие дважды (Р4).
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class NotificationDeduplicationTests(PostgresDatabase database) : IAsyncLifetime
@@ -64,6 +65,30 @@ public sealed class NotificationDeduplicationTests(PostgresDatabase database) : 
         var page = await check.ServiceProvider.GetRequiredService<INotificationRepository>()
             .GetByUserIdAsync(user.Id, cursor: null, limit: 10);
         Assert.Single(page.Items);
+    }
+
+    /// <summary>
+    /// Проверяет (Р4), что сценарий, дважды передавший в очередь одно и то же событие, завершается успешно: повтор
+    /// с тем же ключом дедупликации пропускается, уведомление и push — по одному.
+    /// </summary>
+    [Fact]
+    public async Task ScenarioPassingSameEventTwiceSucceedsWithOneNotification()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(database, RepeatingNotificationRules.Install);
+        var user = await host.RegisterAsync("EMP001");
+        await host.AddPushSubscriptionAsync(user.Id);
+        await host.AddSpotAsync();
+        await host.CreateAcceptedBookingAsync(user.Id);
+        host.SetTime(host.Time.GetUtcNow().AddHours(1));
+
+        var report = await host.ProcessDueDeadlinesAsync();
+
+        Assert.Equal(new DueRunReport(1, 0, 0), report);
+        Assert.True((await host.GetCurrentBookingAsync(user.Id))!.ExtensionOffered);
+        var notification = await host.SingleNotificationOfAsync(user.Id);
+        Assert.Equal(NotificationType.BookingExtensionOffered, notification.Type);
+        Assert.Equal(NotificationStatus.Sent, notification.Status);
+        Assert.Single(host.Pushes.Pushes);
     }
 
     private static Notification NotificationFor(Guid userId) =>
