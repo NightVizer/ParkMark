@@ -14,7 +14,7 @@ public sealed class PageQuery
 public sealed record NotificationResponse
 {
     public required Guid Id { get; init; }
-    public required string Type { get; init; }
+    public required NotificationTypeDto Type { get; init; }
     public required string Title { get; init; }
     public required string Body { get; init; }
     public string? Reason { get; init; }
@@ -22,6 +22,19 @@ public sealed record NotificationResponse
     public DateTimeOffset? ReadAt { get; init; }
     public Guid? BookingId { get; init; }
     public SpotRefDto? Spot { get; init; }
+}
+
+/// <summary>Тип уведомления в контракте. По сети — имя значения строкой.</summary>
+public enum NotificationTypeDto
+{
+    BookingReminder,
+    BookingExtensionOffered,
+    BookingEnded,
+    NightConfirmationRequested,
+    MoveRequested,
+    SpotReleased,
+    ConflictDetected,
+    ConflictResolved
 }
 
 public sealed record NotificationListResponse

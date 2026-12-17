@@ -29,6 +29,10 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
         builder.Property(x => x.EndReason).HasColumnName("end_reason_code").HasConversion(LookupMapping.BookingEndReasonConverter);
         builder.Property(x => x.EndedAt).HasColumnName("ended_at");
 
+        // Страховка от гонок (ADR-0002): системный столбец PostgreSQL xmin как токен конкурентности. Новых столбцов
+        // нет, модель не меняется; основная защита — блокировка парковки.
+        builder.Property<uint>("RowVersion").IsRowVersion();
+
         builder.HasOne<BookingStatusLookup>()
             .WithMany()
             .HasForeignKey(x => x.Status)

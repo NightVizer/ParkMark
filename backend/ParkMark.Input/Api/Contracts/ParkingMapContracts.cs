@@ -21,7 +21,7 @@ public sealed record SpotDto
 {
     public required Guid Id { get; init; }
     public required string Number { get; init; }
-    public required string Status { get; init; }
+    public required SpotStatusDto Status { get; init; }
     public required bool IsActive { get; init; }
     public required PropertyDto[] Properties { get; init; }
     public required bool AvailableForMe { get; init; }
@@ -55,5 +55,15 @@ public sealed record SpotRefDto
     public required string Number { get; init; }
     public required Guid FloorId { get; init; }
     public required string FloorNumber { get; init; }
-    public required string Status { get; init; }
+    public required SpotStatusDto Status { get; init; }
+}
+
+/// <summary>Статус места в контракте. По сети — имя значения строкой.</summary>
+public enum SpotStatusDto
+{
+    Free,
+    Occupied,
+    Unavailable,
+    Mutual,
+    Questioned
 }

@@ -21,6 +21,7 @@ public class ParkMarkDbContext : DbContext
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<ScheduledTrigger> ScheduledTriggers => Set<ScheduledTrigger>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<AdminQuestion> AdminQuestions => Set<AdminQuestion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -57,6 +58,7 @@ public class ParkMarkDbContext : DbContext
         modelBuilder.ApplyConfiguration(new SchedulerJobTypeConfiguration());
         modelBuilder.ApplyConfiguration(new ScheduledTriggerConfiguration());
         modelBuilder.ApplyConfiguration(new RefreshTokenConfiguration());
+        modelBuilder.ApplyConfiguration(new AdminQuestionConfiguration());
 
     }
 }

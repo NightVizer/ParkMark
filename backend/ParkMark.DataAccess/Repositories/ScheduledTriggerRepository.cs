@@ -39,13 +39,37 @@ public class ScheduledTriggerRepository : ISchedulerRepository
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<ScheduledTrigger>> GetDueAsync(
-        SchedulerJobType jobType, DateTimeOffset now, CancellationToken ct = default)
+        SchedulerJobType jobType, DateTimeOffset now, int? limit = null, CancellationToken ct = default)
     {
         var nowUTC = now.ToUniversalTime();
 
-        return await _parkMarkDbContext.ScheduledTriggers
+        var due = _parkMarkDbContext.ScheduledTriggers
             .Where(x => x.JobType == jobType && x.Status == SchedulerStatus.Pending
-            && x.RunAt <= nowUTC).OrderBy(x => x.RunAt).ToListAsync(ct);
+                && x.RunAt <= nowUTC && (x.RetryAfter == null || x.RetryAfter <= nowUTC))
+            .OrderBy(x => x.RetryAfter ?? x.RunAt)
+            .ThenBy(x => x.RunAt);
+        return await (limit is { } max ? due.Take(max) : due).ToListAsync(ct);
+    }
+
+    /// <inheritdoc />
+    public async Task ReplaceBookingDeadlineAsync(
+        ScheduledTrigger previous, ScheduledTrigger next, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(next);
+        if (previous.JobType != SchedulerJobType.BookingDeadline || next.JobType != SchedulerJobType.BookingDeadline)
+            throw new ArgumentException("Заменить можно только задание срока брони заданием срока брони.");
+        if (previous.TargetId != next.TargetId)
+            throw new ArgumentException("Новое задание должно относиться к той же брони.", nameof(next));
+        if (previous.Status == SchedulerStatus.Pending)
+            throw new InvalidOperationException("Прежнее задание срока нужно закрыть до замены.");
+
+        var status = previous.Status;
+        await _parkMarkDbContext.ScheduledTriggers
+            .Where(x => x.Id == previous.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, status), ct);
+        _parkMarkDbContext.Entry(previous).State = EntityState.Unchanged;
+        await _parkMarkDbContext.ScheduledTriggers.AddAsync(next, ct);
     }
 
     /// <inheritdoc />

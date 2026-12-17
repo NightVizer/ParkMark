@@ -20,7 +20,9 @@ internal static class HttpContractDocumentation
         document.Info.Title = "ParkMark API";
         document.Info.Version = "v1";
         document.Info.Description =
-            "HTTP-контракт ParkMark. Дата и время передаются в UTC. Вызовы заглушек возвращают 501.";
+            "HTTP-контракт ParkMark. Дата и время передаются в UTC. " +
+            "Ошибки приходят в формате ApiProblem. Неизвестный путь — `404 route_not_found`, " +
+            "известный путь с другим методом — `405 method_not_allowed` с заголовком Allow.";
 
         document.Components ??= new OpenApiComponents();
         document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
@@ -35,8 +37,8 @@ internal static class HttpContractDocumentation
             typeof(ApiProblem), cancellationToken: cancellationToken);
         document.AddComponent(nameof(ApiProblem), problemSchema);
 
-        DescribeStringEnum(document, nameof(ConflictState));
-        DescribeStringEnum(document, nameof(AdminActionKind));
+        foreach (var schema in document.Components.Schemas?.Values.OfType<OpenApiSchema>() ?? [])
+            DescribeStringEnum(schema);
     }
 
     /// <summary>Дополняет описание операции требованиями к доступу, форматом запроса и ответами об ошибках.</summary>
@@ -116,15 +118,17 @@ internal static class HttpContractDocumentation
         codes.Add(code);
     }
 
-    /// <summary>Описывает компонент перечисления как набор строковых значений без <c>null</c>.</summary>
-    private static void DescribeStringEnum(OpenApiDocument document, string name)
+    /// <summary>
+    /// Описывает компонент перечисления как набор строковых значений без <c>null</c>: перечисления контракта по сети —
+    /// строки.
+    /// </summary>
+    private static void DescribeStringEnum(OpenApiSchema schema)
     {
-        if (document.Components?.Schemas?.TryGetValue(name, out var component) == true &&
-            component is OpenApiSchema { Enum: { } values } schema)
-        {
-            // Nullable enum properties carry their own null alternative to this component.
-            schema.Type = JsonSchemaType.String;
-            schema.Enum = values.Where(value => value is not null).ToList();
-        }
+        if (schema.Enum is not { } values)
+            return;
+
+        // Nullable enum properties carry their own null alternative to this component.
+        schema.Type = JsonSchemaType.String;
+        schema.Enum = values.Where(value => value is not null).ToList();
     }
 }

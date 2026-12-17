@@ -19,9 +19,12 @@ internal static class TestBookings
     /// <summary>Текущий момент по умолчанию; время задаётся явно, без системных часов.</summary>
     public static readonly DateTimeOffset Now = new(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
 
+    /// <summary>Время создания броней теста по умолчанию: за час до <see cref="Now"/>.</summary>
+    public static readonly DateTimeOffset CreatedAt = Now.AddHours(-1);
+
     /// <summary>
-    /// Момент для изменяющих методов модели при подготовке брони. Модель ставит время создания брони по системным
-    /// часам и не принимает действие раньше него, поэтому подготовка берёт момент заведомо позже; правила его не видят.
+    /// Момент для изменяющих методов модели при подготовке брони: модель не принимает действие раньше создания брони,
+    /// поэтому подготовка берёт момент заведомо позже; правила его не видят.
     /// </summary>
     private static readonly DateTimeOffset ModelSetupAt = DateTimeOffset.MaxValue;
 
@@ -29,7 +32,8 @@ internal static class TestBookings
     public static User Employee(params UserTag[] tags) => TestUsers.Create(UserRole.Employee, tags);
 
     /// <summary>Бронь сотрудника, ожидающая прибытия, без закрепления (виртуальная).</summary>
-    public static Booking Waiting(User owner) => new(owner.Id, TestSpots.ParkingId);
+    public static Booking Waiting(User owner, DateTimeOffset? createdAt = null) =>
+        new(owner.Id, TestSpots.ParkingId, createdAt ?? CreatedAt);
 
     /// <summary>Бронь сотрудника, которой предложено продление.</summary>
     public static Booking Offered(User owner)
@@ -122,16 +126,17 @@ internal static class TestBookings
     public static WaitingBooking VirtualOf(User owner) => new(Waiting(owner), owner);
 
     /// <summary>
-    /// Виртуальная бронь, созданная строго позже <paramref name="earlier"/>, но с меньшим идентификатором: место
-    /// в очереди такой брони определяет время создания, а не случайный порядок идентификаторов. Модель ставит время
-    /// создания по системным часам и не принимает его извне, поэтому помощник создаёт брони, пока часы не сдвинутся.
+    /// Виртуальная бронь, созданная на секунду позже <paramref name="earlier"/>, но с меньшим идентификатором: место
+    /// в очереди такой брони определяет время создания, а не случайный порядок идентификаторов. Идентификатор модель
+    /// выдаёт сама, поэтому помощник создаёт брони, пока не получит меньший.
     /// </summary>
     public static WaitingBooking VirtualAfter(WaitingBooking earlier, User owner)
     {
+        var createdAt = earlier.Booking.CreatedAt.AddSeconds(1);
         while (true)
         {
-            var booking = Waiting(owner);
-            if (booking.CreatedAt > earlier.Booking.CreatedAt && booking.Id.CompareTo(earlier.Booking.Id) < 0)
+            var booking = Waiting(owner, createdAt);
+            if (booking.Id.CompareTo(earlier.Booking.Id) < 0)
                 return new WaitingBooking(booking, owner);
         }
     }

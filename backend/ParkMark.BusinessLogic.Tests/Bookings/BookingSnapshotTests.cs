@@ -49,7 +49,7 @@ public sealed class BookingSnapshotTests
     public void SnapshotRejectsWaitingBookingOfAnotherParking()
     {
         var owner = Employee();
-        var foreign = new WaitingBooking(new Booking(owner.Id, Guid.NewGuid()), owner);
+        var foreign = new WaitingBooking(new Booking(owner.Id, Guid.NewGuid(), TestBookings.CreatedAt), owner);
 
         Assert.Throws<ArgumentException>(() => new BookingSnapshot(TestSpots.ParkingId, Day, Midnight, [], [foreign]));
     }

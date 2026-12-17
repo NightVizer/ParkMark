@@ -142,6 +142,75 @@ public sealed class CapacityRulesTests
         Assert.Throws<ArgumentNullException>(() => _rules.CountCapacity(TestUsers.Create(), null!));
     }
 
+    /// <summary>Проверяет, что свободное активное обычное место подходит пользователю.</summary>
+    [Fact]
+    public void FreeActiveSpotIsUsableByUser()
+    {
+        Assert.True(_rules.IsUsableBy(TestUsers.Create(), TestSpots.Free()));
+    }
+
+    /// <summary>Проверяет, что место вне вместимости — занятое, «под вопросом», закрытое или общее — не подходит никому.</summary>
+    [Fact]
+    public void SpotOutsideCapacityIsNotUsable()
+    {
+        var user = TestUsers.Create(UserRole.Employee, UserTag.Disability, UserTag.ElectricVehicle);
+
+        Assert.False(_rules.IsUsableBy(user, TestSpots.Occupied()));
+        Assert.False(_rules.IsUsableBy(user, TestSpots.Questioned()));
+        Assert.False(_rules.IsUsableBy(user, TestSpots.Closed()));
+        Assert.False(_rules.IsUsableBy(user, TestSpots.ClosedLater()));
+        Assert.False(_rules.IsUsableBy(user, TestSpots.Shared()));
+    }
+
+    /// <summary>Проверяет, что место для людей с инвалидностью подходит только пользователю с меткой инвалидности.</summary>
+    [Fact]
+    public void DisabilitySpotIsUsableOnlyWithDisabilityTag()
+    {
+        var spot = TestSpots.Free("A1", SpotTag.Invalid);
+
+        Assert.False(_rules.IsUsableBy(TestUsers.Create(UserRole.Employee, UserTag.ElectricVehicle), spot));
+        Assert.True(_rules.IsUsableBy(TestUsers.Create(UserRole.Employee, UserTag.Disability), spot));
+    }
+
+    /// <summary>Проверяет, что зарядное место подходит и пользователю без метки электромобиля.</summary>
+    [Fact]
+    public void ChargingSpotIsUsableWithoutElectricVehicleTag()
+    {
+        Assert.True(_rules.IsUsableBy(TestUsers.Create(), TestSpots.Free("A1", SpotTag.ElectricVehicleCharging)));
+    }
+
+    /// <summary>Проверяет, что скрытое закрепление чужой брони не делает место неподходящим: закрепление не видно.</summary>
+    [Fact]
+    public void SpotHeldByAnotherBookingIsUsable()
+    {
+        Assert.True(_rules.IsUsableBy(TestUsers.Create(), TestSpots.HeldBy(Guid.NewGuid())));
+    }
+
+    /// <summary>Проверяет, что одно место подходит пользователю тогда и только тогда, когда оно входит в его N.</summary>
+    [Fact]
+    public void UsableSpotsAreExactlyThoseCountedInCapacity()
+    {
+        var user = TestUsers.Create(UserRole.Employee, UserTag.Disability);
+        var spots = new[]
+        {
+            TestSpots.Free("A1"),
+            TestSpots.Free("A2", SpotTag.Invalid),
+            TestSpots.Occupied("A3"),
+            TestSpots.Closed("A4")
+        };
+
+        Assert.Equal(_rules.CountCapacity(user, spots), spots.Count(spot => _rules.IsUsableBy(user, spot)));
+        Assert.Equal(2, spots.Count(spot => _rules.IsUsableBy(user, spot)));
+    }
+
+    /// <summary>Проверяет, что без пользователя или места решение не принимается.</summary>
+    [Fact]
+    public void IsUsableByRequiresUserAndSpot()
+    {
+        Assert.Throws<ArgumentNullException>(() => _rules.IsUsableBy(null!, TestSpots.Free()));
+        Assert.Throws<ArgumentNullException>(() => _rules.IsUsableBy(TestUsers.Create(), null!));
+    }
+
     /// <summary>Проверяет единое определение свободной вместимости без учёта меток: только активное свободное место.</summary>
     [Theory]
     [InlineData(SpotStatus.Free, true, true)]
@@ -149,7 +218,7 @@ public sealed class CapacityRulesTests
     [InlineData(SpotStatus.Occupied, true, false)]
     [InlineData(SpotStatus.Questioned, true, false)]
     [InlineData(SpotStatus.Unavailable, false, false)]
-    [InlineData(SpotStatus.Mutal, true, false)]
+    [InlineData(SpotStatus.Mutual, true, false)]
     public void IsFreeCapacityAcceptsOnlyActiveFreeSpot(SpotStatus status, bool isActive, bool expected)
     {
         Assert.Equal(expected, _rules.IsFreeCapacity(status, isActive));

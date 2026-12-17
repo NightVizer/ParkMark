@@ -10,6 +10,15 @@ public interface IBookingRepository
     /// <summary>Находит предварительную бронь в статусе Active или ExtensionOffered.</summary>
     Task<Booking?> GetCurrentByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Возвращает брони парковки, ожидающие прибытия (Active и ExtensionOffered), в порядке создания — порядке
+    /// виртуальной очереди.
+    /// </summary>
+    Task<IReadOnlyList<Booking>> GetWaitingByParkingIdAsync(Guid parkingId, CancellationToken cancellationToken = default);
+
+    /// <summary>Возвращает брони парковки с назначенным по прибытии местом (Assigned).</summary>
+    Task<IReadOnlyList<Booking>> GetAssignedByParkingIdAsync(Guid parkingId, CancellationToken cancellationToken = default);
+
     /// <summary>Добавляет новую бронь для сохранения при фиксации транзакции.</summary>
     Task AddAsync(Booking booking, CancellationToken cancellationToken = default);
 }

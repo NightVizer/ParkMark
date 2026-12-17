@@ -10,6 +10,9 @@ public sealed class HistoryRetentionRulesTests
 {
     private static readonly DateTimeOffset CreatedAt = new(2020, 3, 1, 10, 0, 0, TimeSpan.FromHours(3));
 
+    /// <summary>Парковка, к которой относятся записи теста.</summary>
+    private static readonly Guid ParkingId = Guid.NewGuid();
+
     /// <summary>Пять лет после <see cref="CreatedAt"/>: момент, когда срок хранения истёк.</summary>
     private static readonly DateTimeOffset RetentionEnd = new(2025, 3, 1, 10, 0, 0, TimeSpan.FromHours(3));
 
@@ -102,7 +105,7 @@ public sealed class HistoryRetentionRulesTests
         var entryId = Guid.NewGuid();
         var spotId = Guid.NewGuid();
         var conflictEntryId = Guid.NewGuid();
-        var entry = new HistoryEntry(entryId, HistoryActionType.OfflineConflictResolved, HistoryStatus.Succeeded, CreatedAt,
+        var entry = new HistoryEntry(entryId, ParkingId, HistoryActionType.OfflineConflictResolved, HistoryStatus.Succeeded, CreatedAt,
             Guid.NewGuid(), occupancyDetails: new OccupancyEventHistoryDetails(entryId, spotId, SpotStatus.Occupied,
                 SpotStatus.Free, occupancyEventId: Guid.NewGuid(), resolvesHistoryId: conflictEntryId));
 
@@ -128,7 +131,7 @@ public sealed class HistoryRetentionRulesTests
     {
         var entryId = Guid.NewGuid();
         var spotId = Guid.NewGuid();
-        var entry = new HistoryEntry(entryId, HistoryActionType.AdminCorrection, HistoryStatus.Succeeded, CreatedAt,
+        var entry = new HistoryEntry(entryId, ParkingId, HistoryActionType.AdminCorrection, HistoryStatus.Succeeded, CreatedAt,
             Guid.NewGuid(), adminDetails: new AdminActionHistoryDetails(entryId, spotId, SpotStatus.Occupied,
                 SpotStatus.Free, affectedUserId: Guid.NewGuid(), reason: "Иванов уехал в 18:00"));
 
@@ -145,6 +148,15 @@ public sealed class HistoryRetentionRulesTests
         Assert.Equal(spotId, details.SpotId);
         Assert.Equal(SpotStatus.Occupied, details.PreviousSpotStatus);
         Assert.Equal(SpotStatus.Free, details.NewSpotStatus);
+    }
+
+    /// <summary>Проверяет, что обезличенная запись остаётся записью той же парковки: парковка личность не раскрывает.</summary>
+    [Fact]
+    public void AnonymizedEntryKeepsParking()
+    {
+        var anonymized = _rules.Anonymize(BookingEntry(), RetentionEnd).AnonymizedEntry!;
+
+        Assert.Equal(ParkingId, anonymized.ParkingId);
     }
 
     /// <summary>Проверяет, что обезличивание строит новую запись и не меняет переданную.</summary>
@@ -169,11 +181,44 @@ public sealed class HistoryRetentionRulesTests
         Assert.Throws<ArgumentNullException>(() => _rules.Anonymize(null!, RetentionEnd));
     }
 
-    /// <summary>Создаёт запись об отмене брони с причиной «Мест нет».</summary>
-    private static HistoryEntry BookingEntry(Guid? initiatorId = null, Guid? bookingId = null)
+    /// <summary>
+    /// Проверяет границу обезличивания: запись, созданная не позже границы, к этому моменту обезличивается, созданная
+    /// позже — нет. По границе координация не ищет обезличенные записи по личности.
+    /// </summary>
+    [Fact]
+    public void AnonymizedUpToSplitsAnonymizedFromKeptEntries()
+    {
+        var boundary = _rules.AnonymizedUpTo(RetentionEnd);
+
+        Assert.Equal(CreatedAt, boundary);
+        Assert.Equal(AnonymizationOutcome.Anonymize, _rules.Anonymize(BookingEntry(at: boundary), RetentionEnd).Outcome);
+        Assert.Equal(AnonymizationOutcome.NotDue,
+            _rules.Anonymize(BookingEntry(at: boundary.AddTicks(1)), RetentionEnd).Outcome);
+    }
+
+    /// <summary>
+    /// Проверяет, что запись 29 февраля обезличивается по той же границе, что видит поиск: пока граница раньше записи,
+    /// запись не обезличена.
+    /// </summary>
+    [Fact]
+    public void LeapDayEntryFollowsAnonymizedUpTo()
+    {
+        var leapDay = new DateTimeOffset(2024, 2, 29, 12, 0, 0, TimeSpan.Zero);
+        var entry = BookingEntry(at: leapDay);
+        var fiveYearsLater = new DateTimeOffset(2029, 2, 28, 12, 0, 0, TimeSpan.Zero);
+        var dayAfter = fiveYearsLater.AddDays(1);
+
+        Assert.True(_rules.AnonymizedUpTo(fiveYearsLater) < leapDay);
+        Assert.Equal(AnonymizationOutcome.NotDue, _rules.Anonymize(entry, fiveYearsLater).Outcome);
+        Assert.True(_rules.AnonymizedUpTo(dayAfter) >= leapDay);
+        Assert.Equal(AnonymizationOutcome.Anonymize, _rules.Anonymize(entry, dayAfter).Outcome);
+    }
+
+    /// <summary>Создаёт запись об отмене брони с причиной «Мест нет», по умолчанию — в <see cref="CreatedAt"/>.</summary>
+    private static HistoryEntry BookingEntry(Guid? initiatorId = null, Guid? bookingId = null, DateTimeOffset? at = null)
     {
         var entryId = Guid.NewGuid();
-        return new HistoryEntry(entryId, HistoryActionType.BookingCancelled, HistoryStatus.Succeeded, CreatedAt,
+        return new HistoryEntry(entryId, ParkingId, HistoryActionType.BookingCancelled, HistoryStatus.Succeeded, at ?? CreatedAt,
             initiatorId ?? Guid.NewGuid(), bookingDetails: new BookingHistoryDetails(entryId, bookingId ?? Guid.NewGuid(),
                 BookingStatus.Active, BookingStatus.Cancelled, refusalReasonCode: "NoSpots"));
     }

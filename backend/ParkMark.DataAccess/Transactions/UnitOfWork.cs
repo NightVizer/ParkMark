@@ -20,7 +20,10 @@ public class UnitOfWork : IUnitOfWork
         if (_transaction is not null)
             throw new InvalidOperationException("Транзакция уже открыта");
 
-        _transaction =  await _parkMarkDbContext.Database.BeginTransactionAsync(cancellationToken);
+        // Одна область DI может выполнить несколько транзакций подряд; отслеживание сбрасывается, чтобы чтения новой
+        // транзакции видели текущее состояние БД, а не сущности, прочитанные раньше.
+        _parkMarkDbContext.ChangeTracker.Clear();
+        _transaction = await _parkMarkDbContext.Database.BeginTransactionAsync(cancellationToken);
     }
 
     /// <inheritdoc />

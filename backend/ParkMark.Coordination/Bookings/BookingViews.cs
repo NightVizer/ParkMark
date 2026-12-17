@@ -1,0 +1,40 @@
+using ParkMark.DataAccess.Interfaces;
+using ParkMark.Models;
+using ParkMark.Models.Entity;
+
+namespace ParkMark.Coordination.Bookings;
+
+/// <summary>Собирает <see cref="BookingView"/>: срок стадии — срок ожидающего задания брони.</summary>
+internal sealed class BookingViews(ISchedulerRepository scheduler)
+{
+    /// <summary>
+    /// Читает срок стадии и собирает представление брони только для показа, без транзакции. У ожидающей брони без
+    /// задания срок не показывается.
+    /// </summary>
+    public async Task<BookingView> ReadAsync(Booking booking, Parking parking, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+
+        var deadline = booking.IsPendingArrival
+            ? (await scheduler.GetPendingBookingDeadlineAsync(booking.Id, ct))?.RunAt
+            : null;
+        return ToView(booking, deadline, parking);
+    }
+
+    /// <summary>Представление брони со сроком текущей стадии <paramref name="deadlineAt"/>.</summary>
+    public static BookingView ToView(Booking booking, DateTimeOffset? deadlineAt, Parking parking)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(parking);
+
+        var isVirtual = booking.IsPendingArrival && booking.HeldSpotId is null;
+        return new BookingView(
+            booking.Id,
+            booking.Status,
+            booking.CreatedAt,
+            booking.IsPendingArrival ? deadlineAt : null,
+            booking.Status == BookingStatus.ExtensionOffered,
+            isVirtual,
+            isVirtual ? parking.AlternativeAddress : null);
+    }
+}

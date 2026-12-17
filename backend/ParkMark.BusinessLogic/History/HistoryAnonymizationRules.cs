@@ -5,8 +5,8 @@ namespace ParkMark.BusinessLogic.History;
 /// <summary>
 /// Реализует <see cref="IHistoryRetentionRules"/>. После срока хранения строит копию записи без личности:
 /// убирает инициатора, затронутого пользователя, ссылки на бронь и на событие «Занял» или «Освободить» (по ним личность восстанавливается)
-/// и текст причины. Сохраняет ID записи, действие, исход, время, место, статусы до и после, код отказа
-/// и ссылку на запись о конфликте. Парковки в модели записи нет — её хранение решают «Модели» и БД.
+/// и текст причины. Сохраняет ID записи, парковку, действие, исход, время, место, статусы до и после, код отказа
+/// и ссылку на запись о конфликте.
 /// </summary>
 internal sealed class HistoryAnonymizationRules : IHistoryRetentionRules
 {
@@ -14,15 +14,20 @@ internal sealed class HistoryAnonymizationRules : IHistoryRetentionRules
     private const int RetentionYears = 5;
 
     /// <inheritdoc />
+    public DateTimeOffset AnonymizedUpTo(DateTimeOffset now) => now.AddYears(-RetentionYears);
+
+    /// <inheritdoc />
     public AnonymizationDecision Anonymize(HistoryEntry entry, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
-        if (now < entry.CreatedAt.AddYears(RetentionYears))
+        // Одна граница с поиском: иначе запись 29 февраля была бы обезличена, но находилась бы по ФИО.
+        if (entry.CreatedAt > AnonymizedUpTo(now))
             return AnonymizationDecision.NotDue(entry.Id);
 
         return AnonymizationDecision.Anonymize(new HistoryEntry(
             entry.Id,
+            entry.ParkingId,
             entry.ActionType,
             entry.Status,
             entry.CreatedAt,

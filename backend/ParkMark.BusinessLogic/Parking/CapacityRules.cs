@@ -16,5 +16,14 @@ internal sealed class CapacityRules(SpotEligibilityRules eligibility) : ICapacit
     }
 
     /// <inheritdoc />
+    public bool IsUsableBy(User user, SpotFacts spot)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(spot);
+
+        return eligibility.IsUsableBy(user, spot);
+    }
+
+    /// <inheritdoc />
     public bool IsFreeCapacity(SpotStatus status, bool isActive) => eligibility.IsFreeCapacity(status, isActive);
 }

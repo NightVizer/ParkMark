@@ -17,6 +17,9 @@ internal sealed class HistoryEntryConfiguration : IEntityTypeConfiguration<Histo
         builder.Property(x => x.Id)
             .HasColumnName("id")
             .ValueGeneratedNever();
+        builder.Property(x => x.ParkingId)
+            .HasColumnName("parking_id")
+            .IsRequired();
         builder.Property(x => x.ActionType)
             .HasColumnName("action_type_id")
             .HasConversion(LookupMapping.HistoryActionTypeConverter)
@@ -35,6 +38,10 @@ internal sealed class HistoryEntryConfiguration : IEntityTypeConfiguration<Histo
             .HasColumnName("created_at")
             .IsRequired();
 
+        builder.HasOne<Parking>()
+            .WithMany()
+            .HasForeignKey(x => x.ParkingId)
+            .OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<HistoryActionTypeLookup>()
             .WithMany()
             .HasForeignKey(x => x.ActionType)

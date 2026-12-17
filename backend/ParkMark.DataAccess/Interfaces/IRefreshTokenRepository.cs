@@ -9,4 +9,7 @@ public interface IRefreshTokenRepository
 
     /// <summary>Ищет запись по хешу, включая отозванные токены. Возвращает <see langword="null"/>, если запись отсутствует.</summary>
     Task<RefreshToken?> GetByHashAsync(string tokenHash, CancellationToken ct = default);
+
+    /// <summary>Возвращает действующие, то есть не отозванные, токены пользователя.</summary>
+    Task<IReadOnlyList<RefreshToken>> GetActiveByUserIdAsync(Guid userId, CancellationToken ct = default);
 }

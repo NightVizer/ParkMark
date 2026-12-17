@@ -1,19 +1,24 @@
 using Microsoft.AspNetCore.Mvc;
+using ParkMark.Coordination.ParkingActions;
 using ParkMark.Input.Api.Contracts;
-using ParkMark.Input.Api.OpenApi;
+using ParkMark.Input.Api.Mapping;
+using ParkMark.Input.Api.Results;
+using ParkMark.Input.Security;
 
 namespace ParkMark.Input.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/parking")]
-public sealed class ParkingMapController : ControllerBase
+public sealed class ParkingMapController(
+    IParkingMapCoordinator map,
+    ICurrentUser user,
+    IApiResponder responder) : ControllerBase
 {
-    /// <summary>Заглушка получения карты парковки и состояния текущего пользователя. Возвращает <c>501</c>.</summary>
+    /// <summary>Возвращает карту парковки глазами текущего пользователя и его собственное состояние.</summary>
     [HttpGet("map")]
     [EndpointSummary("Получить карту парковки")]
     [EndpointDescription("availableForMe — подходящая пользователю вместимость N. Поле occupant заполняется только для администратора.")]
     [ProducesResponseType<ParkingMapResponse>(StatusCodes.Status200OK, "application/json")]
-    [ApiStub]
-    public IActionResult GetMap() =>
-        StatusCode(StatusCodes.Status501NotImplemented);
+    public async Task<IActionResult> GetMap(CancellationToken ct) =>
+        responder.Ok(await map.GetMapAsync(user.UserId, ct), ParkingMapping.ToResponse);
 }

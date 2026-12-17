@@ -27,6 +27,10 @@ internal sealed class OccupancyEventHistoryDetailsConfiguration : IEntityTypeCon
             .IsRequired();
         builder.Property(x => x.ResolvesHistoryId)
             .HasColumnName("resolves_history_id");
+        builder.Property(x => x.CorrectionHistoryId)
+            .HasColumnName("correction_history_id");
+        builder.Property(x => x.ResolutionReason)
+            .HasColumnName("resolution_reason");
         builder.Property(x => x.PreviousSpotStatus)
             .HasColumnName("spot_previous_state_status")
             .HasConversion(LookupMapping.SpotStatusConverter)
@@ -59,6 +63,10 @@ internal sealed class OccupancyEventHistoryDetailsConfiguration : IEntityTypeCon
         builder.HasOne<HistoryEntry>()
             .WithMany()
             .HasForeignKey(x => x.ResolvesHistoryId)
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<HistoryEntry>()
+            .WithMany()
+            .HasForeignKey(x => x.CorrectionHistoryId)
             .OnDelete(DeleteBehavior.NoAction);
         builder.HasIndex(x => x.ResolvesHistoryId).IsUnique();
     }

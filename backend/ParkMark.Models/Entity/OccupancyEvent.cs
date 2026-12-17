@@ -22,6 +22,9 @@ public class OccupancyEvent
 
     public DateTimeOffset? ResultRecordedAt { get; private set; }
 
+    /// <summary>Код причины первого результата, например код отказа или офлайн-конфликта; у принятой отметки может не быть.</summary>
+    public string? ReasonCode { get; private set; }
+
     /// <summary>Создаёт событие занятия или освобождения места со временем на устройстве и сервере.</summary>
     private OccupancyEvent(Guid id)
     {
@@ -57,8 +60,11 @@ public class OccupancyEvent
         ServerReceivedAt = serverReceivedAt;
     }
 
-    /// <summary>Сохраняет первый результат синхронизации и время его записи.</summary>
-    public void RecordFirstResult(SyncResult result, DateTimeOffset at)
+    /// <summary>
+    /// Сохраняет первый результат синхронизации, время его записи и код причины; повторный вызов ничего не меняет,
+    /// поэтому повтор отметки получает первый результат.
+    /// </summary>
+    public void RecordFirstResult(SyncResult result, DateTimeOffset at, string? reasonCode = null)
     {
         if (SyncResult is not null)
             return;
@@ -67,8 +73,12 @@ public class OccupancyEvent
         if (at < ServerReceivedAt)
             throw new ArgumentOutOfRangeException(nameof(at), "Результат нельзя записать раньше получения события сервером.");
 
+        if (reasonCode is not null && string.IsNullOrWhiteSpace(reasonCode))
+            throw new ArgumentException("Код причины не может быть пустым.", nameof(reasonCode));
+
         SyncResult = result;
         ResultRecordedAt = at;
+        ReasonCode = reasonCode;
     }
 
     /// <summary>Возвращает сохранённый результат синхронизации или <c>null</c>, если его ещё нет.</summary>
