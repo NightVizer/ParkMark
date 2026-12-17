@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using ParkMark.ExternalChannels.Map;
 using ParkMark.Input.Api.Diagnostics;
 using ParkMark.Input.Security;
 using ParkMark.Models;
@@ -13,6 +14,8 @@ namespace ParkMark.Input.Hosting;
 /// <summary>Безопасность: access-токены, сеанс, текущий пользователь, отказы доступа, ограничение частоты и CORS.</summary>
 internal static class ApiSecurityRegistration
 {
+    internal const string MapHubCorsPolicy = "ParkingMapHub";
+
     /// <summary>Регистрирует безопасность входного слоя. Неверные настройки не дают приложению стартовать.</summary>
     public static IServiceCollection AddApiSecurity(this IServiceCollection services, IConfiguration configuration)
     {
@@ -44,11 +47,18 @@ internal static class ApiSecurityRegistration
 
         services.AddCors();
         services.AddOptions<CorsOptions>().Configure<IOptions<ClientCorsOptions>>((cors, client) =>
+        {
             cors.AddDefaultPolicy(policy => policy
                 .WithOrigins(client.Value.AllowedOrigins)
                 .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
                 .WithHeaders("Authorization", "Content-Type", "traceparent")
-                .WithExposedHeaders(RequestLogContextMiddleware.TraceIdHeader, "Retry-After")));
+                .WithExposedHeaders(RequestLogContextMiddleware.TraceIdHeader, "Retry-After"));
+            cors.AddPolicy(MapHubCorsPolicy, policy => policy
+                .WithOrigins(client.Value.AllowedOrigins)
+                .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Delete)
+                .AllowAnyHeader()
+                .AllowCredentials());
+        });
 
         services.AddAuthRateLimit();
 
@@ -69,6 +79,21 @@ internal static class ApiSecurityRegistration
         bearer.MapInboundClaims = false;
         // В WWW-Authenticate только схема: причина отказа (подпись, срок) клиенту не сообщается.
         bearer.IncludeErrorDetails = false;
+        bearer.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var request = context.Request;
+                if (HttpMethods.IsGet(request.Method)
+                    && request.Path.Equals(new PathString(ParkingMapHub.Route))
+                    && !request.Headers.ContainsKey("Authorization")
+                    && request.Query.TryGetValue("access_token", out var token)
+                    && token.Count == 1)
+                    context.Token = token[0];
+
+                return Task.CompletedTask;
+            }
+        };
         bearer.TokenValidationParameters = new TokenValidationParameters
         {
             ValidIssuer = jwt.Issuer,

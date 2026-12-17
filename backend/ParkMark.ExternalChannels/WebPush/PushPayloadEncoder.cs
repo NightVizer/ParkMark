@@ -1,16 +1,19 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using System.Text.Json;
+﻿using System.Text.Json;
+using System.Text.Json.Serialization;
+using ParkMark.ExternalChannels.Push;
+using ParkMark.Models;
 
 namespace ParkMark.ExternalChannels.WebPush
 {
-    internal class PushPayloadEncoder
+    internal static class PushPayloadEncoder
     {
         private static readonly JsonSerializerOptions SerializerOptions =
-            new(JsonSerializerDefaults.Web);
+            new(JsonSerializerDefaults.Web)
+            {
+                Converters = { new JsonStringEnumConverter<NotificationType>(allowIntegerValues: false) }
+            };
 
-        internal static string Encode(WebPushMessage message)
+        internal static string Encode(PushMessage message)
             => JsonSerializer.Serialize(message, SerializerOptions);
     }
 }

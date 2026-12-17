@@ -1,20 +1,18 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Net;
-using System.Text;
+﻿using System.Net;
+using ParkMark.ExternalChannels.Push;
 
 namespace ParkMark.ExternalChannels.WebPush
 {
     internal static class PushResponseClassifier
     {
-        internal static WebPushSendOutcome Classify(HttpStatusCode statusCode)
+        internal static PushDeliveryResult Classify(HttpStatusCode statusCode)
         {
             if (statusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
-                return WebPushSendOutcome.InvalidSubscription;
+                return PushDeliveryResult.SubscriptionInvalid;
 
             return (int)statusCode is >= 200 and < 300
-                ? WebPushSendOutcome.Accepted
-                : WebPushSendOutcome.Failed;
+                ? PushDeliveryResult.Delivered
+                : PushDeliveryResult.Failed;
         }
     }
 }

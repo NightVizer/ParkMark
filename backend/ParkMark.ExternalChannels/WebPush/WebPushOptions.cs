@@ -1,15 +1,14 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+namespace ParkMark.ExternalChannels.WebPush;
 
-namespace ParkMark.ExternalChannels.WebPush
+public sealed class WebPushOptions
 {
-    public sealed class WebPushOptions
-    {
-        public const string SectionName = "WebPush";
+    public const string SectionName = "Push";
 
-        public string Subject { get; set; } = string.Empty;
-        public string PublicKey { get; set; } = string.Empty;
-        public string PrivateKey { get; set; } = string.Empty;
-    }
+    public string VapidSubject { get; set; } = "";
+    public string VapidPublicKey { get; set; } = "";
+    public string VapidPrivateKey { get; set; } = "";
+    public string[] AllowedEndpointHosts { get; set; } = [];
+
+    internal bool HasSenderCredentials =>
+        !string.IsNullOrWhiteSpace(VapidSubject) && !string.IsNullOrWhiteSpace(VapidPrivateKey);
 }
