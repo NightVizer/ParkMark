@@ -5,6 +5,8 @@ using ParkMark.DataAccess;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.DataAccess.Repositories;
 using ParkMark.DataAccess.Transactions;
+using ParkMark.ExternalChannels;
+using ParkMark.ExternalChannels.WebPush;
 using ParkMark.Input.Api.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -45,6 +47,10 @@ builder.Services.AddOpenApi(options =>
     options.AddOperationTransformer(HttpContractDocumentation.AddOperationMetadata);
 });
 builder.Services.AddBusinessLogic();
+
+builder.Services.Configure<WebPushOptions>(
+    builder.Configuration.GetSection(WebPushOptions.SectionName));
+builder.Services.AddExternalChannels();
 
 var app = builder.Build();
 
