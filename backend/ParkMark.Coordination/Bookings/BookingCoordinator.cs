@@ -1,6 +1,5 @@
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.Coordination.History;
-using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.Coordination.SpotChanges;
 using ParkMark.DataAccess.Interfaces;
@@ -12,8 +11,9 @@ namespace ParkMark.Coordination.Bookings;
 /// <summary>
 /// Реализует <see cref="IBookingCoordinator"/>. Команда по брони — одна транзакция под блокировкой парковки на снимке;
 /// срок стадии — срок ожидающего задания. Отказ, исход которого правила требуют записать (отказ без брони, истечение
-/// перед командой), фиксируется. Срок стадии, задание срока, отмену и истечение ведёт <see cref="BookingLifecycle"/>;
-/// продление и предложение продления координатор применяет сам.
+/// перед командой), фиксируется. Срок стадии, задание срока, переход по сроку (предложение продления и истечение),
+/// отмену и истечение ведёт <see cref="BookingLifecycle"/> — одним путём для задания, команды и перераспределения;
+/// продление координатор применяет сам, сохраняя наступившее, но ещё не сохранённое предложение (Р2).
 /// </summary>
 internal sealed class BookingCoordinator(
     ScenarioRunner runner,
@@ -27,7 +27,6 @@ internal sealed class BookingCoordinator(
     BookingViews views,
     ISpotChangeCoordinator spotChanges,
     IHistoryRecorder history,
-    INotificationOutbox notifications,
     DueTriggerBatch dueBatch) : IBookingCoordinator
 {
     /// <inheritdoc />
@@ -104,10 +103,15 @@ internal sealed class BookingCoordinator(
             switch (decision.Outcome)
             {
                 case BookingRuleOutcome.Extend:
+                    var trigger = deadline.Trigger!;
+                    if (booking.Status == BookingStatus.Active)
+                        // Предложение наступило, но задание срока его ещё не сохранило (Р2): сохраняется сейчас, без
+                        // push с предложением — сотрудник уже ответил.
+                        await lifecycle.RecordOfferAsync(scope, snapshot.Parking, booking, deadline, token);
+                    else
+                        trigger.Cancel();
                     var previous = booking.Status;
                     booking.Extend();
-                    var trigger = deadline.Trigger!;
-                    trigger.Cancel();
                     var extendedUntil = decision.NextCheckAt!.Value;
                     await lifecycle.ReplaceDeadlineAsync(trigger, extendedUntil, token);
                     await history.RecordBookingAsync(scope, snapshot.Parking.Id, new BookingHistoryEvent(
@@ -222,7 +226,7 @@ internal sealed class BookingCoordinator(
             var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, token);
             var decision = rules.Cancel(booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
             if (await lifecycle.ApplyCancelAsync(scope, snapshot.Parking, booking, deadline, decision, userId, token))
-                spotChanges.ReleaseHold(scope, snapshot);
+                await spotChanges.ReleaseHoldAsync(scope, snapshot, ct);
 
             return ScenarioResult.Ok();
         }, ct);
@@ -254,11 +258,9 @@ internal sealed class BookingCoordinator(
             var decision = rules.OnDeadline(booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
             switch (decision.Outcome)
             {
-                case BookingRuleOutcome.OfferExtension:
-                    await OfferExtensionAsync(scope, snapshot.Parking, booking, deadline, decision, token);
-                    break;
-                case BookingRuleOutcome.Expire:
-                    await EndAsync(scope, snapshot, booking, deadline, decision, initiatorId: null, token);
+                case BookingRuleOutcome.OfferExtension or BookingRuleOutcome.Expire:
+                    if (await lifecycle.ApplyDueAsync(scope, snapshot.Parking, booking, deadline, decision, token))
+                        await spotChanges.ReleaseHoldAsync(scope, snapshot, token);
                     break;
                 case BookingRuleOutcome.NoChange:
                     // Устаревший срок: бронь уже не ждёт прибытия — задание только помечается обработанным.
@@ -273,35 +275,6 @@ internal sealed class BookingCoordinator(
         return result.Data;
     }
 
-    /// <summary>
-    /// Срок первого часа: брони предлагается продление, задание срока заменяется заданием на конец окна ответа,
-    /// владельцу уходит предложение.
-    /// </summary>
-    private async Task OfferExtensionAsync(
-        ScenarioScope scope,
-        Parking parking,
-        Booking booking,
-        StageDeadline deadline,
-        BookingDecision decision,
-        CancellationToken ct)
-    {
-        var previous = booking.Status;
-        booking.OfferExtension();
-        var trigger = deadline.Trigger!;
-        trigger.MarkHandled();
-        await lifecycle.ReplaceDeadlineAsync(trigger, decision.NextCheckAt!.Value, ct);
-        var eventKey = EventKeys.Booking(booking.Id, decision.Outcome, deadline.DueAt);
-        var historyId = await history.RecordBookingAsync(scope, parking.Id, new BookingHistoryEvent(
-            HistoryActionType.BookingExtensionOffered,
-            HistoryStatus.Succeeded,
-            eventKey,
-            InitiatorId: null,
-            booking.Id,
-            previous,
-            booking.Status), ct);
-        await notifications.AddForBookingAsync(scope, booking, decision, parking, eventKey, historyId, ct);
-    }
-
     /// <summary>Отмена или истечение брони; снятое скрытое закрепление получает виртуальная очередь.</summary>
     private async Task EndAsync(
         ScenarioScope scope,
@@ -313,7 +286,7 @@ internal sealed class BookingCoordinator(
         CancellationToken ct)
     {
         if (await lifecycle.EndAsync(scope, snapshot.Parking, booking, deadline, decision, initiatorId, ct))
-            spotChanges.ReleaseHold(scope, snapshot);
+            await spotChanges.ReleaseHoldAsync(scope, snapshot, ct);
     }
 
     /// <summary>

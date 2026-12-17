@@ -15,10 +15,12 @@ internal sealed record StageDeadline(ScheduledTrigger? Trigger, DateTimeOffset D
 /// <summary>
 /// Жизненный цикл брони в транзакции вызывающего сценария: у брони, ожидающей прибытия, ровно одно ожидающее задание
 /// срока; отмена и истечение снимают его, пишут историю и уведомление; завершение назначенной брони пишет историю.
-/// Снятое скрытое закрепление перераспределяет вызывающий.
+/// Переход по сроку применяется одним путём для задания срока, команды и перераспределения. Снятое скрытое
+/// закрепление перераспределяет вызывающий.
 /// </summary>
 internal sealed class BookingLifecycle(
     ISchedulerRepository scheduler,
+    IBookingRules rules,
     IHistoryRecorder history,
     INotificationOutbox notifications)
 {
@@ -47,6 +49,94 @@ internal sealed class BookingLifecycle(
         ArgumentNullException.ThrowIfNull(previous);
         return scheduler.ReplaceBookingDeadlineAsync(
             previous, ScheduledTrigger.ForBookingDeadline(previous.TargetId, runAt), ct);
+    }
+
+    /// <summary>
+    /// Применяет переход по сроку стадии — так же, как задание срока: предложение продления сохраняется, задание срока
+    /// заменяется заданием на конец окна ответа, владельцу уходит предложение; истечение — как <see cref="EndAsync"/>
+    /// без инициатора. Возвращает <see langword="true"/>, если истечение сняло скрытое закрепление.
+    /// </summary>
+    public async Task<bool> ApplyDueAsync(
+        ScenarioScope scope,
+        Parking parking,
+        Booking booking,
+        StageDeadline deadline,
+        BookingDecision decision,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        switch (decision.Outcome)
+        {
+            case BookingRuleOutcome.OfferExtension:
+                var (eventKey, historyId) = await RecordOfferAsync(scope, parking, booking, deadline, ct);
+                await ReplaceDeadlineAsync(deadline.Trigger!, decision.NextCheckAt!.Value, ct);
+                await notifications.AddForBookingAsync(scope, booking, decision, parking, eventKey, historyId, ct);
+                return false;
+            case BookingRuleOutcome.Expire:
+                return await EndAsync(scope, parking, booking, deadline, decision, initiatorId: null, ct);
+            default:
+                throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у срока брони.");
+        }
+    }
+
+    /// <summary>
+    /// Применяет наступившие сроки всех ожидающих броней снимка тем же путём, что задание срока (Р7): перед
+    /// перераспределением просроченная бронь истекает, а не получает место или отмену «Мест нет». Задание срока,
+    /// пришедшее позже, видит уже применённый переход и ничего не делает. Один раз на сценарий. Возвращает
+    /// <see langword="true"/>, если истечение сняло скрытое закрепление.
+    /// </summary>
+    public async Task<bool> ApplyDueDeadlinesAsync(ScenarioScope scope, ParkingSnapshot snapshot, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (!scope.MarkDueDeadlinesApplied())
+            return false;
+
+        var holdReleased = false;
+        foreach (var booking in snapshot.Bookings.Where(booking => booking.IsPendingArrival).ToArray())
+        {
+            var deadline = await GetStageDeadlineAsync(booking, scope.Now, ct);
+            var decision = rules.OnDeadline(booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
+            if (decision.Outcome != BookingRuleOutcome.NoChange)
+                holdReleased |= await ApplyDueAsync(scope, snapshot.Parking, booking, deadline, decision, ct);
+        }
+
+        return holdReleased;
+    }
+
+    /// <summary>
+    /// Сохраняет наступившее предложение продления: переход модели, задание срока первого часа помечается обработанным,
+    /// пишется история без инициатора. Новое задание срока и уведомление ставит вызывающий: задание срока — на конец
+    /// окна ответа с предложением владельцу, продление — на срок продления без предложения (сотрудник уже ответил).
+    /// Возвращает ключ события и запись истории предложения.
+    /// </summary>
+    public async Task<(string EventKey, Guid? HistoryId)> RecordOfferAsync(
+        ScenarioScope scope,
+        Parking parking,
+        Booking booking,
+        StageDeadline deadline,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(parking);
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(deadline);
+
+        var previous = booking.Status;
+        booking.OfferExtension();
+        var trigger = deadline.Trigger
+            ?? throw new InvalidOperationException($"У ожидающей брони {booking.Id} нет задания срока.");
+        trigger.MarkHandled();
+        var eventKey = EventKeys.Booking(booking.Id, BookingRuleOutcome.OfferExtension, deadline.DueAt);
+        var historyId = await history.RecordBookingAsync(scope, parking.Id, new BookingHistoryEvent(
+            HistoryActionType.BookingExtensionOffered,
+            HistoryStatus.Succeeded,
+            eventKey,
+            InitiatorId: null,
+            booking.Id,
+            previous,
+            booking.Status), ct);
+        return (eventKey, historyId);
     }
 
     /// <summary>

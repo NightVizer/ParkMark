@@ -13,6 +13,7 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     private readonly HashSet<Guid> _suppressedConflicts = [];
     private readonly HashSet<Guid> _recheckedSpots = [];
     private readonly HashSet<(Guid RecipientId, string DedupKey)> _notificationKeys = [];
+    private bool _dueDeadlinesApplied;
 
     /// <summary>Код операции сценария.</summary>
     public string Operation { get; } = operation;
@@ -76,6 +77,18 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     /// </summary>
     public bool MarkNotificationKey(Guid recipientId, string dedupKey) =>
         _notificationKeys.Add((recipientId, dedupKey));
+
+    /// <summary>
+    /// Отмечает, что наступившие сроки ожидающих броней применены в этом сценарии. <see langword="false"/> — уже
+    /// применены: время сценария одно, поэтому новых наступивших сроков после первого прохода нет.
+    /// </summary>
+    public bool MarkDueDeadlinesApplied()
+    {
+        if (_dueDeadlinesApplied)
+            return false;
+        _dueDeadlinesApplied = true;
+        return true;
+    }
 
     /// <summary>Отмечает уведомление созданным в этом сценарии вместе с его страховочным заданием повтора.</summary>
     public void AddNotification(Guid notificationId, Guid guardTriggerId) =>

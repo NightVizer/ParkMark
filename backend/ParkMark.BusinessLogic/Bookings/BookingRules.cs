@@ -67,9 +67,12 @@ internal sealed class BookingRules(
 
         if (!booking.IsPendingArrival)
             return BookingDecision.Denied(booking.Id, BookingRejection.InvalidState);
-        if (ExpiresFirst(booking, state, dueAt, now) is { } expired)
-            return expired;
-        if (booking.Status == BookingStatus.ExtensionOffered)
+        var due = lifetime.DueTransition(booking, dueAt, state.MidnightUtc, now);
+        if (due is { Outcome: BookingRuleOutcome.Expire })
+            return due;
+        // Наступившее предложение продления применяется перед командой так же, как истечение (Р2): окно ответа уже
+        // открыто от срока первого часа, даже если задание срока его ещё не сохранило.
+        if (booking.Status == BookingStatus.ExtensionOffered || due is { Outcome: BookingRuleOutcome.OfferExtension })
             return BookingDecision.Extend(booking.Id, lifetime.ExtendedDeadline(now, state.MidnightUtc));
 
         return BookingDecision.Denied(booking.Id,
@@ -100,8 +103,9 @@ internal sealed class BookingRules(
     }
 
     /// <summary>
-    /// Переход по сроку перед командой: истечение, если бронь к этому моменту истекла, иначе <c>null</c> — команда
-    /// выполняется. Наступившее предложение продления команде не мешает.
+    /// Переход по сроку перед прибытием и отменой: истечение, если бронь к этому моменту истекла, иначе <c>null</c> —
+    /// команда выполняется. Наступившее предложение продления этим командам ничего не меняет: прибытие и отмена
+    /// доступны и в окне ответа.
     /// </summary>
     private BookingDecision? ExpiresFirst(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now) =>
         lifetime.DueTransition(booking, dueAt, state.MidnightUtc, now) is { Outcome: BookingRuleOutcome.Expire } expired

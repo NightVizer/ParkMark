@@ -12,7 +12,7 @@ public sealed partial class OccupancyCoordinatorTests
 {
     /// <summary>
     /// Проверяет, что место, освобождённое сразу после полуночи, получает сегодняшняя бронь из очереди, а не вчерашняя,
-    /// хотя вчерашняя создана раньше и её срок ещё не обработан.
+    /// хотя вчерашняя создана раньше и её срок ещё не обработан заданием: вчерашняя бронь истекает (Р7).
     /// </summary>
     [Fact]
     public async Task SpotReleasedAfterMidnightGoesToTodaysQueueNotYesterdays()
@@ -33,7 +33,8 @@ public sealed partial class OccupancyCoordinatorTests
         await _host.ReleaseAsync(occupant.Id, spotId);
 
         Assert.False((await _host.GetCurrentBookingAsync(today.Id))!.IsVirtual);
-        Assert.True((await _host.GetCurrentBookingAsync(yesterday.Id))!.IsVirtual);
+        // Полночь — наступивший срок вчерашней брони: он применяется до перераспределения (Р7), бронь истекает.
+        Assert.Null(await _host.GetCurrentBookingAsync(yesterday.Id));
     }
 
     /// <summary>

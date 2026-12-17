@@ -93,6 +93,68 @@ public sealed partial class BookingCoordinatorTests
         Assert.Empty(_host.Pushes.Pushes);
     }
 
+    /// <summary>
+    /// Р2: срок первого часа прошёл, а задание срока ещё не выполнено («Запуск по времени» отстал). Продление проходит:
+    /// в истории наступившее предложение и продление, push с предложением не уходит — сотрудник уже ответил. Задание
+    /// срока, пришедшее позже, ничего не меняет и уведомлений не шлёт.
+    /// </summary>
+    [Fact]
+    public async Task ExtendingAfterFirstDeadlineBeforeDeadlineJobSucceeds()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.AddPushSubscriptionAsync(user.Id);
+        await _host.AddSpotAsync();
+        var booking = await _host.CreateAcceptedBookingAsync(user.Id);
+        var repliedAt = FirstDeadline.AddMinutes(2);
+        _host.SetTime(repliedAt);
+
+        var result = await _host.ExtendBookingAsync(user.Id, booking.Id);
+        var lateJob = await _host.ProcessDueDeadlinesAsync();
+
+        Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
+        Assert.Equal(BookingStatus.Active, result.Data!.Status);
+        Assert.Equal(repliedAt.AddHours(1), result.Data.DeadlineAt);
+        Assert.Equal(new DueRunReport(0, 0, 0), lateJob);
+        Assert.Equal(result.Data, await _host.GetCurrentBookingAsync(user.Id));
+        var history = await _host.GetBookingHistoryAsync(booking.Id);
+        Assert.Equal(
+            [HistoryActionType.BookingCreated, HistoryActionType.BookingExtensionOffered, HistoryActionType.BookingExtended],
+            history.Select(entry => entry.ActionType));
+        Assert.Null(history[1].InitiatorUserId);
+        Assert.Equal(BookingStatus.Active, history[1].BookingDetails!.PreviousStatus);
+        Assert.Equal(BookingStatus.ExtensionOffered, history[1].BookingDetails!.NewStatus);
+        Assert.Equal(user.Id, history[2].InitiatorUserId);
+        Assert.Empty(_host.PushesTo(user.Id));
+
+        _host.SetTime(repliedAt.AddHours(1));
+        Assert.Equal(new DueRunReport(1, 0, 0), await _host.ProcessDueDeadlinesAsync());
+        Assert.Null(await _host.GetCurrentBookingAsync(user.Id));
+    }
+
+    /// <summary>
+    /// Р2: окно ответа отсчитывается от срока первого часа, а не от момента, когда задание срока догонит время. Задание
+    /// не выполнено, окно тоже прошло — команда видит истечение, как прежде.
+    /// </summary>
+    [Fact]
+    public async Task ExtendingAfterReplyWindowBeforeDeadlineJobSavesExpiry()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.AddPushSubscriptionAsync(user.Id);
+        await _host.AddSpotAsync();
+        var booking = await _host.CreateAcceptedBookingAsync(user.Id);
+        _host.SetTime(ReplyWindowEnd);
+
+        var result = await _host.ExtendBookingAsync(user.Id, booking.Id);
+
+        Assert.Equal(CoordinationErrorCodes.BookingNotActive, result.Error?.Code);
+        Assert.Null(await _host.GetCurrentBookingAsync(user.Id));
+        Assert.Equal(
+            [HistoryActionType.BookingCreated, HistoryActionType.BookingExpired],
+            (await _host.GetBookingHistoryAsync(booking.Id)).Select(entry => entry.ActionType));
+        Assert.Equal([NotificationType.BookingEnded], _host.PushesTo(user.Id).Select(push => push.Message.Type));
+        Assert.Equal(new DueRunReport(0, 0, 0), await _host.ProcessDueDeadlinesAsync());
+    }
+
     /// <summary>Проверяет, что второй раз продлить бронь нельзя: <c>extension_already_used</c>.</summary>
     [Fact]
     public async Task ExtendingTwiceIsRefusedAsExtensionAlreadyUsed()

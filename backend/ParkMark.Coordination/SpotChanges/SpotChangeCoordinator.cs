@@ -98,9 +98,10 @@ internal interface ISpotChangeCoordinator
     /// <summary>
     /// Отмена или истечение брони сняли её скрытое закрепление: освободившееся место получает первая подходящая бронь
     /// виртуальной очереди. Закрепление скрыто, поэтому статус брони не меняется, в историю это не пишется, а карта не
-    /// меняется.
+    /// меняется. Сначала применяются наступившие сроки ожидающих броней (Р7): просроченная бронь истекает, а не
+    /// получает место.
     /// </summary>
-    void ReleaseHold(ScenarioScope scope, ParkingSnapshot snapshot);
+    Task ReleaseHoldAsync(ScenarioScope scope, ParkingSnapshot snapshot, CancellationToken ct);
 }
 
 /// <summary>Набор последствий одного изменения мест.</summary>
@@ -267,7 +268,7 @@ internal sealed class SpotChangeCoordinator(
         var holdReleased = previousHeldSpotId is { } heldSpotId && heldSpotId != spot.Id;
         holdReleased |= await RebalanceAsync(scope, snapshot, NoneDisplaced, RebalanceTrigger.ManualOccupy, ct);
         if (holdReleased)
-            ReleaseHold(scope, snapshot);
+            await ReleaseHoldAsync(scope, snapshot, ct);
         await RecheckConflictsAsync(scope, snapshot, [spot], ct);
         await questions.CloseStaleAsync(spot, scope.Now, ct);
 
@@ -543,7 +544,7 @@ internal sealed class SpotChangeCoordinator(
             && await CancelOwnBookingAsync(scope, snapshot, cancelledId, change.InitiatorId, ct);
         holdReleased |= await RebalanceAsync(scope, snapshot, change.Displaced, change.Trigger, ct);
         if (holdReleased)
-            ReleaseHold(scope, snapshot);
+            await ReleaseHoldAsync(scope, snapshot, ct);
         await RecheckConflictsAsync(scope, snapshot, change.Spots, ct);
         foreach (var spot in change.Spots)
             await questions.CloseStaleAsync(spot, scope.Now, ct);
@@ -558,11 +559,13 @@ internal sealed class SpotChangeCoordinator(
         snapshot.FindSpot(spotId) ?? throw new InvalidOperationException($"Места {spotId} нет в снимке парковки.");
 
     /// <inheritdoc />
-    public void ReleaseHold(ScenarioScope scope, ParkingSnapshot snapshot)
+    public async Task ReleaseHoldAsync(ScenarioScope scope, ParkingSnapshot snapshot, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(snapshot);
 
+        // Истечение здесь само снимает закрепления: план ниже раздаёт и их.
+        await lifecycle.ApplyDueDeadlinesAsync(scope, snapshot, ct);
         var plan = spotChangeRules.Rebalance(
             snapshot.BookingState(scope.Now), NoneDisplaced, RebalanceTrigger.HoldReleased, scope.Now);
         foreach (var decision in plan)
@@ -618,8 +621,9 @@ internal sealed class SpotChangeCoordinator(
     /// <summary>
     /// Применяет план перераспределения по поводу <paramref name="trigger"/>: новое закрепление, уход в виртуальную
     /// очередь без смены статуса, отмена «Мест нет» с уведомлением. Статус перенесённой брони не меняется и в историю
-    /// не пишется. Вытесненная бронь прошедшего дня, ещё не истекшая, только теряет закрепление. Возвращает
-    /// <see langword="true"/>, если отмена сняла скрытое закрепление.
+    /// не пишется. Вытесненная бронь прошедшего дня, ещё не истекшая, только теряет закрепление. Сначала применяются
+    /// наступившие сроки ожидающих броней (Р7): просроченная бронь истекает и в план не попадает. Возвращает
+    /// <see langword="true"/>, если истечение или отмена сняли скрытое закрепление.
     /// </summary>
     private async Task<bool> RebalanceAsync(
         ScenarioScope scope,
@@ -628,19 +632,21 @@ internal sealed class SpotChangeCoordinator(
         RebalanceTrigger trigger,
         CancellationToken ct)
     {
+        var holdReleased = await lifecycle.ApplyDueDeadlinesAsync(scope, snapshot, ct);
         var state = snapshot.BookingState(scope.Now);
         var displacedToday = new HashSet<Guid>();
         foreach (var bookingId in displaced)
         {
+            var booking = BookingIn(snapshot, bookingId);
             if (state.Waiting.Any(waiting => waiting.Booking.Id == bookingId))
                 displacedToday.Add(bookingId);
-            else
+            else if (booking.IsPendingArrival)
                 // Бронь прошедшего дня ждёт истечения по своему сроку: место ей уже не нужно, закрепление просто снимается.
-                BookingIn(snapshot, bookingId).ReleaseHold();
+                booking.ReleaseHold();
+            // Бронь, истёкшая по наступившему сроку, закрепление уже сняла.
         }
 
         var plan = spotChangeRules.Rebalance(state, displacedToday, trigger, scope.Now);
-        var holdReleased = false;
         foreach (var decision in plan)
         {
             var booking = BookingOf(snapshot, decision);

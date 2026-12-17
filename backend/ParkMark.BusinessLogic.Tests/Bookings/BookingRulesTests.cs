@@ -442,17 +442,61 @@ public sealed class BookingRulesTests
     }
 
     /// <summary>
-    /// Проверяет, что в открытом окне ответа продлить нельзя, пока предложение фактически не сделано
-    /// (переход по сроку ещё не применён).
+    /// Проверяет, что наступившее предложение продления применяется перед командой (Р2): в открытом окне ответа бронь
+    /// продлевается на час от ответа, даже если задание срока ещё не предложило продление.
     /// </summary>
     [Fact]
-    public void ExtendInWindowBeforeOfferIsDenied()
+    public void ExtendInWindowBeforeOfferIsGranted()
+    {
+        var booking = Waiting(Employee());
+        var reply = new DateTimeOffset(2026, 12, 7, 11, 2, 0, TimeSpan.Zero);
+
+        var decision = _rules.Extend(booking, Snapshot([]), FirstDue, reply);
+
+        Assert.Equal(BookingRuleOutcome.Extend, decision.Outcome);
+        Assert.Equal(booking.Id, decision.BookingId);
+        Assert.Equal(ExtendedDue, decision.NextCheckAt);
+    }
+
+    /// <summary>Проверяет, что продление ровно в срок первого часа, до предложения, уже проходит: граница правая открытая.</summary>
+    [Fact]
+    public void ExtendAtFirstDeadlineBeforeOfferIsGranted()
     {
         var booking = Waiting(Employee());
 
-        var decision = _rules.Extend(booking, Snapshot([]), FirstDue, FirstDue.AddMinutes(5));
+        var decision = _rules.Extend(booking, Snapshot([]), FirstDue, FirstDue);
 
-        AssertDenied(BookingRejection.ExtensionNotOffered, decision);
+        Assert.Equal(BookingRuleOutcome.Extend, decision.Outcome);
+        Assert.Equal(FirstDue.AddHours(1), decision.NextCheckAt);
+    }
+
+    /// <summary>
+    /// Проверяет, что окно ответа без сохранённого предложения отсчитывается от срока первого часа: продление в его
+    /// конце даёт истечение.
+    /// </summary>
+    [Fact]
+    public void ExtendAtWindowEndBeforeOfferExpiresBooking()
+    {
+        var booking = Waiting(Employee());
+
+        var decision = _rules.Extend(booking, Snapshot([]), FirstDue, WindowEnd);
+
+        AssertExpired(booking, decision);
+    }
+
+    /// <summary>
+    /// Проверяет, что отмена в открытом окне ответа до сохранённого предложения — по-прежнему отмена по желанию
+    /// сотрудника: наступившее предложение ей не мешает.
+    /// </summary>
+    [Fact]
+    public void CancelInWindowBeforeOfferCancelsByUser()
+    {
+        var booking = Waiting(Employee());
+
+        var decision = _rules.Cancel(booking, Snapshot([]), FirstDue, FirstDue.AddMinutes(5));
+
+        Assert.Equal(BookingRuleOutcome.Cancel, decision.Outcome);
+        Assert.Equal(BookingEndReason.UserRequested, decision.EndReason);
     }
 
     /// <summary>Проверяет, что продлить бронь можно только один раз.</summary>
