@@ -19,9 +19,14 @@ internal sealed class TrustedProxyOptions
     /// <summary>Сети доверенных прокси в нотации CIDR, например <c>10.0.0.0/8</c>.</summary>
     public string[] KnownNetworks { get; set; } = [];
 
-    /// <summary>Все адреса и сети записаны верно.</summary>
+    /// <summary>
+    /// Все адреса и сети записаны верно. IPv4 — только полной записью из четырёх чисел: <c>IPAddress.TryParse</c>
+    /// принял бы и «10» как 0.0.0.10.
+    /// </summary>
     public bool IsValid() =>
-        KnownProxies.All(proxy => IPAddress.TryParse(proxy, out _))
+        KnownProxies.All(proxy => IPAddress.TryParse(proxy, out var address)
+                                  && (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork
+                                      || proxy.Count(c => c == '.') == 3))
         && KnownNetworks.All(network => network.Contains('/', StringComparison.Ordinal)
                                         && System.Net.IPNetwork.TryParse(network, out _));
 
@@ -42,12 +47,22 @@ internal sealed class TrustedProxyOptions
             ? ForwardedHeaders.XForwardedFor
             : ForwardedHeaders.None;
     }
+}
 
-    /// <summary>Регистрирует настройку с проверкой при старте и разбор заголовков прокси по ней.</summary>
-    public static IServiceCollection AddTrustedProxies(IServiceCollection services, IConfiguration configuration)
+/// <summary>Регистрация доверенных прокси.</summary>
+internal static class TrustedProxyRegistration
+{
+    /// <summary>
+    /// Регистрирует настройку «ForwardedHeaders» с проверкой при старте и разбор заголовков прокси по ней. Неверный
+    /// адрес или сеть не дают приложению стартовать.
+    /// </summary>
+    public static IServiceCollection AddTrustedProxies(this IServiceCollection services, IConfiguration configuration)
     {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
         services.AddOptions<TrustedProxyOptions>()
-            .Bind(configuration.GetSection(SectionName))
+            .Bind(configuration.GetSection(TrustedProxyOptions.SectionName))
             .Validate(proxies => proxies.IsValid(),
                 "ForwardedHeaders:KnownProxies должен содержать IP-адреса, ForwardedHeaders:KnownNetworks — сети вида 10.0.0.0/8.")
             .ValidateOnStart();

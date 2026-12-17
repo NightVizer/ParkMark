@@ -3,6 +3,7 @@ using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.Models;
+using ParkMark.Models.Entity;
 using ParkMark.Utility.Logging;
 
 namespace ParkMark.Coordination.Accounts;
@@ -37,23 +38,26 @@ internal sealed class SessionCoordinator(
 
             if (current.RevokedAt is { } revokedAt)
             {
-                if (current.ReplacedById is not null && scope.Now - revokedAt <= options.Value.RefreshTokenReuseGrace)
+                if (current.ReplacedById is not null)
                 {
-                    // Только что заменённый токен: оборванный ответ или вторая вкладка, а не кража. Отказ без отзыва
-                    // остальных токенов, новая пара из первой ротации продолжает работать.
-                    log.Log(LogSeverity.Info, new LogEntry(
-                        "sessions.replaced-token-reused-in-grace",
-                        "Повтор только что заменённого refresh-токена в окне терпимости: остальные токены не отозваны"));
-                }
-                else if (current.ReplacedById is not null)
-                {
-                    // Заменённый токен предъявлен снова — его, скорее всего, украли: отзываем все токены пользователя
-                    // и сохраняем отзыв вместе с отказом.
-                    await refreshTokens.RevokeActiveAsync(current.UserId, exceptTokenId: null, scope.Now, token);
-                    scope.KeepOnDenial();
-                    log.Log(LogSeverity.Warning, new LogEntry(
-                        "sessions.replaced-token-reused",
-                        "Предъявлен уже заменённый refresh-токен: все токены пользователя отозваны"));
+                    if (scope.Now - revokedAt <= options.Value.RefreshTokenReuseGrace)
+                    {
+                        // Только что заменённый токен: оборванный ответ или вторая вкладка, а не кража. Отказ без
+                        // отзыва остальных токенов, новая пара из первой ротации продолжает работать.
+                        log.Log(LogSeverity.Info, new LogEntry(
+                            "sessions.replaced-token-reused-in-grace",
+                            "Повтор только что заменённого refresh-токена в окне терпимости: остальные токены не отозваны"));
+                    }
+                    else
+                    {
+                        // Заменённый токен предъявлен снова — его, скорее всего, украли: отзываем все токены
+                        // пользователя и сохраняем отзыв вместе с отказом.
+                        await refreshTokens.RevokeActiveAsync(current.UserId, exceptTokenId: null, scope.Now, token);
+                        scope.KeepOnDenial();
+                        log.Log(LogSeverity.Warning, new LogEntry(
+                            "sessions.replaced-token-reused",
+                            "Предъявлен уже заменённый refresh-токен: все токены пользователя отозваны"));
+                    }
                 }
 
                 return ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.InvalidRefreshToken);
@@ -82,8 +86,7 @@ internal sealed class SessionCoordinator(
         runner.RunAsync("sessions.logout", async (scope, token) =>
         {
             var current = await refreshTokens.FindAsync(refreshToken, token);
-            var owner = current?.UserId ?? userId;
-            if (owner is not { } ownerId || (userId is not null && userId != ownerId))
+            if (OwnerToLogOut(userId, current) is not { } ownerId)
                 return ScenarioResult.Ok();
 
             current?.Revoke(scope.Now);
@@ -92,6 +95,18 @@ internal sealed class SessionCoordinator(
 
             return ScenarioResult.Ok();
         }, ct);
+
+    /// <summary>
+    /// Чей сеанс завершается: владелец токена, если вошедшего пользователя нет и токен действует; вошедший
+    /// пользователь, если токен его или неизвестен. Иначе — никто: чужой токен или старый токен без входа.
+    /// </summary>
+    private static Guid? OwnerToLogOut(Guid? caller, RefreshToken? token) => (caller, token) switch
+    {
+        (null, { RevokedAt: null }) => token.UserId,
+        (null, _) => null,
+        ({ } user, null) => user,
+        ({ } user, _) => token.UserId == user ? user : null
+    };
 
     /// <inheritdoc />
     public async Task<UserRole?> GetCurrentRoleAsync(Guid userId, CancellationToken ct) =>

@@ -220,6 +220,25 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     }
 
     /// <summary>
+    /// Проверяет, что уже отозванный или заменённый токен без вошедшего пользователя ничего не отзывает: старый токен
+    /// не даёт права отписать устройство владельца.
+    /// </summary>
+    [Fact]
+    public async Task LoggingOutWithDeadTokenWithoutCallerRevokesNothing()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
+        await _host.RotateRefreshTokenAsync("token-1", "token-2");
+        var phone = await _host.AddPushSubscriptionAsync(user.Id);
+
+        await LogoutAsync(userId: null, "token-1", phone);
+        await _host.OfferExtensionAsync(user.Id);
+
+        Assert.Equal(phone, Assert.Single(_host.Pushes.Pushes).Endpoint);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("token-2", "token-3")).Outcome);
+    }
+
+    /// <summary>
     /// Проверяет, что выход вошедшего пользователя с чужим токеном ничего не отзывает: ни чужой токен, ни подписку
     /// владельца токена, ни свою.
     /// </summary>

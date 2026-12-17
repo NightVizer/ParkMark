@@ -5,9 +5,10 @@ using System.Text.Json;
 namespace ParkMark.Input.Security;
 
 /// <summary>
-/// Помечает операцию, у которой ограничение частоты считается по refresh-токену из тела, а не по IP: обмен и выход.
-/// За общим внешним IP офиса фоновые обмены сотен клиентов иначе исчерпали бы общий лимит. Перебирать токены
-/// бессмысленно: это 32 случайных байта.
+/// Помечает операцию, у которой ограничение частоты считается по refresh-токену из тела, а не по IP: обмен токена.
+/// За общим внешним IP офиса фоновые обмены сотен клиентов иначе исчерпали бы общий лимит. Подобрать токен нельзя
+/// (32 случайных байта), а поток случайных токенов с одного адреса сдерживает общий предел адреса
+/// (<c>RateLimiting:RefreshAddressPermitLimit</c>). Ставится вместе с <c>[EnableRateLimiting(AuthRateLimit.Policy)]</c>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
 internal sealed class RateLimitByRefreshTokenAttribute : Attribute;
@@ -62,6 +63,11 @@ internal sealed class RefreshTokenRateKeyMiddleware(RequestDelegate next)
                 length += read;
             }
         }
+        catch (BadHttpRequestException)
+        {
+            // Испорченное тело: лимит по IP, а ответ даст привязка модели, как без этого шага.
+            return null;
+        }
         finally
         {
             request.Body.Position = 0;
@@ -70,9 +76,13 @@ internal sealed class RefreshTokenRateKeyMiddleware(RequestDelegate next)
         return length > RefreshTokenRateKey.MaxBodyBytes ? null : FindToken(buffer.AsSpan(0, length));
     }
 
-    /// <summary>Строка «refreshToken» верхнего уровня JSON-объекта; имя без учёта регистра, как при привязке модели.</summary>
+    /// <summary>
+    /// Строка «refreshToken» верхнего уровня JSON-объекта; имя без учёта регистра, при повторе поля — последнее
+    /// значение, как при привязке модели.
+    /// </summary>
     private static string? FindToken(ReadOnlySpan<byte> json)
     {
+        string? token = null;
         try
         {
             var reader = new Utf8JsonReader(json);
@@ -84,16 +94,17 @@ internal sealed class RefreshTokenRateKeyMiddleware(RequestDelegate next)
                 var isToken = string.Equals(reader.GetString(), "refreshToken", StringComparison.OrdinalIgnoreCase);
                 if (!reader.Read())
                     return null;
-                if (isToken && reader.TokenType == JsonTokenType.String)
-                    return reader.GetString();
+                if (isToken)
+                    token = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
                 reader.Skip();
             }
         }
         catch (JsonException)
         {
             // Тело не JSON — привязка модели ответит сама, лимит считается по IP.
+            return null;
         }
 
-        return null;
+        return token;
     }
 }

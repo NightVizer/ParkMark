@@ -26,6 +26,7 @@ public sealed class SecuritySettingsTests(ContractApplication application) : ICl
     [InlineData("ForwardedHeaders:KnownProxies:0", "not-an-address")]
     [InlineData("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/99")]
     [InlineData("ForwardedHeaders:KnownNetworks:0", "10.0.0.1")]
+    [InlineData("ForwardedHeaders:KnownProxies:0", "10")]
     public async Task ApplicationDoesNotStartWithInvalidTrustedProxy(string key, string value)
     {
         await using var app = application.WithWebHostBuilder(builder => builder.UseSetting(key, value));
@@ -34,6 +35,37 @@ public sealed class SecuritySettingsTests(ContractApplication application) : ICl
 
         Assert.NotNull(error);
         Assert.Contains("ForwardedHeaders", ExceptionText.Flatten(error));
+    }
+
+    /// <summary>
+    /// Окно терпимости к повтору refresh-токена вне 0–5 минут не даёт приложению стартовать: отрицательное выключало
+    /// бы окно незаметно, слишком длинное — обнаружение кражи.
+    /// </summary>
+    [Theory]
+    [InlineData("-00:00:01")]
+    [InlineData("00:05:01")]
+    public async Task ApplicationDoesNotStartWithInvalidRefreshTokenReuseGrace(string grace)
+    {
+        await using var app = application.WithWebHostBuilder(builder =>
+            builder.UseSetting("Coordination:RefreshTokenReuseGrace", grace));
+
+        var error = Record.Exception(() => app.CreateClient());
+
+        Assert.NotNull(error);
+        Assert.Contains("Coordination:RefreshTokenReuseGrace", ExceptionText.Flatten(error));
+    }
+
+    /// <summary>Предел обменов refresh-токена с одного адреса должен быть больше нуля.</summary>
+    [Fact]
+    public async Task ApplicationDoesNotStartWithNonPositiveRefreshAddressLimit()
+    {
+        await using var app = application.WithWebHostBuilder(builder =>
+            builder.UseSetting("RateLimiting:RefreshAddressPermitLimit", "0"));
+
+        var error = Record.Exception(() => app.CreateClient());
+
+        Assert.NotNull(error);
+        Assert.Contains("RateLimiting:RefreshAddressPermitLimit", ExceptionText.Flatten(error));
     }
 
     /// <summary>Ключ ровно в 256 бит подходит.</summary>

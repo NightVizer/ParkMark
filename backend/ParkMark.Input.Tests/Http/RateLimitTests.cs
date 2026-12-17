@@ -105,8 +105,8 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
     }
 
     /// <summary>
-    /// Выход тоже под ограничением частоты <c>auth</c> и, как обмен, считается по refresh-токену: повторы сверх лимита —
-    /// <c>429</c>, сценарий не вызывается.
+    /// Выход тоже под ограничением частоты <c>auth</c> и, как прочие открытые операции, считается по IP: выход с
+    /// другим refresh-токеном с того же адреса сверх лимита — <c>429</c>, сценарий не вызывается.
     /// </summary>
     [Fact]
     public async Task LogoutOverTheLimitIsTooManyRequests()
@@ -118,17 +118,70 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
             using var client = limited.CreateClient();
             for (var attempt = 0; attempt < Limit; attempt++)
             {
-                using var allowed = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = "device" });
+                using var allowed = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = $"device-{attempt}" });
                 Assert.Equal(HttpStatusCode.NoContent, allowed.StatusCode);
             }
 
-            using var otherToken = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = "other-device" });
-            using var rejected = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = "device" });
+            using var rejected = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = "other-device" });
 
-            Assert.Equal(HttpStatusCode.NoContent, otherToken.StatusCode);
             await ApiProblemAssert.ReadAsync(rejected, HttpStatusCode.TooManyRequests, "too_many_requests");
             Assert.NotNull(rejected.Headers.RetryAfter?.Delta);
-            Assert.Equal(Limit + 1, fake.Calls.Count);
+            Assert.Equal(Limit, fake.Calls.Count);
+        }
+    }
+
+    /// <summary>
+    /// Обмены с разными refresh-токенами с одного адреса ограничены общим пределом адреса
+    /// «RateLimiting:RefreshAddressPermitLimit»: перебор случайных токенов не проходит без ограничения.
+    /// </summary>
+    [Fact]
+    public async Task RefreshWithManyTokensFromOneAddressHitsTheAddressLimit()
+    {
+        var (app, fake) = application.WithFake<ISessionCoordinator>((_, _) =>
+            Task.FromResult(ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.InvalidRefreshToken)));
+        await using (app)
+        await using (var limited = app.WithWebHostBuilder(builder => builder
+            .UseSetting("RateLimiting:PermitLimit", $"{Limit}")
+            .UseSetting("RateLimiting:RefreshAddressPermitLimit", "5")))
+        {
+            using var client = limited.CreateClient();
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                using var allowed = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = $"random-{attempt}" });
+                await ApiProblemAssert.ReadAsync(allowed, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+            }
+
+            using var rejected = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "random-5" });
+
+            await ApiProblemAssert.ReadAsync(rejected, HttpStatusCode.TooManyRequests, "too_many_requests");
+            Assert.NotNull(rejected.Headers.RetryAfter?.Delta);
+            Assert.Equal(5, fake.Calls.Count);
+        }
+    }
+
+    /// <summary>
+    /// Ключ лимита — тот же токен, что получит операция: при повторе поля «refreshToken» в теле берётся последнее
+    /// значение, как при привязке модели. Исчерпанный токен нельзя спрятать за первым полем с другим значением.
+    /// </summary>
+    [Fact]
+    public async Task DuplicateRefreshTokenFieldDoesNotBypassTheLimit()
+    {
+        var (app, _) = application.WithFake<ISessionCoordinator>((_, _) =>
+            Task.FromResult(ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.InvalidRefreshToken)));
+        await using (app)
+        await using (var limited = app.WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}")))
+        {
+            using var client = limited.CreateClient();
+            for (var attempt = 0; attempt < Limit; attempt++)
+            {
+                using var allowed = await PostAsync(client, "/api/v1/auth/refresh", """{"refreshToken":"stolen"}""");
+                await ApiProblemAssert.ReadAsync(allowed, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+            }
+
+            using var rejected = await PostAsync(
+                client, "/api/v1/auth/refresh", """{"refreshToken":"decoy","refreshToken":"stolen"}""");
+
+            await ApiProblemAssert.ReadAsync(rejected, HttpStatusCode.TooManyRequests, "too_many_requests");
         }
     }
 
@@ -141,7 +194,8 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
     [InlineData("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/24")]
     public async Task BehindTrustedProxyClientAddressComesFromForwardedFor(string key, string value)
     {
-        await using var limited = BehindProxy(builder => builder.UseSetting(key, value));
+        var (app, limited) = BehindProxy(builder => builder.UseSetting(key, value));
+        await using var parent = app;
 
         var statuses = await LoginStatusesAsync(limited, "203.0.113.1", "203.0.113.1", "203.0.113.1", "203.0.113.1", "203.0.113.2");
 
@@ -153,7 +207,8 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
     [Fact]
     public async Task WithoutTrustedProxiesForwardedForIsIgnored()
     {
-        await using var limited = BehindProxy(_ => { });
+        var (app, limited) = BehindProxy(_ => { });
+        await using var parent = app;
 
         var statuses = await LoginStatusesAsync(limited, "203.0.113.1", "203.0.113.2", "203.0.113.3", "203.0.113.4");
 
@@ -262,19 +317,22 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
 
     /// <summary>
     /// Приложение, к которому все запросы приходят с адреса прокси <see cref="ProxyAddress"/>, с лимитом
-    /// <see cref="Limit"/> и подделкой входа.
+    /// <see cref="Limit"/> и подделкой входа. <c>App</c> — родитель: его освобождение освобождает и <c>Limited</c>.
     /// </summary>
-    private WebApplicationFactory<Program> BehindProxy(Action<IWebHostBuilder> configure) =>
-        application.WithFake<IAccountCoordinator>((_, _) =>
-                Task.FromResult(ScenarioResult<ProfileView>.Fail(CoordinationErrorCodes.InvalidCredentials)))
-            .Application
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}");
-                builder.ConfigureTestServices(services =>
-                    services.AddSingleton<IStartupFilter>(new RemoteAddressStartupFilter(IPAddress.Parse(ProxyAddress))));
-                configure(builder);
-            });
+    private (WebApplicationFactory<Program> App, WebApplicationFactory<Program> Limited) BehindProxy(
+        Action<IWebHostBuilder> configure)
+    {
+        var (app, _) = application.WithFake<IAccountCoordinator>((_, _) =>
+            Task.FromResult(ScenarioResult<ProfileView>.Fail(CoordinationErrorCodes.InvalidCredentials)));
+        var limited = app.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}");
+            builder.ConfigureTestServices(services =>
+                services.AddSingleton<IStartupFilter>(new RemoteAddressStartupFilter(IPAddress.Parse(ProxyAddress))));
+            configure(builder);
+        });
+        return (app, limited);
+    }
 
     /// <summary>Попытки входа подряд, каждая с указанным адресом клиента в <c>X-Forwarded-For</c>.</summary>
     private static async Task<HttpStatusCode[]> LoginStatusesAsync(

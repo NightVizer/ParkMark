@@ -34,9 +34,11 @@ internal static class ApiSecurityRegistration
             .Bind(configuration.GetSection(RateLimitingOptions.SectionName))
             .Validate(limit => limit.PermitLimit > 0 && limit.Window > TimeSpan.Zero,
                 "RateLimiting:PermitLimit и RateLimiting:Window должны быть больше нуля.")
+            .Validate(limit => limit.RefreshAddressPermitLimit > 0,
+                "RateLimiting:RefreshAddressPermitLimit должен быть больше нуля.")
             .ValidateOnStart();
         services.AddOptions<ClientCorsOptions>().Bind(configuration.GetSection(ClientCorsOptions.SectionName));
-        TrustedProxyOptions.AddTrustedProxies(services, configuration);
+        services.AddTrustedProxies(configuration);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
