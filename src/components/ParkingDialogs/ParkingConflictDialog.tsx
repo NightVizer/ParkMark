@@ -7,7 +7,7 @@ export function ParkingConflictDialog({
   manual = false,
   onClose,
 }: {
-  number: number
+  number: number | string
   manual?: boolean
   onClose: () => void
 }) {

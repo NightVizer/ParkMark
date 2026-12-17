@@ -2,10 +2,10 @@ import { Button } from '@/UI/Button/Button'
 import { Card } from '@/UI/Card/Card'
 import { Select } from '@/UI/Select/Select'
 import { isManaged, statusLabels } from '@/entities/parking'
-import type { ParkingController } from '@/hooks/useParkingDemo'
+import type { ParkingActionsController } from '@/entities/parking'
 import styles from './ParkingActions.module.scss'
 
-export function ParkingActions({ parking }: { parking: ParkingController }) {
+export function ParkingActions({ parking }: { parking: ParkingActionsController }) {
   const { session, ownPlace, manualSelection, setManualSelection } = parking
   return (
     <>
@@ -23,7 +23,9 @@ export function ParkingActions({ parking }: { parking: ParkingController }) {
                 Выберите место
               </option>
               {parking.places
-                .filter((place) => place.floor === parking.floor && isManaged(place))
+                .filter(
+                  (place) => String(place.floor) === String(parking.floor) && isManaged(place),
+                )
                 .map((place) => (
                   <option key={place.id} value={place.id}>
                     №{place.number} · {statusLabels[place.status]}

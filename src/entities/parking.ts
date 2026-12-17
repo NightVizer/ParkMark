@@ -4,13 +4,15 @@ export type PlaceKind = 'regular' | 'charging' | 'accessible' | 'public' | 'exte
 export type Employee = { id: string; name: string }
 export type ParkingPlace = {
   id: string
-  number: number
-  floor: number
+  number: number | string
+  floor: number | string
   status: PlaceStatus
   kind: PlaceKind
   updatedAt: number
   employee?: Employee
   reason?: string
+  availableForMe?: boolean
+  isMine?: boolean
 }
 export type ParkingSession =
   { state: 'available' } | { state: 'booked' } | { state: 'parked'; placeId: string }
@@ -30,6 +32,25 @@ export type ParkingDialog =
     }
   | { type: 'cancelOwn' | 'releaseAll' }
   | null
+export type ParkingActionDialog =
+  | { type: 'manual' | 'restricted' | 'conflict' | 'manualConflict' | 'release'; placeId: string }
+  | { type: 'cancelOwn' | 'releaseAll' }
+  | null
+export type ParkingActionsController = {
+  places: ParkingPlace[]
+  floor: number | string
+  setFloor: (floor: number | string) => void
+  role: ParkingRole
+  session: ParkingSession
+  ownPlace?: ParkingPlace
+  manualSelection: boolean
+  setManualSelection: (value: boolean) => void
+  setDialog: (dialog: ParkingActionDialog) => void
+  selectManual: (id: string) => void
+  notice: string
+  reserve: () => void
+  arrive: () => void
+}
 
 export const statusLabels: Record<PlaceStatus, string> = {
   free: 'Свободно',

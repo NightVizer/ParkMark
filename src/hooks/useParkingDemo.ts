@@ -11,7 +11,7 @@ import type {
 
 export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
   const [places, setPlaces] = useState(createParkingPlaces)
-  const [floor, setFloor] = useState(1)
+  const [floor, setCurrentFloor] = useState(1)
   const [session, setSession] = useState<ParkingSession>({ state: 'available' })
   const [dialog, setDialog] = useState<ParkingDialog>(null)
   const [manualSelection, setManualSelection] = useState(false)
@@ -21,6 +21,11 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
     dialog && 'placeId' in dialog ? places.find((place) => place.id === dialog.placeId) : undefined
   const ownPlace =
     session.state === 'parked' ? places.find((place) => place.id === session.placeId) : undefined
+
+  function setFloor(value: number | string) {
+    const nextFloor = Number(value)
+    if (Number.isSafeInteger(nextFloor)) setCurrentFloor(nextFloor)
+  }
 
   function closeDialog() {
     setDialog(null)
