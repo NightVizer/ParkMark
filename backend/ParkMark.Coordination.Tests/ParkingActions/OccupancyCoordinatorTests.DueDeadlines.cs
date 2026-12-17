@@ -139,8 +139,9 @@ public sealed partial class OccupancyCoordinatorTests
     /// <summary>
     /// Проверяет, что бронь, получившая наступившее предложение продления перед перераспределением, в том же сценарии
     /// может быть отменена «Мест нет»: «Я приехал» по единственному месту проходит, а бронь очереди, у владельца
-    /// которой вместимость стала 0, получает сначала предложение, затем отмену — новое задание срока ещё не
-    /// зафиксировано, но сценарий его находит.
+    /// которой вместимость стала 0, получает в истории сначала предложение, затем отмену — новое задание срока ещё не
+    /// зафиксировано, но сценарий его находит. Уведомление одно — об окончании брони: предложение для брони, которая
+    /// к концу сценария уже не ждёт ответа, не уходит.
     /// </summary>
     [Fact]
     public async Task ArrivalCancelsQueuedBookingWithNoSpotsAfterApplyingItsDueOffer()
@@ -161,8 +162,9 @@ public sealed partial class OccupancyCoordinatorTests
         Assert.Equal(
             [HistoryActionType.BookingCreated, HistoryActionType.BookingExtensionOffered, HistoryActionType.BookingCancelled],
             (await _host.GetBookingHistoryAsync(booking.Id)).Select(entry => entry.ActionType));
+        Assert.Equal(NotificationType.BookingEnded, (await _host.SingleNotificationOfAsync(queued.Id)).Type);
         Assert.Equal(
-            [NotificationType.BookingExtensionOffered, NotificationType.BookingEnded],
+            [NotificationType.BookingEnded],
             _host.PushesTo(queued.Id).Select(push => push.Message.Type));
         Assert.Equal(new DueRunReport(0, 0, 0), await _host.ProcessDueDeadlinesAsync());
     }

@@ -103,6 +103,13 @@ internal interface ISpotChangeCoordinator
     /// получает место.
     /// </summary>
     Task ReleaseHoldAsync(ScenarioScope scope, ParkingSnapshot snapshot, CancellationToken ct);
+
+    /// <summary>
+    /// Перед командой, которая выбирает место («Я приехал», создание брони), применяет наступившие сроки ожидающих
+    /// броней, кроме брони команды <paramref name="exceptBookingId"/>, а места, освобождённые истечением, отдаёт
+    /// виртуальной очереди (Р13): решение видит то же, что при вовремя выполненном задании срока.
+    /// </summary>
+    Task ApplyDueDeadlinesAsync(ScenarioScope scope, ParkingSnapshot snapshot, Guid? exceptBookingId, CancellationToken ct);
 }
 
 /// <summary>Набор последствий одного изменения мест.</summary>
@@ -577,6 +584,20 @@ internal sealed class SpotChangeCoordinator(
 
             BookingOf(snapshot, decision).HoldSpot(decision.SpotId!.Value);
         }
+    }
+
+    /// <inheritdoc />
+    public async Task ApplyDueDeadlinesAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        Guid? exceptBookingId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        if (await lifecycle.ApplyDueDeadlinesAsync(scope, snapshot, ct, exceptBookingId))
+            await ReleaseHoldAsync(scope, snapshot, ct);
     }
 
     /// <summary>Освобождено место назначенной брони: бронь завершается — это не отмена.</summary>

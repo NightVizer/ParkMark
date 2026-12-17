@@ -15,7 +15,8 @@ namespace ParkMark.BusinessLogic.Bookings;
 /// ответа или срок продления. Перед командой (прибытие, продление, отмена) на том же снимке сначала применяется переход
 /// по сроку: если бронь к этому моменту истекла, решение — <see cref="BookingRuleOutcome.Expire"/>; наступившее
 /// предложение продления считается сделанным, поэтому продление в окне ответа проходит, даже если обработчик срока
-/// предложение ещё не сохранил (окно ответа отсчитывается от срока первого часа).
+/// предложение ещё не сохранил (окно ответа отсчитывается от срока первого часа). Такое предложение решение команды
+/// отмечает <see cref="BookingDecision.SavesDueOffer"/>.
 /// Если отмена или истечение сняли скрытое закрепление, координация перераспределяет брони с поводом
 /// <c>HoldReleased</c>.
 /// </remarks>
@@ -36,8 +37,7 @@ public interface IBookingRules
     BookingDecision Arrive(User user, Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now);
 
     /// <summary>
-    /// Продлевает бронь, которой предложено продление, пока окно ответа открыто. Если предложение наступило, но ещё не
-    /// сохранено, решение отмечает это <see cref="BookingDecision.SavesDueOffer"/>.
+    /// Продлевает бронь, которой предложено продление, пока окно ответа открыто.
     /// </summary>
     BookingDecision Extend(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now);
 

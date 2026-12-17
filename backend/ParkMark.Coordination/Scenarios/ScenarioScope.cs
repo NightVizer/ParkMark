@@ -8,6 +8,7 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
 {
     private readonly List<Guid> _changedSpotIds = [];
     private readonly List<PendingDelivery> _deliveries = [];
+    private readonly List<Func<CancellationToken, Task>> _beforeCommit = [];
     private readonly List<Func<CancellationToken, Task>> _afterCommit = [];
     private readonly HashSet<string> _afterCommitKeys = new(StringComparer.Ordinal);
     private readonly HashSet<Guid> _suppressedConflicts = [];
@@ -38,6 +39,11 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     /// фиксации уходит push.
     /// </summary>
     public IReadOnlyList<PendingDelivery> Deliveries => _deliveries;
+
+    /// <summary>
+    /// Действия в конце сценария, в его транзакции, перед фиксацией, в порядке регистрации; при откате не выполняются.
+    /// </summary>
+    public IReadOnlyList<Func<CancellationToken, Task>> BeforeCommitActions => _beforeCommit;
 
     /// <summary>Действия после успешной фиксации в порядке регистрации.</summary>
     public IReadOnlyList<Func<CancellationToken, Task>> AfterCommitActions => _afterCommit;
@@ -93,6 +99,16 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     /// <summary>Отмечает уведомление созданным в этом сценарии вместе с его страховочным заданием повтора.</summary>
     public void AddNotification(Guid notificationId, Guid guardTriggerId) =>
         _deliveries.Add(new PendingDelivery(notificationId, guardTriggerId));
+
+    /// <summary>
+    /// Регистрирует действие на конец сценария, в его транзакции перед фиксацией: оно видит итог всех решений
+    /// сценария. Действие, зарегистрированное во время этого шага, тоже выполнится.
+    /// </summary>
+    public void BeforeCommit(Func<CancellationToken, Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        _beforeCommit.Add(action);
+    }
 
     /// <summary>Регистрирует действие, которое выполнится только после успешной фиксации.</summary>
     public void AfterCommit(Func<CancellationToken, Task> action)

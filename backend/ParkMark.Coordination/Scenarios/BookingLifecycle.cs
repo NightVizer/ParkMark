@@ -53,8 +53,9 @@ internal sealed class BookingLifecycle(
 
     /// <summary>
     /// Применяет переход по сроку стадии — так же, как задание срока: предложение продления сохраняется, задание срока
-    /// заменяется заданием на конец окна ответа, владельцу уходит предложение; истечение — как <see cref="EndAsync"/>
-    /// без инициатора. Возвращает <see langword="true"/>, если истечение сняло скрытое закрепление.
+    /// заменяется заданием на конец окна ответа, а уведомление с предложением ставится в конце сценария, только если
+    /// бронь к этому моменту всё ещё ждёт ответа (отменённой в том же сценарии «Мест нет» брони предложение не нужно);
+    /// истечение — как <see cref="EndAsync"/> без инициатора. Возвращает <see langword="true"/>, если истечение сняло скрытое закрепление.
     /// </summary>
     public async Task<bool> ApplyDueAsync(
         ScenarioScope scope,
@@ -70,7 +71,9 @@ internal sealed class BookingLifecycle(
             case BookingRuleOutcome.OfferExtension:
                 var (eventKey, historyId) = await RecordOfferAsync(scope, parking, booking, deadline, ct);
                 await ReplaceDeadlineAsync(deadline.Trigger!, decision.NextCheckAt!.Value, ct);
-                await notifications.AddForBookingAsync(scope, booking, decision, parking, eventKey, historyId, ct);
+                scope.BeforeCommit(token => booking.Status == BookingStatus.ExtensionOffered
+                    ? notifications.AddForBookingAsync(scope, booking, decision, parking, eventKey, historyId, token)
+                    : Task.CompletedTask);
                 return false;
             case BookingRuleOutcome.Expire:
                 return await EndAsync(scope, parking, booking, deadline, decision, initiatorId: null, ct);
@@ -85,9 +88,13 @@ internal sealed class BookingLifecycle(
     /// пришедшее позже, видит уже применённый переход и ничего не делает. Один раз на сценарий. Бронь без ожидающего
     /// задания срока (нарушено «одно ожидающее задание») пропускается: чужая испорченная бронь не должна ронять
     /// сценарий, её ошибка проявится в её собственных командах. Возвращает <see langword="true"/>, если истечение сняло
-    /// скрытое закрепление.
+    /// скрытое закрепление. <paramref name="exceptBookingId"/> — бронь команды: её срок применяет её собственное правило.
     /// </summary>
-    public async Task<bool> ApplyDueDeadlinesAsync(ScenarioScope scope, ParkingSnapshot snapshot, CancellationToken ct)
+    public async Task<bool> ApplyDueDeadlinesAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        CancellationToken ct,
+        Guid? exceptBookingId = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -95,7 +102,10 @@ internal sealed class BookingLifecycle(
             return false;
 
         var holdReleased = false;
-        foreach (var booking in snapshot.Bookings.Where(booking => booking.IsPendingArrival).ToArray())
+        var pending = snapshot.Bookings
+            .Where(booking => booking.IsPendingArrival && booking.Id != exceptBookingId)
+            .ToArray();
+        foreach (var booking in pending)
         {
             if (await scheduler.GetPendingBookingDeadlineAsync(booking.Id, ct) is not { } trigger)
                 continue;
@@ -107,6 +117,24 @@ internal sealed class BookingLifecycle(
         }
 
         return holdReleased;
+    }
+
+    /// <summary>
+    /// Если решение команды застало наступившее, но не сохранённое предложение продления
+    /// (<see cref="BookingDecision.SavesDueOffer"/>), сохраняет его через <see cref="RecordOfferAsync"/> без
+    /// уведомления: сотрудник уже действует. Вызывается до применения решения.
+    /// </summary>
+    public async Task SaveDueOfferAsync(
+        ScenarioScope scope,
+        Parking parking,
+        Booking booking,
+        StageDeadline deadline,
+        BookingDecision decision,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        if (decision.SavesDueOffer)
+            await RecordOfferAsync(scope, parking, booking, deadline, ct);
     }
 
     /// <summary>
@@ -145,8 +173,8 @@ internal sealed class BookingLifecycle(
     }
 
     /// <summary>
-    /// Применяет отмену или истечение брони: переход модели, снятие задания срока (отмена — Cancel, истечение —
-    /// Handled), историю и уведомление владельцу (его дают истечение и отмена «Мест нет»). Возвращает
+    /// Применяет отмену или истечение брони: сначала наступившее предложение, если решение просит его сохранить, затем
+    /// переход модели, снятие задания срока (отмена — Cancel, истечение — Handled), историю и уведомление владельцу (его дают истечение и отмена «Мест нет»). Возвращает
     /// <see langword="true"/>, если у брони было скрытое закрепление.
     /// </summary>
     public async Task<bool> EndAsync(
@@ -164,12 +192,14 @@ internal sealed class BookingLifecycle(
         ArgumentNullException.ThrowIfNull(deadline);
         ArgumentNullException.ThrowIfNull(decision);
 
-        var previous = booking.Status;
         var hadHold = booking.HeldSpotId is not null;
+        await SaveDueOfferAsync(scope, parking, booking, deadline, decision, ct);
+        var previous = booking.Status;
         HistoryActionType action;
         switch (decision.Outcome)
         {
             case BookingRuleOutcome.Cancel:
+                // Задание, уже обработанное сохранённым предложением, отмена не трогает.
                 booking.Cancel(decision.EndReason!.Value, scope.Now);
                 deadline.Trigger?.Cancel();
                 action = HistoryActionType.BookingCancelled;

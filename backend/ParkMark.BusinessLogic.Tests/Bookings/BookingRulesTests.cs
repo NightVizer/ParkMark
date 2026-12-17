@@ -277,7 +277,10 @@ public sealed class BookingRulesTests
         Assert.Equal(spotId, decision.SpotId);
     }
 
-    /// <summary>Проверяет, что прибытие доступно в открытом окне ответа, даже если продление ещё не предложено.</summary>
+    /// <summary>
+    /// Проверяет, что прибытие доступно в открытом окне ответа, даже если предложение продления ещё не сохранено; решение
+    /// просит сохранить наступившее предложение (Р14).
+    /// </summary>
     [Fact]
     public void ArriveInOpenReplyWindowBeforeOfferAssigns()
     {
@@ -290,6 +293,7 @@ public sealed class BookingRulesTests
 
         Assert.Equal(BookingRuleOutcome.Assign, decision.Outcome);
         Assert.Equal(free.Spot.Id, decision.SpotId);
+        Assert.True(decision.SavesDueOffer);
     }
 
     /// <summary>Проверяет, что прибытие доступно, пока окно ответа на предложение продления открыто.</summary>
@@ -304,6 +308,40 @@ public sealed class BookingRulesTests
             WindowEnd, WindowEnd.AddMinutes(-1));
 
         Assert.Equal(BookingRuleOutcome.Assign, decision.Outcome);
+        Assert.False(decision.SavesDueOffer);
+    }
+
+    /// <summary>
+    /// Проверяет, что прибытие без места в открытом окне ответа, до сохранённого предложения, отменяет бронь «Мест нет» и
+    /// просит сохранить наступившее предложение.
+    /// </summary>
+    [Fact]
+    public void ArriveWithoutCandidateInWindowBeforeOfferSavesDueOffer()
+    {
+        var user = Employee();
+        var booking = Waiting(user);
+        var (other, heldByOther) = OtherHeld();
+
+        var decision = _rules.Arrive(user, booking,
+            Snapshot([heldByOther], [new WaitingBooking(booking, user), other]), FirstDue, FirstDue.AddMinutes(4));
+
+        Assert.Equal(BookingRuleOutcome.Cancel, decision.Outcome);
+        Assert.Equal(BookingEndReason.NoSpots, decision.EndReason);
+        Assert.True(decision.SavesDueOffer);
+    }
+
+    /// <summary>Проверяет, что прибытие до срока первого часа не просит сохранять предложение: оно не наступило.</summary>
+    [Fact]
+    public void ArriveBeforeFirstDeadlineSavesNoOffer()
+    {
+        var user = Employee();
+        var booking = Waiting(user);
+
+        var decision = _rules.Arrive(user, booking,
+            Snapshot([TestSpots.Free()], [new WaitingBooking(booking, user)]), FirstDue, Now);
+
+        Assert.Equal(BookingRuleOutcome.Assign, decision.Outcome);
+        Assert.False(decision.SavesDueOffer);
     }
 
     /// <summary>Проверяет, что прибытие после закрытия окна ответа сначала применяет переход по сроку: бронь истекает.</summary>
@@ -489,7 +527,7 @@ public sealed class BookingRulesTests
 
     /// <summary>
     /// Проверяет, что отмена в открытом окне ответа до сохранённого предложения — по-прежнему отмена по желанию
-    /// сотрудника: наступившее предложение ей не мешает.
+    /// сотрудника, но решение просит сначала сохранить наступившее предложение (Р14).
     /// </summary>
     [Fact]
     public void CancelInWindowBeforeOfferCancelsByUser()
@@ -500,6 +538,7 @@ public sealed class BookingRulesTests
 
         Assert.Equal(BookingRuleOutcome.Cancel, decision.Outcome);
         Assert.Equal(BookingEndReason.UserRequested, decision.EndReason);
+        Assert.True(decision.SavesDueOffer);
     }
 
     /// <summary>Проверяет, что продлить бронь можно только один раз.</summary>

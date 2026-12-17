@@ -13,7 +13,9 @@ namespace ParkMark.Coordination.Bookings;
 /// срок стадии — срок ожидающего задания. Отказ, исход которого правила требуют записать (отказ без брони, истечение
 /// перед командой), фиксируется. Срок стадии, задание срока, переход по сроку (предложение продления и истечение) и
 /// отмену ведёт <see cref="BookingLifecycle"/> — одним путём для задания, команды и перераспределения; продление
-/// координатор применяет сам, а наступившее, но не сохранённое предложение сохраняет по решению правила (Р2).
+/// координатор применяет сам, а наступившее, но не сохранённое предложение сохраняет по решению правила (Р2, Р14).
+/// Перед созданием брони и «Я приехал» наступившие сроки чужих броней применяет <see cref="ISpotChangeCoordinator"/>
+/// (Р13).
 /// </summary>
 internal sealed class BookingCoordinator(
     ScenarioRunner runner,
@@ -39,6 +41,8 @@ internal sealed class BookingCoordinator(
 
             var snapshot = await snapshots.ReadForChangeAsync(token);
             var parking = snapshot.Parking;
+            // Р13: истёкшие по сроку брони не держат места и не считаются в лимите, даже если задание срока отстало.
+            await spotChanges.ApplyDueDeadlinesAsync(scope, snapshot, exceptBookingId: null, token);
             var decision = rules.Create(snapshot.Actor(user), snapshot.BookingState(scope.Now), scope.Now);
             if (decision.Outcome == BookingRuleOutcome.Denied)
             {
@@ -104,12 +108,9 @@ internal sealed class BookingCoordinator(
             {
                 case BookingRuleOutcome.Extend:
                     var trigger = deadline.Trigger!;
-                    if (decision.SavesDueOffer)
-                        // Предложение наступило, но обработчик срока его ещё не сохранил (Р2): сохраняется сейчас, без
-                        // push с предложением — сотрудник уже ответил.
-                        await lifecycle.RecordOfferAsync(scope, snapshot.Parking, booking, deadline, token);
-                    else
-                        trigger.Cancel();
+                    // Предложение наступило, но обработчик срока его ещё не сохранил (Р2): сохраняется сейчас.
+                    await lifecycle.SaveDueOfferAsync(scope, snapshot.Parking, booking, deadline, decision, token);
+                    trigger.Cancel();
                     var previous = booking.Status;
                     booking.Extend();
                     var extendedUntil = decision.NextCheckAt!.Value;
@@ -147,6 +148,9 @@ internal sealed class BookingCoordinator(
             if (user is null)
                 return ScenarioResult<ArrivalView>.Fail(CoordinationErrorCodes.Unauthenticated);
 
+            // Р13: место, которое держит чужая бронь с прошедшим сроком, сначала освобождается и уходит очереди.
+            if (booking.IsPendingArrival)
+                await spotChanges.ApplyDueDeadlinesAsync(scope, snapshot, booking.Id, token);
             var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, token);
             var decision = rules.Arrive(user, booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
             switch (decision.Outcome)
@@ -175,7 +179,8 @@ internal sealed class BookingCoordinator(
         }, ct);
 
     /// <summary>
-    /// Прибытие с местом: бронь назначается, прежнее задание срока снимается, в историю пишется BookingAssigned, затем
+    /// Прибытие с местом: наступившее предложение сохраняется, если решение просит, бронь назначается, прежнее задание
+    /// срока снимается, в историю пишется BookingAssigned, затем
     /// место занимается со всеми последствиями для других броней.
     /// </summary>
     private async Task<ArrivalView> AssignAsync(
@@ -187,6 +192,7 @@ internal sealed class BookingCoordinator(
         BookingDecision decision,
         CancellationToken ct)
     {
+        await lifecycle.SaveDueOfferAsync(scope, snapshot.Parking, booking, deadline, decision, ct);
         var previous = booking.Status;
         var previousHeldSpotId = booking.HeldSpotId;
         var spotId = decision.SpotId!.Value;

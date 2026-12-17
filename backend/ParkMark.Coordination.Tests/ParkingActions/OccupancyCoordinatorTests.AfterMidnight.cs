@@ -5,17 +5,19 @@ using static ParkMark.Coordination.Tests.Infrastructure.TestNightActions;
 namespace ParkMark.Coordination.Tests.ParkingActions;
 
 /// <summary>
-/// Очередь сразу после полуночи, пока «Запуск по времени» ещё не обработал вчерашние сроки (риски Р3, Р7): вчерашние
-/// брони не получают мест нового дня — полночь для них наступивший срок, и перед перераспределением они истекают.
+/// Сразу после полуночи, пока «Запуск по времени» ещё не обработал вчерашние сроки (риски Р3, Р7, Р13): полночь для
+/// вчерашних броней — наступивший срок, поэтому перед созданием брони и перед перераспределением они истекают и мест
+/// нового дня не получают.
 /// </summary>
 public sealed partial class OccupancyCoordinatorTests
 {
     /// <summary>
-    /// Проверяет, что место, освобождённое сразу после полуночи, получает сегодняшняя бронь из очереди, а не вчерашняя,
-    /// хотя вчерашняя создана раньше и её срок ещё не обработан заданием: вчерашняя бронь истекает (Р7).
+    /// Проверяет, что бронь, созданная сразу после полуночи, получает место вчерашней брони, а вчерашние брони — и
+    /// скрыто закрепившая место, и стоявшая в очереди раньше сегодняшней — истекают, хотя задание срока ещё не
+    /// выполнено.
     /// </summary>
     [Fact]
-    public async Task SpotReleasedAfterMidnightGoesToTodaysQueueNotYesterdays()
+    public async Task BookingAfterMidnightTakesSpotOfYesterdaysBookings()
     {
         var occupant = await _host.RegisterAsync("EMP001");
         var holder = await _host.RegisterAsync("EMP002");
@@ -28,12 +30,11 @@ public sealed partial class OccupancyCoordinatorTests
         await _host.CreateAcceptedBookingAsync(holder.Id);
         Assert.True((await _host.CreateAcceptedBookingAsync(yesterday.Id)).IsVirtual);
         _host.SetTime(FirstMidnight.AddMinutes(5));
-        Assert.True((await _host.CreateAcceptedBookingAsync(today.Id)).IsVirtual);
 
-        await _host.ReleaseAsync(occupant.Id, spotId);
+        var booking = await _host.CreateAcceptedBookingAsync(today.Id);
 
-        Assert.False((await _host.GetCurrentBookingAsync(today.Id))!.IsVirtual);
-        // Полночь — наступивший срок вчерашней брони: он применяется до перераспределения (Р7), бронь истекает.
+        Assert.False(booking.IsVirtual);
+        Assert.Null(await _host.GetCurrentBookingAsync(holder.Id));
         Assert.Null(await _host.GetCurrentBookingAsync(yesterday.Id));
     }
 
@@ -61,11 +62,10 @@ public sealed partial class OccupancyCoordinatorTests
 
     /// <summary>
     /// Проверяет, что вчерашняя бронь, задание срока которой ещё не выполнено, не мешает сегодняшней: при единственном
-    /// свободном месте сегодняшняя бронь получает его, когда владелец вчерашней брони её отменяет (после полуночи это
-    /// истечение).
+    /// месте сегодняшняя бронь получает его сразу, а отмена вчерашней брони потом ничего не меняет — она уже истекла.
     /// </summary>
     [Fact]
-    public async Task CancellingYesterdaysHeldBookingAfterMidnightGivesSpotToToday()
+    public async Task BookingAfterMidnightTakesOnlySpotHeldByYesterdaysBooking()
     {
         var holder = await _host.RegisterAsync("EMP001");
         var today = await _host.RegisterAsync("EMP002");
@@ -73,10 +73,15 @@ public sealed partial class OccupancyCoordinatorTests
         _host.SetTime(FirstMidnight.AddMinutes(-30));
         var held = await _host.CreateAcceptedBookingAsync(holder.Id);
         _host.SetTime(FirstMidnight.AddMinutes(5));
-        Assert.True((await _host.CreateAcceptedBookingAsync(today.Id)).IsVirtual);
 
-        await _host.CancelBookingAsync(holder.Id, held.Id);
+        var booking = await _host.CreateAcceptedBookingAsync(today.Id);
+        var cancel = await _host.CancelBookingAsync(holder.Id, held.Id);
 
+        Assert.False(booking.IsVirtual);
+        Assert.Equal(ScenarioOutcome.Succeeded, cancel.Outcome);
         Assert.False((await _host.GetCurrentBookingAsync(today.Id))!.IsVirtual);
+        Assert.Equal(
+            HistoryActionType.BookingExpired,
+            (await _host.GetBookingHistoryAsync(held.Id))[^1].ActionType);
     }
 }

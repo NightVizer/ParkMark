@@ -122,9 +122,9 @@ public sealed class BookingDecision
     public BookingEndReason? EndReason { get; }
 
     /// <summary>
-    /// Только у <see cref="BookingRuleOutcome.Extend"/>: продление отвечает на предложение, срок которого наступил, но
-    /// обработчик срока его ещё не сохранил. Координация сохраняет предложение (без уведомления — сотрудник уже ответил)
-    /// и сразу продление.
+    /// Команда по брони (продление, назначение при прибытии, отмена) застала наступившее предложение продления, которое
+    /// обработчик срока ещё не сохранил. Координация сначала сохраняет предложение (без уведомления — сотрудник уже
+    /// действует), затем применяет решение.
     /// </summary>
     public bool SavesDueOffer { get; }
 
@@ -148,12 +148,9 @@ public sealed class BookingDecision
     public static BookingDecision OfferExtension(Guid bookingId, DateTimeOffset nextCheckAt) =>
         new(BookingRuleOutcome.OfferExtension, bookingId, null, nextCheckAt, null, null);
 
-    /// <summary>
-    /// Бронь продлевается до <paramref name="nextCheckAt"/>; <paramref name="savesDueOffer"/> — сначала сохраняется
-    /// наступившее предложение продления.
-    /// </summary>
-    public static BookingDecision Extend(Guid bookingId, DateTimeOffset nextCheckAt, bool savesDueOffer = false) =>
-        new(BookingRuleOutcome.Extend, bookingId, null, nextCheckAt, null, null, savesDueOffer);
+    /// <summary>Бронь продлевается до <paramref name="nextCheckAt"/>.</summary>
+    public static BookingDecision Extend(Guid bookingId, DateTimeOffset nextCheckAt) =>
+        new(BookingRuleOutcome.Extend, bookingId, null, nextCheckAt, null, null);
 
     /// <summary>Бронь отменяется по причине <paramref name="reason"/>.</summary>
     public static BookingDecision Cancel(Guid bookingId, BookingEndReason reason) =>
@@ -182,4 +179,8 @@ public sealed class BookingDecision
     /// <summary>Ничего менять не нужно.</summary>
     public static BookingDecision NoChange(Guid bookingId) =>
         new(BookingRuleOutcome.NoChange, bookingId, null, null, null, null);
+
+    /// <summary>То же решение, перед которым нужно сохранить наступившее предложение продления.</summary>
+    internal BookingDecision SavingDueOffer() =>
+        new(Outcome, BookingId, SpotId, NextCheckAt, Rejection, EndReason, savesDueOffer: true);
 }
