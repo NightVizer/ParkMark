@@ -162,7 +162,7 @@ internal sealed class PushDelivery(
             return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Skipped);
         }
 
-        if (await AnyStillRecipientsAsync(notification.UserId, summary.Delivered, ct))
+        if (await AnyDeliveryCountsAsync(notification.UserId, summary.Delivered, ct))
         {
             notification.MarkSent(scope.Now);
         }
@@ -195,15 +195,14 @@ internal sealed class PushDelivery(
     /// Подписка, за время отправки перешедшая к другому пользователю или получившая новые ключи, push со старыми ключами
     /// не расшифрует: такая попытка — неудача, и её повторит обычный повтор доставки (Р6 п.2).
     /// </summary>
-    private async Task<bool> AnyStillRecipientsAsync(
+    private async Task<bool> AnyDeliveryCountsAsync(
         Guid recipientId,
         IReadOnlyList<SentTarget> delivered,
         CancellationToken ct)
     {
         foreach (var target in delivered)
         {
-            var subscription = await subscriptions.GetByIdAsync(target.SubscriptionId, ct);
-            if (subscription is not null && subscription.UserId == recipientId && subscription.Auth == target.Auth)
+            if (await FindUnchangedAsync(recipientId, target, ct) is not null)
                 return true;
         }
 
@@ -222,13 +221,22 @@ internal sealed class PushDelivery(
     {
         foreach (var target in invalid)
         {
-            var subscription = await subscriptions.GetByIdAsync(target.SubscriptionId, ct);
-            if (subscription is not null
-                && subscription.UserId == recipientId
-                && subscription.Auth == target.Auth
-                && subscription.RevokedAt is null)
+            var subscription = await FindUnchangedAsync(recipientId, target, ct);
+            if (subscription is { RevokedAt: null })
                 subscription.Revoke(at);
         }
+    }
+
+    /// <summary>
+    /// Подписка, на которую ушёл push, если она и сейчас принадлежит получателю с тем же ключом auth; иначе
+    /// <see langword="null"/>.
+    /// </summary>
+    private async Task<PushSubscription?> FindUnchangedAsync(Guid recipientId, SentTarget target, CancellationToken ct)
+    {
+        var subscription = await subscriptions.GetByIdAsync(target.SubscriptionId, ct);
+        return subscription is not null && subscription.UserId == recipientId && subscription.Auth == target.Auth
+            ? subscription
+            : null;
     }
 
     private async Task<Notification> FindAsync(Guid notificationId, CancellationToken ct) =>

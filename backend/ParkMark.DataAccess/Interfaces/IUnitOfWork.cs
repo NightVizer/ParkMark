@@ -11,8 +11,8 @@ public interface IUnitOfWork
     Task BeginAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Сохраняет изменения и фиксирует транзакцию. Метки отслеживаемых мест сохраняются вместе с ними: связи
-    /// <c>parking_spot_tag</c> приводятся к меткам модели места.
+    /// Сохраняет изменения и фиксирует транзакцию. Вместе с ними сохраняются правки меток мест: у нового места — все его
+    /// метки, у прочитанного в транзакции — только снятые и добавленные с момента чтения.
     /// </summary>
     Task<CommitResult> CommitAsync(CancellationToken cancellationToken = default);
 

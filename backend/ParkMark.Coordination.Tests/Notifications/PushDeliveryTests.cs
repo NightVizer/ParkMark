@@ -312,11 +312,7 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
         var user = await _host.RegisterAsync("EMP001");
         var other = await _host.RegisterAsync("EMP002");
         var endpoint = await _host.AddPushSubscriptionAsync(user.Id);
-        _host.Pushes.OnSend = async _ =>
-        {
-            _host.Pushes.OnSend = null;
-            Assert.Equal(ScenarioOutcome.Succeeded, (await _host.SubscribeAsync(other.Id, endpoint, auth: "other-auth")).Outcome);
-        };
+        SubscribeDuringFirstSend(other.Id, endpoint, auth: "other-auth");
 
         await _host.OfferExtensionAsync(user.Id);
 
@@ -337,11 +333,7 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
     {
         var user = await _host.RegisterAsync("EMP001");
         var endpoint = await _host.AddPushSubscriptionAsync(user.Id);
-        _host.Pushes.OnSend = async _ =>
-        {
-            _host.Pushes.OnSend = null;
-            Assert.Equal(ScenarioOutcome.Succeeded, (await _host.SubscribeAsync(user.Id, endpoint, auth: "new-auth")).Outcome);
-        };
+        SubscribeDuringFirstSend(user.Id, endpoint, auth: "new-auth");
 
         await _host.OfferExtensionAsync(user.Id);
 
@@ -361,11 +353,7 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
     {
         var user = await _host.RegisterAsync("EMP001");
         var endpoint = await _host.AddPushSubscriptionAsync(user.Id);
-        _host.Pushes.OnSend = async _ =>
-        {
-            _host.Pushes.OnSend = null;
-            Assert.Equal(ScenarioOutcome.Succeeded, (await _host.SubscribeAsync(user.Id, endpoint)).Outcome);
-        };
+        SubscribeDuringFirstSend(user.Id, endpoint, TestNotificationActions.Auth);
 
         await _host.OfferExtensionAsync(user.Id);
 
@@ -395,4 +383,16 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
         Assert.NotNull(notification.ReadAt);
         Assert.Equal(NotificationStatus.Read, notification.Status);
     }
+
+    /// <summary>
+    /// Пока уходит первый push, подписывает устройство <paramref name="endpoint"/> на пользователя
+    /// <paramref name="userId"/> с ключом <paramref name="auth"/>: адрес доставки меняет владельца или ключи во время
+    /// отправки.
+    /// </summary>
+    private void SubscribeDuringFirstSend(Guid userId, string endpoint, string auth) =>
+        _host.Pushes.OnSend = async _ =>
+        {
+            _host.Pushes.OnSend = null;
+            Assert.Equal(ScenarioOutcome.Succeeded, (await _host.SubscribeAsync(userId, endpoint, auth: auth)).Outcome);
+        };
 }

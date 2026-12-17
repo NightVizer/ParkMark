@@ -180,7 +180,7 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
 
     /// <summary>
     /// Место с меткой, добавленное на новом этаже к уже сохранённой парковке, показано на карте со своей меткой и не
-    /// подходит сотруднику без метки «инвалидность» (ВР11).
+    /// подходит сотруднику без метки инвалидности (ВР11).
     /// </summary>
     [Fact]
     public async Task SpotAddedAfterParkingCreationShowsItsTags()

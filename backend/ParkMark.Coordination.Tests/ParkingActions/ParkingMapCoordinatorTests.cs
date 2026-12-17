@@ -6,6 +6,7 @@ using ParkMark.Coordination.Tests.Infrastructure;
 using ParkMark.DataAccess;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.DataAccess.Mappings;
+using ParkMark.DataAccess.Transactions;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
 
@@ -88,7 +89,7 @@ public sealed class ParkingMapCoordinatorTests(PostgresDatabase database)
 
     /// <summary>
     /// Проверяет (ВР11), что место с метками, добавленное на этаже к уже сохранённой парковке, после перечитывания
-    /// несёт свои метки: карта их показывает, и место не подходит сотруднику без метки «инвалидность».
+    /// несёт свои метки: карта их показывает, и место не подходит сотруднику без метки инвалидности.
     /// </summary>
     [Fact]
     public async Task SpotAddedToSavedParkingKeepsItsTags()
@@ -134,6 +135,70 @@ public sealed class ParkingMapCoordinatorTests(PostgresDatabase database)
             new[] { LookupMapping.SpotTagId(SpotTag.ElectricVehicleCharging) },
             reread.Properties.Select(property => property.Id));
         Assert.True(reread.AvailableForMe);
+    }
+
+    /// <summary>
+    /// Проверяет (ВР11), что транзакция, которая только прочитала место, при фиксации не возвращает метку, снятую
+    /// параллельной транзакцией: записывается только своя правка меток, а не всё прочитанное.
+    /// </summary>
+    [Fact]
+    public async Task TagRemovedConcurrentlyIsNotRestoredByTransactionThatOnlyReadTheSpot()
+    {
+        var spot = new ParkingSpot("A1", [SpotTag.Invalid]);
+        await using var host = await CoordinationTestHost.StartAsync(database, initialSpots: [spot]);
+        var user = await host.RegisterAsync("EMP001");
+        await using var reader = host.CreateScope();
+        var unitOfWork = reader.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await unitOfWork.BeginAsync();
+        await reader.ServiceProvider.GetRequiredService<IParkingRepository>().GetByIdAsync(host.ParkingId);
+
+        await host.SeedAsync(async services =>
+            (await services.GetRequiredService<IParkingRepository>().GetParkingSpotByIdAsync(spot.Id))!
+                .RemoveTag(SpotTag.Invalid));
+        var commit = await unitOfWork.CommitAsync();
+
+        Assert.Equal(CommitResult.Succeeded, commit);
+        Assert.Empty((await host.GetSpotAsync(user.Id, spot.Id)).Properties);
+    }
+
+    /// <summary>
+    /// Проверяет (ВР11), что повторное чтение места в той же транзакции не отменяет ещё не сохранённую правку его
+    /// меток: снятая метка после фиксации отсутствует.
+    /// </summary>
+    [Fact]
+    public async Task RereadingSpotInSameTransactionKeepsUnsavedTagChange()
+    {
+        var spot = new ParkingSpot("A1", [SpotTag.Invalid]);
+        await using var host = await CoordinationTestHost.StartAsync(database, initialSpots: [spot]);
+        var user = await host.RegisterAsync("EMP001");
+
+        await host.SeedAsync(async services =>
+        {
+            var parkings = services.GetRequiredService<IParkingRepository>();
+            (await parkings.GetParkingSpotByIdAsync(spot.Id))!.RemoveTag(SpotTag.Invalid);
+            await parkings.GetByIdAsync(host.ParkingId);
+        });
+
+        Assert.Empty((await host.GetSpotAsync(user.Id, spot.Id)).Properties);
+    }
+
+    /// <summary>
+    /// Проверяет (ВР11), что сценарий над местом с меткой — «Занял» — сохраняет место, не трогая его меток.
+    /// </summary>
+    [Fact]
+    public async Task OccupyingTaggedSpotKeepsItsTags()
+    {
+        var spot = new ParkingSpot("A1", [SpotTag.ElectricVehicleCharging]);
+        await using var host = await CoordinationTestHost.StartAsync(database, initialSpots: [spot]);
+        var user = await host.RegisterAsync("EMP001");
+
+        await host.OccupyAsync(user.Id, spot.Id);
+
+        var occupied = await host.GetSpotAsync(user.Id, spot.Id);
+        Assert.Equal(SpotStatus.Occupied, occupied.Status);
+        Assert.Equal(
+            new[] { LookupMapping.SpotTagId(SpotTag.ElectricVehicleCharging) },
+            occupied.Properties.Select(property => property.Id));
     }
 
     /// <summary>
