@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
 using ParkMark.Coordination;
+using Microsoft.AspNetCore.Mvc;
 using ParkMark.Coordination.Accounts;
+using ParkMark.Input.Api.OpenApi;
+using ParkMark.Input.Api.Results;
 using ParkMark.Input.Tests.Infrastructure;
 
 namespace ParkMark.Input.Tests.Http;
@@ -61,6 +64,37 @@ public sealed class ErrorCatalogTests(ContractApplication application) : IClassF
 
         Assert.Equal(declared, covered);
     }
+
+    /// <summary>
+    /// Статическая проверка: каждый код, объявленный у операции в <c>[ApiErrors]</c>, есть в каталоге и объявлен под тем
+    /// статусом, который каталог отдаёт на самом деле. Документ OpenAPI не расходится с ответами.
+    /// </summary>
+    [Fact]
+    public void DeclaredOperationErrorsMatchTheCatalog()
+    {
+        var mismatches = DeclaredErrors()
+            .Where(declared => !ContractOnlyCodes.Contains(declared.Code))
+            .Where(declared => !ApiErrorCatalog.TryGet(declared.Code, out var entry) || entry.Status != declared.Status)
+            .Select(declared => $"{declared.Operation}: {declared.Status} {declared.Code}")
+            .ToArray();
+
+        Assert.Empty(mismatches);
+    }
+
+    /// <summary>
+    /// Коды, объявленные в контракте с исходного эталона, которые координация не возвращает: у них нет строки в
+    /// каталоге, а убрать их из документа — изменение API. <c>booking_active</c> у «Занял»: при действующей брони «Занял»
+    /// отменяет её, а не отказывает (решение 26 координации от 12.12.2026; код из документа ещё не убран).
+    /// </summary>
+    private static readonly HashSet<string> ContractOnlyCodes = new(StringComparer.Ordinal) { "booking_active" };
+
+    private static IEnumerable<(string Operation, int Status, string Code)> DeclaredErrors() =>
+        typeof(ApiErrorCatalog).Assembly.GetTypes()
+            .Where(type => typeof(ControllerBase).IsAssignableFrom(type))
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .SelectMany(method => method.GetCustomAttributes<ApiErrorsAttribute>()
+                .SelectMany(errors => errors.Codes.Select(code =>
+                    ($"{method.DeclaringType!.Name}.{method.Name}", errors.StatusCode, code))));
 
     /// <summary>Отказ сценария с кодом приходит клиенту ApiProblem со статусом из каталога и тем же кодом.</summary>
     [Theory]

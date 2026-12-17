@@ -188,15 +188,18 @@ public sealed class ValidationTests(ContractApplication application) : IClassFix
     /// Новый пароль из одних пробелов отклоняется по полю <c>newPassword</c> до координации; введённые значения в
     /// ответ не попадают.
     /// </summary>
-    [Fact]
-    public async Task BlankNewPasswordIsRejectedBeforeCoordination()
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(" \\t\\n ")]
+    public async Task BlankNewPasswordIsRejectedBeforeCoordination(string newPassword)
     {
         var (app, fake) = application.WithFake<IAccountCoordinator>((_, _) => throw new InvalidOperationException());
         await using (app)
         {
             using var client = app.CreateAuthorizedClient();
             using var content = new StringContent(
-                $$"""{"currentPassword":"{{SecretValue}}","newPassword":"   ","refreshToken":"token"}""",
+                $$"""{"currentPassword":"{{SecretValue}}","newPassword":"{{newPassword}}","refreshToken":"token"}""",
                 Encoding.UTF8,
                 "application/json");
 

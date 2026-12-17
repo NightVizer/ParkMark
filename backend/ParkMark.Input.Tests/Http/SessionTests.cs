@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ParkMark.Coordination;
@@ -387,19 +386,8 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
     /// <summary>Подделка: в полезной нагрузке роль заменена на Admin, подпись осталась от исходного токена.</summary>
     private static string WithAdminRole(string token)
     {
-        var parts = token.Split('.');
-        var payload = JsonNode.Parse(Base64UrlDecode(parts[1]))!.AsObject();
+        var payload = TestAccessTokens.ReadPayload(token);
         payload["role"] = "Admin";
-        parts[1] = Base64UrlEncode(Encoding.UTF8.GetBytes(payload.ToJsonString()));
-        return string.Join('.', parts);
+        return TestAccessTokens.WithPayload(token, payload);
     }
-
-    private static byte[] Base64UrlDecode(string value)
-    {
-        var base64 = value.Replace('-', '+').Replace('_', '/');
-        return Convert.FromBase64String(base64.PadRight(base64.Length + ((4 - (base64.Length % 4)) % 4), '='));
-    }
-
-    private static string Base64UrlEncode(byte[] value) =>
-        Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

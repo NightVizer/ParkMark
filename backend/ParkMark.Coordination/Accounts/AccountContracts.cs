@@ -30,6 +30,8 @@ public sealed record UserSummaryView(
     UserRole Role,
     IReadOnlyList<UserTag> Tags);
 
-/// <summary>Пользователь сеанса после ротации refresh-токена: для новой пары токенов.</summary>
-/// <param name="Role">Роль, актуальная в БД на момент ротации.</param>
+/// <summary>
+/// Пользователь сеанса после ротации refresh-токена или смены пароля: для нового access-токена.
+/// </summary>
+/// <param name="Role">Роль, актуальная в БД на момент сценария.</param>
 public sealed record SessionUserView(Guid UserId, UserRole Role);

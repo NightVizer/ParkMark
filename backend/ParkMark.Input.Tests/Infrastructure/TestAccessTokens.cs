@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using ParkMark.Input.Security;
@@ -21,5 +23,22 @@ public static class TestAccessTokens
         var token = application.Services.GetRequiredService<IAccessTokenIssuer>().Issue(userId ?? Guid.NewGuid(), role);
         client.DefaultRequestHeaders.Authorization = new("Bearer", token.Value);
         return client;
+    }
+
+    /// <summary>Полезная нагрузка access-токена (JWT) без проверки подписи.</summary>
+    public static JsonObject ReadPayload(string token)
+    {
+        var part = token.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        part = part.PadRight(part.Length + ((4 - (part.Length % 4)) % 4), '=');
+        return JsonNode.Parse(Convert.FromBase64String(part))!.AsObject();
+    }
+
+    /// <summary>Тот же токен с подменённой полезной нагрузкой; подпись остаётся от исходного, поэтому он поддельный.</summary>
+    public static string WithPayload(string token, JsonObject payload)
+    {
+        var parts = token.Split('.');
+        parts[1] = Convert.ToBase64String(Encoding.UTF8.GetBytes(payload.ToJsonString()))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return string.Join('.', parts);
     }
 }

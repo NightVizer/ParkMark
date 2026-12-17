@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.Input.Security;
@@ -93,10 +92,10 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
     /// токеном <c>Employee</c> — <c>Admin</c> и сразу проходит политику администратора.
     /// </summary>
     [Theory]
-    [InlineData("EMP010", UserRole.Admin, "Employee", HttpStatusCode.Forbidden)]
-    [InlineData("ADM001", UserRole.Employee, "Admin", HttpStatusCode.OK)]
+    [InlineData("EMP010", UserRole.Admin, UserRole.Employee, HttpStatusCode.Forbidden)]
+    [InlineData("ADM001", UserRole.Employee, UserRole.Admin, HttpStatusCode.OK)]
     public async Task PasswordChangeIssuesRoleFromDatabase(
-        string employeeId, UserRole roleInOldToken, string expectedRole, HttpStatusCode adminStatus)
+        string employeeId, UserRole roleInOldToken, UserRole expectedRole, HttpStatusCode adminStatus)
     {
         using var client = App.CreateClient();
         var auth = await client.RegisterAsync(employeeId);
@@ -110,20 +109,19 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         });
 
         var newToken = (await response.ReadJsonAsync(HttpStatusCode.OK))["accessToken"]!.GetValue<string>();
-        Assert.Equal(expectedRole, RoleClaim(newToken));
+        Assert.Equal(expectedRole.ToString(), TestAccessTokens.ReadPayload(newToken)["role"]!.GetValue<string>());
         using var admin = await client.SendWithTokenAsync(HttpMethod.Post, "/api/v1/admin/users/search", newToken, new { search = "EMP" });
         Assert.Equal(adminStatus, admin.StatusCode);
     }
 
     /// <summary>
     /// Новый пароль из одних пробелов — <c>400 validation_failed</c> с полем <c>newPassword</c>; пароль не меняется.
+    /// Что координация не вызывается и какие значения пустые, проверяет <see cref="ValidationTests"/>.
     /// </summary>
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData(" \t\n ")]
-    public async Task BlankNewPasswordIsReportedByField(string newPassword)
+    [Fact]
+    public async Task BlankNewPasswordIsReportedByFieldAndKeepsPassword()
     {
+        const string newPassword = " \t ";
         using var client = App.CreateClient();
         var auth = await client.RegisterAsync("EMP011");
 
@@ -266,14 +264,6 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         await ApiProblemAssert.ReadAsync(set, HttpStatusCode.Conflict, "active_state");
         await ApiProblemAssert.ReadAsync(removed, HttpStatusCode.Conflict, "active_state");
         Assert.Equal(["Disability"], await ProfileTagsAsync(client, token));
-    }
-
-    /// <summary>Роль из полезной нагрузки access-токена.</summary>
-    private static string RoleClaim(string token)
-    {
-        var payload = token.Split('.')[1].Replace('-', '+').Replace('_', '/');
-        payload = payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=');
-        return JsonNode.Parse(Convert.FromBase64String(payload))!["role"]!.GetValue<string>();
     }
 
     private static async Task<string[]> ProfileTagsAsync(HttpClient client, string token)
