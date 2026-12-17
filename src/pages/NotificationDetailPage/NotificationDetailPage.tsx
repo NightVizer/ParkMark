@@ -1,23 +1,18 @@
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { Button } from '@/UI/Button/Button'
 import { ApiError, apiErrorMessage } from '@/api/client'
 import { formatNotificationDate } from '@/entities/notification'
+import { useBack } from '@/hooks/useBack'
 import { useNotification } from '@/hooks/useNotifications'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import styles from './NotificationDetailPage.module.scss'
 
 export function NotificationDetailPage() {
   const { notificationId = '' } = useParams()
-  const navigate = useNavigate()
-  const location = useLocation()
+  const backToList = useBack('/notifications')
   const { query, readFailed, retryRead } = useNotification(notificationId)
   const notification = query.data
   const notFound = query.error instanceof ApiError && query.error.status === 404
-
-  function backToList() {
-    if (location.state?.fromList) void navigate(-1)
-    else void navigate('/notifications', { replace: true })
-  }
 
   return (
     <main className={styles.page}>

@@ -38,7 +38,7 @@ export default function App() {
         </Button>
       </main>
     )
-  const entry = session ? <Navigate to="/profile" replace /> : <LoginPage />
+  const entry = session ? <Navigate to="/parking" replace /> : <LoginPage />
   return (
     <BrowserRouter>
       <Routes>

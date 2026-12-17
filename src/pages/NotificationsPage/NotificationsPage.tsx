@@ -1,24 +1,17 @@
-import { useLocation, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { NotificationCard } from '@/components/NotificationCard/NotificationCard'
 import { apiErrorMessage } from '@/api/client'
 import { Button } from '@/UI/Button/Button'
+import { useBack } from '@/hooks/useBack'
 import { useNotifications } from '@/hooks/useNotifications'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import styles from './NotificationsPage.module.scss'
 
 export function NotificationsPage() {
   const navigate = useNavigate()
-  const location = useLocation()
+  const handleBack = useBack('/parking')
   const query = useNotifications()
   const notifications = query.data?.pages.flatMap((page) => page.items) ?? []
-
-  function handleBack() {
-    if (location.key === 'default') {
-      void navigate('/parking', { replace: true })
-    } else {
-      void navigate(-1)
-    }
-  }
 
   return (
     <main className={styles.page}>
@@ -32,7 +25,7 @@ export function NotificationsPage() {
               notification={notification}
               onOpen={() =>
                 void navigate(`/notifications/${encodeURIComponent(notification.id)}`, {
-                  state: { fromList: true },
+                  state: { canGoBack: true },
                 })
               }
             />

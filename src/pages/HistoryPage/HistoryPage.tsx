@@ -1,4 +1,3 @@
-import { useNavigate } from 'react-router'
 import { Button } from '@/UI/Button/Button'
 import { ApiError } from '@/api/client'
 import { HistoryEmptyState } from '@/components/HistoryEmptyState/HistoryEmptyState'
@@ -6,11 +5,12 @@ import { HistoryError } from '@/components/HistoryError/HistoryError'
 import { HistoryEventCard } from '@/components/HistoryEventCard/HistoryEventCard'
 import { HistoryFilters } from '@/components/HistoryFilters/HistoryFilters'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { useBack } from '@/hooks/useBack'
 import { useHistoryList } from '@/hooks/useHistory'
 import styles from './HistoryPage.module.scss'
 
 export function HistoryPage() {
-  const navigate = useNavigate()
+  const handleBack = useBack('/profile')
   const { filters, setFilters, query, waiting, valid } = useHistoryList()
   const events = query.data?.pages.flatMap((page) => page.items) ?? []
   const forbidden = query.error instanceof ApiError && query.error.status === 403
@@ -22,7 +22,7 @@ export function HistoryPage() {
 
   return (
     <>
-      <PageHeader title="История действий" onBack={() => void navigate('/profile')} />
+      <PageHeader title="История действий" onBack={handleBack} />
       <p className={styles.description}>Изменения брони, назначений и статусов мест</p>
       <HistoryFilters filters={filters} onChange={setFilters} />
 

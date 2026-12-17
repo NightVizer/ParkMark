@@ -1,20 +1,15 @@
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { Button } from '@/UI/Button/Button'
 import { HistoryError } from '@/components/HistoryError/HistoryError'
 import { HistoryEventDetails } from '@/components/HistoryEventDetails/HistoryEventDetails'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { useBack } from '@/hooks/useBack'
 import { useHistoryEvent } from '@/hooks/useHistory'
 
 export function HistoryEventPage() {
   const { eventId = '' } = useParams()
-  const navigate = useNavigate()
-  const location = useLocation()
+  const backToHistory = useBack('/history')
   const query = useHistoryEvent(eventId)
-
-  function backToHistory() {
-    if (location.state?.fromHistory) void navigate(-1)
-    else void navigate('/history', { replace: true })
-  }
 
   return (
     <>
