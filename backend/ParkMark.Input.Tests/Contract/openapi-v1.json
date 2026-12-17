@@ -320,8 +320,18 @@
               }
             }
           },
+          "400": {
+            "description": "\u0060user_not_found\u0060, \u0060validation_failed\u0060",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "\u0060conflict_not_found\u0060, \u0060user_not_found\u0060",
+            "description": "\u0060conflict_not_found\u0060",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -332,16 +342,6 @@
           },
           "409": {
             "description": "\u0060conflict_already_resolved\u0060, \u0060spot_not_allowed\u0060, \u0060transition_not_allowed\u0060",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiProblem"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "\u0060validation_failed\u0060",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -911,8 +911,18 @@
               }
             }
           },
+          "400": {
+            "description": "\u0060user_not_found\u0060, \u0060validation_failed\u0060",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "\u0060spot_not_found\u0060, \u0060user_not_found\u0060",
+            "description": "\u0060spot_not_found\u0060",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -923,16 +933,6 @@
           },
           "409": {
             "description": "\u0060spot_not_allowed\u0060, \u0060transition_not_allowed\u0060",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiProblem"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "\u0060validation_failed\u0060",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1152,8 +1152,8 @@
           "204": {
             "description": "No Content"
           },
-          "404": {
-            "description": "\u0060employee_not_found\u0060",
+          "400": {
+            "description": "\u0060employee_not_found\u0060, \u0060validation_failed\u0060",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1174,16 +1174,6 @@
           },
           "429": {
             "description": "\u0060too_many_requests\u0060",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiProblem"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "\u0060validation_failed\u0060",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1233,8 +1223,8 @@
               }
             }
           },
-          "404": {
-            "description": "\u0060employee_not_found\u0060",
+          "400": {
+            "description": "\u0060employee_not_found\u0060, \u0060validation_failed\u0060",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1245,16 +1235,6 @@
           },
           "409": {
             "description": "\u0060employee_already_registered\u0060, \u0060login_taken\u0060",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiProblem"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "\u0060validation_failed\u0060",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {

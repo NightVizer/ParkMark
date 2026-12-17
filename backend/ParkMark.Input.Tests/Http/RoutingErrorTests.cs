@@ -39,19 +39,21 @@ public sealed class RoutingErrorTests(ContractApplication application) : IClassF
         Assert.Contains("POST", response.Content.Headers.Allow);
     }
 
-    /// <summary>Отказ операции с её собственным <c>404</c> не подменяется ошибкой маршрута.</summary>
+    /// <summary>
+    /// Отказ операции с её собственным <c>404</c> — объекта из пути нет — не подменяется ошибкой маршрута.
+    /// </summary>
     [Fact]
     public async Task OperationNotFoundKeepsItsOwnCode()
     {
-        var (app, _) = application.WithFake<ParkMark.Coordination.Accounts.IAccountCoordinator>(
-            (_, _) => Task.FromResult(ParkMark.Coordination.ScenarioResult.Fail("employee_not_found")));
+        var (app, _) = application.WithFake<ParkMark.Coordination.Notifications.INotificationCoordinator>(
+            (_, _) => Task.FromResult(ParkMark.Coordination.ScenarioResult.Fail("notification_not_found")));
         await using (app)
         {
-            using var client = app.CreateClient();
+            using var client = app.CreateAuthorizedClient();
 
-            using var response = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "NOBODY" });
+            using var response = await client.PostAsync($"/api/v1/notifications/{Guid.NewGuid()}/read", content: null);
 
-            await ApiProblemAssert.ReadAsync(response, HttpStatusCode.NotFound, "employee_not_found");
+            await ApiProblemAssert.ReadAsync(response, HttpStatusCode.NotFound, "notification_not_found");
         }
     }
 

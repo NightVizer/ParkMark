@@ -29,7 +29,7 @@ public sealed class AuthController(
     [EndpointDescription("ID должен быть в списке сотрудников, заданном в коде.")]
     [Consumes("application/json")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ApiErrors(StatusCodes.Status404NotFound, "employee_not_found")]
+    [ApiErrors(StatusCodes.Status400BadRequest, "employee_not_found")]
     [ApiErrors(StatusCodes.Status409Conflict, "employee_already_registered")]
     [ApiErrors(StatusCodes.Status429TooManyRequests, "too_many_requests")]
     public async Task<IActionResult> Identify([FromBody] IdentifyRequest request, CancellationToken ct) =>
@@ -43,7 +43,7 @@ public sealed class AuthController(
     [EndpointDescription("Пользователь сам вводит ФИО и пароль. В ответе профиль и пара токенов, login по умолчанию равен employeeId.")]
     [Consumes("application/json")]
     [ProducesResponseType<AuthResponse>(StatusCodes.Status201Created, "application/json")]
-    [ApiErrors(StatusCodes.Status404NotFound, "employee_not_found")]
+    [ApiErrors(StatusCodes.Status400BadRequest, "employee_not_found")]
     [ApiErrors(StatusCodes.Status409Conflict, "employee_already_registered", "login_taken")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct) =>
         await SignInAsync(

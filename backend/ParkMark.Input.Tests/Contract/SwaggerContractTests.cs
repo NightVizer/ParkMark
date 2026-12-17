@@ -146,6 +146,28 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Contains($"`{code}`", response.GetProperty("description").GetString());
     }
 
+    /// <summary>
+    /// <c>404</c> — только объект, ID которого стоит в пути: не найденный ID сотрудника или получатель из тела
+    /// объявлены под <c>400</c>, а не под <c>404</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("/api/v1/auth/identify", "employee_not_found")]
+    [InlineData("/api/v1/auth/register", "employee_not_found")]
+    [InlineData("/api/v1/admin/spots/{spotId}/assign", "user_not_found")]
+    [InlineData("/api/v1/admin/conflicts/{historyId}/resolve", "user_not_found")]
+    public async Task ValueFromBodyThatIsNotFoundIsDeclaredAsBadRequest(string path, string code)
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+        var responses = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty("post")
+            .GetProperty("responses");
+
+        Assert.Contains($"`{code}`", responses.GetProperty("400").GetProperty("description").GetString());
+        Assert.False(
+            responses.TryGetProperty("404", out var notFound) &&
+            notFound.GetProperty("description").GetString()!.Contains($"`{code}`"));
+    }
+
     /// <summary>Роль и метки профиля — строковые перечисления с именами значений модели.</summary>
     [Fact]
     public async Task ProfileRoleAndTagsAreStringEnums()
@@ -381,7 +403,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
     /// <summary>Разрешение конфликта объявляет коды, которые координация возвращает при исправлении места.</summary>
     [Theory]
     [InlineData("404", "conflict_not_found")]
-    [InlineData("404", "user_not_found")]
+    [InlineData("400", "user_not_found")]
     [InlineData("409", "conflict_already_resolved")]
     [InlineData("409", "transition_not_allowed")]
     [InlineData("409", "spot_not_allowed")]

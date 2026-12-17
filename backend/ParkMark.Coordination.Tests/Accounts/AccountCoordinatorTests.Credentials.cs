@@ -1,5 +1,6 @@
 using ParkMark.Coordination.Accounts;
 using ParkMark.Coordination.Tests.Infrastructure;
+using ParkMark.Models;
 
 namespace ParkMark.Coordination.Tests.Accounts;
 
@@ -20,6 +21,22 @@ public sealed partial class AccountCoordinatorTests
         Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
         Assert.Equal(ScenarioOutcome.Succeeded, (await LoginAsync("EMP001", NewPassword)).Outcome);
         Assert.Equal(CoordinationErrorCodes.InvalidCredentials, (await LoginAsync("EMP001", TestAccounts.Password)).Error?.Code);
+    }
+
+    /// <summary>
+    /// Проверяет, что смена пароля возвращает сотрудника с ролью из БД: по ней входной слой выпускает новый
+    /// access-токен, а роль из токена запроса не продлевается.
+    /// </summary>
+    [Theory]
+    [InlineData("EMP001", UserRole.Employee)]
+    [InlineData("ADM001", UserRole.Admin)]
+    public async Task ChangingPasswordReturnsUserWithRoleFromDatabase(string employeeId, UserRole role)
+    {
+        var user = await _host.RegisterAsync(employeeId);
+
+        var result = await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "no-such-token");
+
+        Assert.Equal(new SessionUserView(user.Id, role), result.Data);
     }
 
     /// <summary>
@@ -189,9 +206,9 @@ public sealed partial class AccountCoordinatorTests
         Assert.Equal(CoordinationErrorCodes.LoginTaken, refused.Error?.Code);
     }
 
-    private Task<ScenarioResult> ChangePasswordAsync(
+    private Task<ScenarioResult<SessionUserView>> ChangePasswordAsync(
         Guid userId, string currentPassword, string newPassword, string keepRefreshToken) =>
-        _host.CallAsync<IAccountCoordinator, ScenarioResult>(accounts => accounts.ChangePasswordAsync(
+        _host.CallAsync<IAccountCoordinator, ScenarioResult<SessionUserView>>(accounts => accounts.ChangePasswordAsync(
             userId, currentPassword, newPassword, keepRefreshToken, CancellationToken.None));
 
     private Task<ScenarioResult> ChangeLoginAsync(Guid userId, string newLogin, string currentPassword) =>

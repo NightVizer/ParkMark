@@ -10,19 +10,22 @@ namespace ParkMark.Input.Tests.Http;
 /// <summary>Каталог «код → HTTP-статус»: каждый код отказа координации доходит до клиента со своим статусом.</summary>
 public sealed class ErrorCatalogTests(ContractApplication application) : IClassFixture<ContractApplication>
 {
-    /// <summary>Ожидаемый статус каждого кода отказа координации, как его обещает контракт.</summary>
+    /// <summary>
+    /// Ожидаемый статус каждого кода отказа координации, как его обещает контракт. <c>404</c> — только объект, ID
+    /// которого стоит в пути запроса; не найденное значение из тела или query — <c>400</c>.
+    /// </summary>
     public static TheoryData<string, HttpStatusCode> CoordinationCodes { get; } = new()
     {
         { CoordinationErrorCodes.ValidationFailed, HttpStatusCode.BadRequest },
         { CoordinationErrorCodes.WrongCurrentPassword, HttpStatusCode.BadRequest },
+        { CoordinationErrorCodes.EmployeeNotFound, HttpStatusCode.BadRequest },
+        { CoordinationErrorCodes.UserNotFound, HttpStatusCode.BadRequest },
         { CoordinationErrorCodes.Unauthenticated, HttpStatusCode.Unauthorized },
         { CoordinationErrorCodes.InvalidCredentials, HttpStatusCode.Unauthorized },
         { CoordinationErrorCodes.InvalidRefreshToken, HttpStatusCode.Unauthorized },
         { CoordinationErrorCodes.Forbidden, HttpStatusCode.Forbidden },
-        { CoordinationErrorCodes.EmployeeNotFound, HttpStatusCode.NotFound },
         { CoordinationErrorCodes.BookingNotFound, HttpStatusCode.NotFound },
         { CoordinationErrorCodes.SpotNotFound, HttpStatusCode.NotFound },
-        { CoordinationErrorCodes.UserNotFound, HttpStatusCode.NotFound },
         { CoordinationErrorCodes.ConflictNotFound, HttpStatusCode.NotFound },
         { CoordinationErrorCodes.NotificationNotFound, HttpStatusCode.NotFound },
         { CoordinationErrorCodes.HistoryNotFound, HttpStatusCode.NotFound },

@@ -67,7 +67,7 @@ public sealed class ScenarioLoggingTests(PostgresDatabase database)
         await host.CallAsync<ISessionCoordinator>(s => s.StoreRefreshTokenAsync(user.Id, tokens[0], CancellationToken.None));
         await host.CallAsync<ISessionCoordinator, ScenarioResult<SessionUserView>>(
             s => s.RotateRefreshTokenAsync(tokens[0], tokens[1], CancellationToken.None));
-        await host.CallAsync<IAccountCoordinator, ScenarioResult>(
+        await host.CallAsync<IAccountCoordinator, ScenarioResult<SessionUserView>>(
             a => a.ChangePasswordAsync(user.Id, Password, newPassword, tokens[1], CancellationToken.None));
         await host.CallAsync<IAccountCoordinator, ScenarioResult>(
             a => a.ChangeLoginAsync(user.Id, "lebedev7", newPassword, CancellationToken.None));

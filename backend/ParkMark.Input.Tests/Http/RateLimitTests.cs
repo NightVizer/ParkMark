@@ -19,11 +19,14 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
 {
     private const int Limit = 3;
 
-    /// <summary>Попытки сверх лимита отклоняются до сценария.</summary>
+    /// <summary>
+    /// Попытки сверх лимита отклоняются до сценария. Попытки в пределах лимита получают отказ сценария: у
+    /// «Проверить ID» неизвестный ID — <c>400 employee_not_found</c>.
+    /// </summary>
     [Theory]
-    [InlineData("/api/v1/auth/login", """{"login":"EMP001","password":"Wrong#Pass1"}""")]
-    [InlineData("/api/v1/auth/identify", """{"employeeId":"EMP001"}""")]
-    public async Task AttemptOverTheLimitIsTooManyRequests(string path, string body)
+    [InlineData("/api/v1/auth/login", """{"login":"EMP001","password":"Wrong#Pass1"}""", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/v1/auth/identify", """{"employeeId":"EMP001"}""", HttpStatusCode.BadRequest)]
+    public async Task AttemptOverTheLimitIsTooManyRequests(string path, string body, HttpStatusCode allowedStatus)
     {
         var (app, fake) = application.WithFake<IAccountCoordinator>(
             (method, _) => method.ReturnType == typeof(Task<ScenarioResult>)
@@ -37,7 +40,7 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
             for (var attempt = 0; attempt < Limit; attempt++)
             {
                 using var allowed = await PostAsync(client, path, body);
-                Assert.NotEqual(HttpStatusCode.TooManyRequests, allowed.StatusCode);
+                Assert.Equal(allowedStatus, allowed.StatusCode);
             }
 
             using var rejected = await PostAsync(client, path, body);
@@ -289,7 +292,7 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
     public async Task PasswordChangeIsLimitedPerUser()
     {
         var (app, fake) = application.WithFake<IAccountCoordinator>((_, _) =>
-            Task.FromResult(ScenarioResult.Fail(CoordinationErrorCodes.WrongCurrentPassword)));
+            Task.FromResult(ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.WrongCurrentPassword)));
         await using (app)
         await using (var limited = app.WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}")))
         {

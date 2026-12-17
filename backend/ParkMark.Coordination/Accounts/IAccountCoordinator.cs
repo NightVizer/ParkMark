@@ -23,8 +23,10 @@ public interface IAccountCoordinator
     /// <summary>
     /// Меняет пароль, подтверждённый текущим, и в той же транзакции отзывает все прочие refresh-токены пользователя.
     /// <paramref name="keepRefreshToken"/> — токен текущего сеанса; если он не найден или чужой, отзываются все.
+    /// Возвращает сотрудника с текущей ролью из БД: по ней выпускается новый access-токен, а не по роли из токена
+    /// запроса.
     /// </summary>
-    Task<ScenarioResult> ChangePasswordAsync(
+    Task<ScenarioResult<SessionUserView>> ChangePasswordAsync(
         Guid userId,
         string currentPassword,
         string newPassword,

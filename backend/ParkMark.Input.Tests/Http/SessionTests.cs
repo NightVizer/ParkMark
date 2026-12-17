@@ -75,6 +75,22 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
         await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Conflict, "employee_already_registered");
     }
 
+    /// <summary>
+    /// ID сотрудника из тела нет в списке — ошибка ввода <c>400 employee_not_found</c>, учётная запись не создаётся.
+    /// </summary>
+    [Fact]
+    public async Task RegistrationOfUnknownEmployeeIsBadRequest()
+    {
+        using var client = App.CreateClient();
+
+        using var response = await PostRegisterAsync(client, "NOBODY");
+
+        var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "employee_not_found");
+        Assert.Null(problem.Errors);
+        using var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { login = "NOBODY", password = TestSessions.Password });
+        await ApiProblemAssert.ReadAsync(login, HttpStatusCode.Unauthorized, "invalid_credentials");
+    }
+
     /// <summary>Вход по ID сотрудника — <c>200</c> с профилем и парой токенов.</summary>
     [Fact]
     public async Task LoginReturnsProfileAndTokenPair()

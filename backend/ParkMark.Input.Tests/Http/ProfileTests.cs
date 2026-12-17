@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using ParkMark.DataAccess.Interfaces;
+using ParkMark.Input.Security;
 using ParkMark.Input.Tests.Infrastructure;
+using ParkMark.Models;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.Input.Tests.Http;
@@ -82,6 +85,60 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         using var otherRefresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = other.RefreshToken() });
         Assert.Equal(HttpStatusCode.OK, otherRefresh.StatusCode);
         await client.LoginAsync("EMP002");
+    }
+
+    /// <summary>
+    /// Роль нового access-токена после смены пароля берётся из БД, а не из токена запроса: разжалованный
+    /// администратор с живым токеном <c>Admin</c> получает <c>Employee</c>, сотрудник, повышенный до администратора, с
+    /// токеном <c>Employee</c> — <c>Admin</c> и сразу проходит политику администратора.
+    /// </summary>
+    [Theory]
+    [InlineData("EMP010", UserRole.Admin, "Employee", HttpStatusCode.Forbidden)]
+    [InlineData("ADM001", UserRole.Employee, "Admin", HttpStatusCode.OK)]
+    public async Task PasswordChangeIssuesRoleFromDatabase(
+        string employeeId, UserRole roleInOldToken, string expectedRole, HttpStatusCode adminStatus)
+    {
+        using var client = App.CreateClient();
+        var auth = await client.RegisterAsync(employeeId);
+        var staleToken = App.Services.GetRequiredService<IAccessTokenIssuer>().Issue(auth.UserId(), roleInOldToken).Value;
+
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/password", staleToken, new
+        {
+            currentPassword = TestSessions.Password,
+            newPassword = NewPassword,
+            refreshToken = auth.RefreshToken()
+        });
+
+        var newToken = (await response.ReadJsonAsync(HttpStatusCode.OK))["accessToken"]!.GetValue<string>();
+        Assert.Equal(expectedRole, RoleClaim(newToken));
+        using var admin = await client.SendWithTokenAsync(HttpMethod.Post, "/api/v1/admin/users/search", newToken, new { search = "EMP" });
+        Assert.Equal(adminStatus, admin.StatusCode);
+    }
+
+    /// <summary>
+    /// Новый пароль из одних пробелов — <c>400 validation_failed</c> с полем <c>newPassword</c>; пароль не меняется.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(" \t\n ")]
+    public async Task BlankNewPasswordIsReportedByField(string newPassword)
+    {
+        using var client = App.CreateClient();
+        var auth = await client.RegisterAsync("EMP011");
+
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/password", auth.AccessToken(), new
+        {
+            currentPassword = TestSessions.Password,
+            newPassword,
+            refreshToken = auth.RefreshToken()
+        });
+
+        var text = await response.Content.ReadAsStringAsync();
+        var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "validation_failed");
+        Assert.Equal(["newPassword"], problem.Errors!.Keys);
+        Assert.DoesNotContain(TestSessions.Password, text);
+        await client.LoginAsync("EMP011");
     }
 
     /// <summary>Смена логина — <c>204</c>, после неё вход идёт по новому логину, и профиль показывает его.</summary>
@@ -209,6 +266,14 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         await ApiProblemAssert.ReadAsync(set, HttpStatusCode.Conflict, "active_state");
         await ApiProblemAssert.ReadAsync(removed, HttpStatusCode.Conflict, "active_state");
         Assert.Equal(["Disability"], await ProfileTagsAsync(client, token));
+    }
+
+    /// <summary>Роль из полезной нагрузки access-токена.</summary>
+    private static string RoleClaim(string token)
+    {
+        var payload = token.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        payload = payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=');
+        return JsonNode.Parse(Convert.FromBase64String(payload))!["role"]!.GetValue<string>();
     }
 
     private static async Task<string[]> ProfileTagsAsync(HttpClient client, string token)

@@ -8,7 +8,8 @@ internal sealed record ApiErrorDescriptor(int Status, string Title);
 
 /// <summary>
 /// Единственное место, где выбирается HTTP-статус отказа: таблица «код → статус, заголовок». Новый код отказа
-/// координации добавляется одной строкой. Коды, общие с координацией (<c>validation_failed</c>,
+/// координации добавляется одной строкой. <c>404</c> — только объект, ID которого стоит в пути запроса, и неизвестный
+/// маршрут; не найденное значение из тела или query — <c>400</c>. Коды, общие с координацией (<c>validation_failed</c>,
 /// <c>unauthenticated</c>, <c>forbidden</c>), входной слой берёт из <see cref="CoordinationErrorCodes"/>.
 /// </summary>
 internal static class ApiErrorCatalog
@@ -30,6 +31,8 @@ internal static class ApiErrorCatalog
         {
             [CoordinationErrorCodes.ValidationFailed] = new(StatusCodes.Status400BadRequest, "Проверьте введённые данные"),
             [CoordinationErrorCodes.WrongCurrentPassword] = new(StatusCodes.Status400BadRequest, "Текущий пароль неверен"),
+            [CoordinationErrorCodes.EmployeeNotFound] = new(StatusCodes.Status400BadRequest, "ID сотрудника не найден"),
+            [CoordinationErrorCodes.UserNotFound] = new(StatusCodes.Status400BadRequest, "Пользователь не найден"),
 
             [CoordinationErrorCodes.Unauthenticated] = new(StatusCodes.Status401Unauthorized, "Требуется вход"),
             [CoordinationErrorCodes.InvalidCredentials] = new(StatusCodes.Status401Unauthorized, "Неверный логин или пароль"),
@@ -38,10 +41,8 @@ internal static class ApiErrorCatalog
             [CoordinationErrorCodes.Forbidden] = new(StatusCodes.Status403Forbidden, "Недостаточно прав"),
 
             [RouteNotFound] = new(StatusCodes.Status404NotFound, "Адрес не найден"),
-            [CoordinationErrorCodes.EmployeeNotFound] = new(StatusCodes.Status404NotFound, "ID сотрудника не найден"),
             [CoordinationErrorCodes.BookingNotFound] = new(StatusCodes.Status404NotFound, "Бронь не найдена"),
             [CoordinationErrorCodes.SpotNotFound] = new(StatusCodes.Status404NotFound, "Место не найдено"),
-            [CoordinationErrorCodes.UserNotFound] = new(StatusCodes.Status404NotFound, "Пользователь не найден"),
             [CoordinationErrorCodes.ConflictNotFound] = new(StatusCodes.Status404NotFound, "Конфликт не найден"),
             [CoordinationErrorCodes.NotificationNotFound] = new(StatusCodes.Status404NotFound, "Уведомление не найдено"),
             [CoordinationErrorCodes.HistoryNotFound] = new(StatusCodes.Status404NotFound, "Запись истории не найдена"),

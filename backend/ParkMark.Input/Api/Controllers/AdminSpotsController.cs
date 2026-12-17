@@ -68,7 +68,8 @@ public sealed class AdminSpotsController(
     [EndpointDescription("Назначает место себе или сотруднику. При отсутствии targetUserId администратор назначает место себе. Причина обязательна (FR-34): без неё 400 validation_failed.")]
     [Consumes("application/json")]
     [ProducesResponseType<AdminSpotActionResponse>(StatusCodes.Status200OK, "application/json")]
-    [ApiErrors(StatusCodes.Status404NotFound, "spot_not_found", "user_not_found")]
+    [ApiErrors(StatusCodes.Status400BadRequest, "user_not_found")]
+    [ApiErrors(StatusCodes.Status404NotFound, "spot_not_found")]
     [ApiErrors(StatusCodes.Status409Conflict, "transition_not_allowed", "spot_not_allowed")]
     public async Task<IActionResult> Assign(
         [FromRoute] Guid spotId,
