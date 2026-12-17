@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess.Interfaces;
@@ -12,6 +13,7 @@ internal sealed class SessionCoordinator(
     IUserRepository users,
     RefreshTokenStore refreshTokens,
     PushSubscriptionStore pushSubscriptions,
+    IOptions<CoordinationOptions> options,
     IAppLogger<SessionCoordinator> log) : ISessionCoordinator
 {
     /// <inheritdoc />
@@ -33,9 +35,17 @@ internal sealed class SessionCoordinator(
             if (current is null)
                 return ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.InvalidRefreshToken);
 
-            if (current.RevokedAt is not null)
+            if (current.RevokedAt is { } revokedAt)
             {
-                if (current.ReplacedById is not null)
+                if (current.ReplacedById is not null && scope.Now - revokedAt <= options.Value.RefreshTokenReuseGrace)
+                {
+                    // Только что заменённый токен: оборванный ответ или вторая вкладка, а не кража. Отказ без отзыва
+                    // остальных токенов, новая пара из первой ротации продолжает работать.
+                    log.Log(LogSeverity.Info, new LogEntry(
+                        "sessions.replaced-token-reused-in-grace",
+                        "Повтор только что заменённого refresh-токена в окне терпимости: остальные токены не отозваны"));
+                }
+                else if (current.ReplacedById is not null)
                 {
                     // Заменённый токен предъявлен снова — его, скорее всего, украли: отзываем все токены пользователя
                     // и сохраняем отзыв вместе с отказом.
@@ -68,14 +78,17 @@ internal sealed class SessionCoordinator(
         }, ct);
 
     /// <inheritdoc />
-    public Task LogoutAsync(Guid userId, string refreshToken, string? pushEndpoint, CancellationToken ct) =>
+    public Task LogoutAsync(Guid? userId, string refreshToken, string? pushEndpoint, CancellationToken ct) =>
         runner.RunAsync("sessions.logout", async (scope, token) =>
         {
             var current = await refreshTokens.FindAsync(refreshToken, token);
-            if (current is not null && current.UserId == userId)
-                current.Revoke(scope.Now);
+            var owner = current?.UserId ?? userId;
+            if (owner is not { } ownerId || (userId is not null && userId != ownerId))
+                return ScenarioResult.Ok();
+
+            current?.Revoke(scope.Now);
             if (pushEndpoint is not null)
-                await pushSubscriptions.RevokeOwnAsync(userId, pushEndpoint, scope.Now, token);
+                await pushSubscriptions.RevokeOwnAsync(ownerId, pushEndpoint, scope.Now, token);
 
             return ScenarioResult.Ok();
         }, ct);

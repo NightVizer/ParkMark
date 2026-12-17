@@ -112,13 +112,13 @@ public sealed class SwaggerContractTests(ContractApplication application)
 
     /// <summary>
     /// Операции входа и сеанса подключены: ответа <c>501</c> нет; регистрация объявляет <c>409 login_taken</c>,
-    /// проверка ID — <c>429</c>; выход и профиль требуют access-токен, остальные — нет.
+    /// проверка ID — <c>429</c>; профиль требует access-токен, остальные — нет: выход работает и с истёкшим токеном.
     /// </summary>
     [Theory]
     [InlineData("/api/v1/auth/register", "post", false)]
     [InlineData("/api/v1/auth/login", "post", false)]
     [InlineData("/api/v1/auth/refresh", "post", false)]
-    [InlineData("/api/v1/auth/logout", "post", true)]
+    [InlineData("/api/v1/auth/logout", "post", false)]
     [InlineData("/api/v1/me", "get", true)]
     public async Task SessionOperationsAreConnected(string path, string method, bool secured)
     {

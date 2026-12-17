@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using ParkMark.Coordination;
 using ParkMark.Coordination.Accounts;
 using ParkMark.Input.Tests.Infrastructure;
@@ -68,6 +72,111 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
             await ApiProblemAssert.ReadAsync(rejected, HttpStatusCode.TooManyRequests, "too_many_requests");
             Assert.NotNull(rejected.Headers.RetryAfter?.Delta);
             Assert.Equal(Limit, fake.Calls.Count);
+        }
+    }
+
+    /// <summary>
+    /// Обмен refresh-токена считается по самому токену, а не по IP: обмены разных токенов с одного адреса не делят
+    /// лимит, а повторы одного токена сверх лимита — <c>429</c> с <c>Retry-After</c>.
+    /// </summary>
+    [Fact]
+    public async Task RefreshIsCountedPerRefreshTokenNotPerAddress()
+    {
+        var (app, fake) = application.WithFake<ISessionCoordinator>((_, _) =>
+            Task.FromResult(ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.InvalidRefreshToken)));
+        await using (app)
+        await using (var limited = app.WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}")))
+        {
+            using var client = limited.CreateClient();
+            for (var attempt = 0; attempt < Limit; attempt++)
+            {
+                using var allowed = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "first-device" });
+                await ApiProblemAssert.ReadAsync(allowed, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+            }
+
+            using var otherToken = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "second-device" });
+            using var sameToken = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "first-device" });
+
+            await ApiProblemAssert.ReadAsync(otherToken, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+            await ApiProblemAssert.ReadAsync(sameToken, HttpStatusCode.TooManyRequests, "too_many_requests");
+            Assert.NotNull(sameToken.Headers.RetryAfter?.Delta);
+            Assert.Equal(Limit + 1, fake.Calls.Count);
+        }
+    }
+
+    /// <summary>
+    /// Выход тоже под ограничением частоты <c>auth</c> и, как обмен, считается по refresh-токену: повторы сверх лимита —
+    /// <c>429</c>, сценарий не вызывается.
+    /// </summary>
+    [Fact]
+    public async Task LogoutOverTheLimitIsTooManyRequests()
+    {
+        var (app, fake) = application.WithFake<ISessionCoordinator>((_, _) => Task.CompletedTask);
+        await using (app)
+        await using (var limited = app.WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}")))
+        {
+            using var client = limited.CreateClient();
+            for (var attempt = 0; attempt < Limit; attempt++)
+            {
+                using var allowed = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = "device" });
+                Assert.Equal(HttpStatusCode.NoContent, allowed.StatusCode);
+            }
+
+            using var otherToken = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = "other-device" });
+            using var rejected = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = "device" });
+
+            Assert.Equal(HttpStatusCode.NoContent, otherToken.StatusCode);
+            await ApiProblemAssert.ReadAsync(rejected, HttpStatusCode.TooManyRequests, "too_many_requests");
+            Assert.NotNull(rejected.Headers.RetryAfter?.Delta);
+            Assert.Equal(Limit + 1, fake.Calls.Count);
+        }
+    }
+
+    /// <summary>
+    /// За доверенным прокси (адрес или сеть из настроек) лимит считается по адресу клиента из <c>X-Forwarded-For</c>:
+    /// исчерпавший попытки клиент получает <c>429</c>, а другой клиент за тем же прокси — нет.
+    /// </summary>
+    [Theory]
+    [InlineData("ForwardedHeaders:KnownProxies:0", ProxyAddress)]
+    [InlineData("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/24")]
+    public async Task BehindTrustedProxyClientAddressComesFromForwardedFor(string key, string value)
+    {
+        await using var limited = BehindProxy(builder => builder.UseSetting(key, value));
+
+        var statuses = await LoginStatusesAsync(limited, "203.0.113.1", "203.0.113.1", "203.0.113.1", "203.0.113.1", "203.0.113.2");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[Limit]);
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, statuses[Limit + 1]);
+    }
+
+    /// <summary>Без списка доверенных прокси подменённый <c>X-Forwarded-For</c> не меняет ключ лимита.</summary>
+    [Fact]
+    public async Task WithoutTrustedProxiesForwardedForIsIgnored()
+    {
+        await using var limited = BehindProxy(_ => { });
+
+        var statuses = await LoginStatusesAsync(limited, "203.0.113.1", "203.0.113.2", "203.0.113.3", "203.0.113.4");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[Limit]);
+    }
+
+    /// <summary>Длина окна читается из настройки «RateLimiting:Window»: <c>Retry-After</c> не длиннее окна.</summary>
+    [Fact]
+    public async Task WindowIsReadFromSettings()
+    {
+        var (app, _) = application.WithFake<IAccountCoordinator>((_, _) =>
+            Task.FromResult(ScenarioResult<ProfileView>.Fail(CoordinationErrorCodes.InvalidCredentials)));
+        await using (app)
+        await using (var limited = app.WithWebHostBuilder(builder => builder
+            .UseSetting("RateLimiting:PermitLimit", "1")
+            .UseSetting("RateLimiting:Window", "00:00:10")))
+        {
+            using var client = limited.CreateClient();
+            using var allowed = await PostAsync(client, "/api/v1/auth/login", """{"login":"EMP001","password":"x"}""");
+            using var rejected = await PostAsync(client, "/api/v1/auth/login", """{"login":"EMP001","password":"x"}""");
+
+            Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+            Assert.InRange(rejected.Headers.RetryAfter!.Delta!.Value, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(10));
         }
     }
 
@@ -147,6 +256,59 @@ public sealed class RateLimitTests(ContractApplication application) : IClassFixt
             await ApiProblemAssert.ReadAsync(otherUser, HttpStatusCode.BadRequest, "wrong_current_password");
             Assert.Equal(Limit + 1, fake.Calls.Count);
         }
+    }
+
+    private const string ProxyAddress = "10.0.0.5";
+
+    /// <summary>
+    /// Приложение, к которому все запросы приходят с адреса прокси <see cref="ProxyAddress"/>, с лимитом
+    /// <see cref="Limit"/> и подделкой входа.
+    /// </summary>
+    private WebApplicationFactory<Program> BehindProxy(Action<IWebHostBuilder> configure) =>
+        application.WithFake<IAccountCoordinator>((_, _) =>
+                Task.FromResult(ScenarioResult<ProfileView>.Fail(CoordinationErrorCodes.InvalidCredentials)))
+            .Application
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("RateLimiting:PermitLimit", $"{Limit}");
+                builder.ConfigureTestServices(services =>
+                    services.AddSingleton<IStartupFilter>(new RemoteAddressStartupFilter(IPAddress.Parse(ProxyAddress))));
+                configure(builder);
+            });
+
+    /// <summary>Попытки входа подряд, каждая с указанным адресом клиента в <c>X-Forwarded-For</c>.</summary>
+    private static async Task<HttpStatusCode[]> LoginStatusesAsync(
+        WebApplicationFactory<Program> app,
+        params string[] forwardedFor)
+    {
+        using var client = app.CreateClient();
+        var statuses = new List<HttpStatusCode>();
+        foreach (var address in forwardedFor)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login")
+            {
+                Content = new StringContent("""{"login":"EMP001","password":"x"}""", System.Text.Encoding.UTF8, "application/json")
+            };
+            request.Headers.Add("X-Forwarded-For", address);
+            using var response = await client.SendAsync(request);
+            statuses.Add(response.StatusCode);
+        }
+
+        return [.. statuses];
+    }
+
+    /// <summary>Подставляет адрес соединения, как будто запрос пришёл с прокси: TestServer адреса не задаёт.</summary>
+    private sealed class RemoteAddressStartupFilter(IPAddress address) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((http, nextMiddleware) =>
+            {
+                http.Connection.RemoteIpAddress = address;
+                return nextMiddleware(http);
+            });
+            next(app);
+        };
     }
 
     private static async Task<HttpResponseMessage> PutAsync(HttpClient client, string path, string body)

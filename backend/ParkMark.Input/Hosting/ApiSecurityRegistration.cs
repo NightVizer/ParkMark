@@ -10,7 +10,10 @@ using ParkMark.Models;
 
 namespace ParkMark.Input.Hosting;
 
-/// <summary>Безопасность: access-токены, сеанс, текущий пользователь, отказы доступа, ограничение частоты и CORS.</summary>
+/// <summary>
+/// Безопасность: access-токены, сеанс, текущий пользователь, отказы доступа, ограничение частоты, доверенные прокси и
+/// CORS.
+/// </summary>
 internal static class ApiSecurityRegistration
 {
     /// <summary>Регистрирует безопасность входного слоя. Неверные настройки не дают приложению стартовать.</summary>
@@ -33,6 +36,7 @@ internal static class ApiSecurityRegistration
                 "RateLimiting:PermitLimit и RateLimiting:Window должны быть больше нуля.")
             .ValidateOnStart();
         services.AddOptions<ClientCorsOptions>().Bind(configuration.GetSection(ClientCorsOptions.SectionName));
+        TrustedProxyOptions.AddTrustedProxies(services, configuration);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)

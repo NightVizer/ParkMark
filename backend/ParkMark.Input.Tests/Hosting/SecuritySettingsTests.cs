@@ -21,6 +21,21 @@ public sealed class SecuritySettingsTests(ContractApplication application) : ICl
         Assert.Contains("Jwt", ExceptionText.Flatten(error));
     }
 
+    /// <summary>Неверный адрес или сеть доверенного прокси в настройках не дают приложению стартовать.</summary>
+    [Theory]
+    [InlineData("ForwardedHeaders:KnownProxies:0", "not-an-address")]
+    [InlineData("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/99")]
+    [InlineData("ForwardedHeaders:KnownNetworks:0", "10.0.0.1")]
+    public async Task ApplicationDoesNotStartWithInvalidTrustedProxy(string key, string value)
+    {
+        await using var app = application.WithWebHostBuilder(builder => builder.UseSetting(key, value));
+
+        var error = Record.Exception(() => app.CreateClient());
+
+        Assert.NotNull(error);
+        Assert.Contains("ForwardedHeaders", ExceptionText.Flatten(error));
+    }
+
     /// <summary>Ключ ровно в 256 бит подходит.</summary>
     [Fact]
     public async Task ApplicationStartsWithTwoHundredFiftySixBitKey()

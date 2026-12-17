@@ -91,11 +91,12 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
     }
 
     /// <summary>
-    /// Проверяет, что повтор уже заменённого токена отклоняется и отзывает все действующие токены пользователя:
-    /// отзыв сохраняется вместе с отказом. Токены других пользователей не затрагиваются.
+    /// Проверяет, что повтор токена, заменённого раньше окна терпимости (по умолчанию 30 секунд), отклоняется и
+    /// отзывает все действующие токены пользователя: отзыв сохраняется вместе с отказом, в журнале событие кражи.
+    /// Токены других пользователей не затрагиваются.
     /// </summary>
     [Fact]
-    public async Task PresentingReplacedTokenRevokesAllUserTokensAndIsRefused()
+    public async Task PresentingTokenReplacedBeforeGraceWindowRevokesAllUserTokensAndIsRefused()
     {
         var user = await _host.RegisterAsync("EMP001");
         var other = await _host.RegisterAsync("EMP002");
@@ -103,6 +104,7 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
         await _host.StoreRefreshTokenAsync(user.Id, "phone-token");
         await _host.StoreRefreshTokenAsync(other.Id, "other-token");
         await _host.RotateRefreshTokenAsync("laptop-token", "laptop-token-2");
+        _host.Time.Advance(TimeSpan.FromSeconds(31));
 
         var replay = await _host.RotateRefreshTokenAsync("laptop-token", "stolen-token");
 
@@ -111,6 +113,52 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
         Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("laptop-token-2", "x-1")).Error?.Code);
         Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("phone-token", "x-2")).Error?.Code);
         Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("other-token", "other-token-2")).Outcome);
+        Assert.Contains(_host.Log.Entries, entry => HasEvent(entry, ReusedEvent));
+        Assert.DoesNotContain(_host.Log.Entries, entry => HasEvent(entry, ReusedInGraceEvent));
+    }
+
+    /// <summary>
+    /// Проверяет, что повтор токена, заменённого не раньше окна терпимости (ровно 30 секунд назад — ещё внутри),
+    /// отклоняется без отзыва остальных токенов: новая пара из первой ротации и другие сеансы продолжают работать, в
+    /// журнале своё событие, а не событие кражи.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(30)]
+    public async Task PresentingTokenReplacedWithinGraceWindowIsRefusedWithoutRevokingOtherTokens(int secondsLater)
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.StoreRefreshTokenAsync(user.Id, "laptop-token");
+        await _host.StoreRefreshTokenAsync(user.Id, "phone-token");
+        await _host.RotateRefreshTokenAsync("laptop-token", "laptop-token-2");
+        _host.Time.Advance(TimeSpan.FromSeconds(secondsLater));
+
+        var replay = await _host.RotateRefreshTokenAsync("laptop-token", "laptop-token-retry");
+
+        Assert.Equal(ScenarioOutcome.Denied, replay.Outcome);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, replay.Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("laptop-token-retry", "x-1")).Error?.Code);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("laptop-token-2", "laptop-token-3")).Outcome);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("phone-token", "phone-token-2")).Outcome);
+        Assert.Contains(_host.Log.Entries, entry => HasEvent(entry, ReusedInGraceEvent));
+        Assert.DoesNotContain(_host.Log.Entries, entry => HasEvent(entry, ReusedEvent));
+    }
+
+    /// <summary>Проверяет, что окно терпимости задаётся настройкой «Coordination:RefreshTokenReuseGrace».</summary>
+    [Fact]
+    public async Task GraceWindowIsReadFromSettings()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(
+            database, settings: new Dictionary<string, string?> { ["Coordination:RefreshTokenReuseGrace"] = "00:00:05" });
+        var user = await host.RegisterAsync("EMP001");
+        await host.StoreRefreshTokenAsync(user.Id, "laptop-token");
+        await host.RotateRefreshTokenAsync("laptop-token", "laptop-token-2");
+        host.Time.Advance(TimeSpan.FromSeconds(6));
+
+        await host.RotateRefreshTokenAsync("laptop-token", "stolen-token");
+
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await host.RotateRefreshTokenAsync("laptop-token-2", "x-1")).Error?.Code);
+        Assert.Contains(host.Log.Entries, entry => HasEvent(entry, ReusedEvent));
     }
 
     /// <summary>Проверяет, что отзыв токена делает его недействительным, а повторный отзыв безопасен.</summary>
@@ -150,29 +198,65 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
         Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("token-1", "token-2")).Error?.Code);
     }
 
-    /// <summary>Проверяет, что выход с чужим токеном его не отзывает.</summary>
+    /// <summary>
+    /// Проверяет, что выход без вошедшего пользователя (access-токен истёк или не передан) отзывает refresh-токен и
+    /// push-подписку устройства его владельца, а другое устройство владельца остаётся.
+    /// </summary>
     [Fact]
-    public async Task LoggingOutWithForeignTokenLeavesItActive()
+    public async Task LoggingOutWithoutCallerRevokesTokenAndDeviceOfTokenOwner()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-1");
+        await _host.StoreRefreshTokenAsync(user.Id, "token-2");
+        var phone = await _host.AddPushSubscriptionAsync(user.Id);
+        var laptop = await _host.AddPushSubscriptionAsync(user.Id);
+
+        await LogoutAsync(userId: null, "token-1", phone);
+        await _host.OfferExtensionAsync(user.Id);
+
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("token-1", "token-1b")).Error?.Code);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("token-2", "token-2b")).Outcome);
+        Assert.Equal(laptop, Assert.Single(_host.Pushes.Pushes).Endpoint);
+    }
+
+    /// <summary>
+    /// Проверяет, что выход вошедшего пользователя с чужим токеном ничего не отзывает: ни чужой токен, ни подписку
+    /// владельца токена, ни свою.
+    /// </summary>
+    [Fact]
+    public async Task LoggingOutWithForeignTokenRevokesNothing()
     {
         var user = await _host.RegisterAsync("EMP001");
         var other = await _host.RegisterAsync("EMP002");
         await _host.StoreRefreshTokenAsync(other.Id, "other-token");
+        var own = await _host.AddPushSubscriptionAsync(user.Id);
+        var foreign = await _host.AddPushSubscriptionAsync(other.Id);
 
-        await LogoutAsync(user.Id, "other-token");
+        await LogoutAsync(user.Id, "other-token", foreign);
+        await LogoutAsync(user.Id, "other-token", own);
+        await _host.OfferExtensionsAsync(user.Id, other.Id);
 
         Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("other-token", "other-token-2")).Outcome);
+        Assert.Equal([own, foreign], _host.Pushes.Pushes.Select(p => p.Endpoint));
     }
 
-    /// <summary>Проверяет, что выход с неизвестным токеном завершается успешно и ничего не отзывает.</summary>
+    /// <summary>
+    /// Проверяет, что выход с неизвестным токеном завершается успешно и ничего не отзывает, если пользователь не
+    /// вошёл: по такому токену владельца не узнать.
+    /// </summary>
     [Fact]
-    public async Task LoggingOutWithUnknownTokenSucceeds()
+    public async Task LoggingOutWithUnknownTokenSucceedsAndRevokesNothing()
     {
         var user = await _host.RegisterAsync("EMP001");
         await _host.StoreRefreshTokenAsync(user.Id, "token-1");
+        var phone = await _host.AddPushSubscriptionAsync(user.Id);
 
         await LogoutAsync(user.Id, "no-such-token");
+        await LogoutAsync(userId: null, "no-such-token", phone);
+        await _host.OfferExtensionAsync(user.Id);
 
         Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("token-1", "token-2")).Outcome);
+        Assert.Equal(phone, Assert.Single(_host.Pushes.Pushes).Endpoint);
     }
 
     /// <summary>Проверяет, что выход с адресом доставки отписывает это устройство, а другое остаётся.</summary>
@@ -236,7 +320,13 @@ public sealed class SessionCoordinatorTests(PostgresDatabase database) : IAsyncL
         _host.CallAsync<ISessionCoordinator>(
             sessions => sessions.RevokeRefreshTokenAsync(refreshToken, CancellationToken.None));
 
-    private Task LogoutAsync(Guid userId, string refreshToken, string? pushEndpoint = null) =>
+    private const string ReusedEvent = "sessions.replaced-token-reused";
+    private const string ReusedInGraceEvent = "sessions.replaced-token-reused-in-grace";
+
+    private static bool HasEvent(RecordedLogEntry entry, string eventCode) =>
+        Equals(entry.Properties.GetValueOrDefault("EventCode"), eventCode);
+
+    private Task LogoutAsync(Guid? userId, string refreshToken, string? pushEndpoint = null) =>
         _host.CallAsync<ISessionCoordinator>(
             sessions => sessions.LogoutAsync(userId, refreshToken, pushEndpoint, CancellationToken.None));
 }

@@ -214,19 +214,134 @@ public sealed class SessionTests(PostgresDatabase database) : IAsyncLifetime
         Assert.Equal(["https://push.example/other-device"], active.Select(subscription => subscription.Endpoint));
     }
 
-    /// <summary>Выход без access-токена — <c>401 unauthenticated</c>, refresh-токен продолжает работать.</summary>
+    /// <summary>
+    /// Выход после простоя: access-токен истёк, а refresh-токен действует — <c>204</c>, refresh-токен больше не
+    /// обменивается, push-подписка этого устройства отозвана.
+    /// </summary>
     [Fact]
-    public async Task LogoutRequiresAccessToken()
+    public async Task LogoutWithExpiredAccessTokenRevokesRefreshTokenAndDevicePush()
     {
         using var client = App.CreateClient();
-        var refreshToken = (await client.RegisterAsync("EMP011"))["tokens"]!["refreshToken"]!.GetValue<string>();
+        var auth = await client.RegisterAsync("EMP011");
+        var userId = Guid.Parse(auth["profile"]!["id"]!.GetValue<string>());
+        var refreshToken = auth["tokens"]!["refreshToken"]!.GetValue<string>();
+        await SubscribeAsync(userId, "https://push.example/this-device");
+        App.Time.Advance(TimeSpan.FromMinutes(16));
 
-        using var logout = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken });
+        using var logout = await client.SendWithTokenAsync(HttpMethod.Post, "/api/v1/auth/logout", auth.AccessToken(),
+            new { refreshToken, pushEndpoint = "https://push.example/this-device" });
         using var refresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
 
-        await ApiProblemAssert.ReadAsync(logout, HttpStatusCode.Unauthorized, "unauthenticated");
-        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        await ApiProblemAssert.ReadAsync(refresh, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+        Assert.Empty(await ActivePushEndpointsAsync(userId));
     }
+
+    /// <summary>Выход без access-токена — <c>204</c> и тот же отзыв: сотрудник определяется по refresh-токену.</summary>
+    [Fact]
+    public async Task LogoutWithoutAccessTokenRevokesRefreshTokenAndDevicePush()
+    {
+        using var client = App.CreateClient();
+        var auth = await client.RegisterAsync("EMP012");
+        var userId = Guid.Parse(auth["profile"]!["id"]!.GetValue<string>());
+        var refreshToken = auth["tokens"]!["refreshToken"]!.GetValue<string>();
+        await SubscribeAsync(userId, "https://push.example/this-device");
+
+        using var logout = await client.PostAsJsonAsync(
+            "/api/v1/auth/logout", new { refreshToken, pushEndpoint = "https://push.example/this-device" });
+        using var refresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Empty(await logout.Content.ReadAsByteArrayAsync());
+        await ApiProblemAssert.ReadAsync(refresh, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+        Assert.Empty(await ActivePushEndpointsAsync(userId));
+    }
+
+    /// <summary>
+    /// Выход с действующим access-токеном другого сотрудника — <c>204</c>, но чужой refresh-токен и чужая
+    /// push-подписка не отзываются.
+    /// </summary>
+    [Fact]
+    public async Task LogoutWithAnotherUsersAccessTokenRevokesNothing()
+    {
+        using var client = App.CreateClient();
+        var caller = await client.RegisterAsync("EMP013");
+        var owner = await client.RegisterAsync("EMP014");
+        var ownerId = Guid.Parse(owner["profile"]!["id"]!.GetValue<string>());
+        var refreshToken = owner["tokens"]!["refreshToken"]!.GetValue<string>();
+        await SubscribeAsync(ownerId, "https://push.example/owner-device");
+
+        using var logout = await client.SendWithTokenAsync(HttpMethod.Post, "/api/v1/auth/logout", caller.AccessToken(),
+            new { refreshToken, pushEndpoint = "https://push.example/owner-device" });
+        using var refresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+        Assert.Equal(["https://push.example/owner-device"], await ActivePushEndpointsAsync(ownerId));
+    }
+
+    /// <summary>Выход с неизвестным refresh-токеном — тот же пустой <c>204</c>: ответ ничего не раскрывает.</summary>
+    [Fact]
+    public async Task LogoutWithUnknownRefreshTokenIsNoContent()
+    {
+        using var client = App.CreateClient();
+
+        using var logout = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = "no-such-token" });
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Empty(await logout.Content.ReadAsByteArrayAsync());
+    }
+
+    /// <summary>
+    /// Повтор только что заменённого refresh-токена (оборванный ответ, вторая вкладка) — <c>401 invalid_refresh_token</c>,
+    /// но пара из первой ротации продолжает работать, а в журнале событие повтора в окне терпимости.
+    /// </summary>
+    [Fact]
+    public async Task ReplayOfJustReplacedRefreshTokenKeepsNewPair()
+    {
+        using var client = App.CreateClient();
+        var refreshToken = (await client.RegisterAsync("EMP015"))["tokens"]!["refreshToken"]!.GetValue<string>();
+        using var refreshed = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+        var pair = JsonNode.Parse(await refreshed.Content.ReadAsStringAsync())!;
+        App.Time.Advance(TimeSpan.FromSeconds(10));
+
+        using var replay = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+        using var next = await client.PostAsJsonAsync(
+            "/api/v1/auth/refresh", new { refreshToken = pair["refreshToken"]!.GetValue<string>() });
+
+        await ApiProblemAssert.ReadAsync(replay, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+        Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+        Assert.NotEmpty(App.Log.WithCode("sessions.replaced-token-reused-in-grace"));
+        Assert.Empty(App.Log.WithCode("sessions.replaced-token-reused"));
+    }
+
+    /// <summary>
+    /// Повтор refresh-токена, заменённого больше 30 секунд назад, — признак кражи: <c>401</c>, и пара из первой
+    /// ротации тоже отозвана.
+    /// </summary>
+    [Fact]
+    public async Task ReplayOfLongReplacedRefreshTokenRevokesAllSessions()
+    {
+        using var client = App.CreateClient();
+        var refreshToken = (await client.RegisterAsync("EMP016"))["tokens"]!["refreshToken"]!.GetValue<string>();
+        using var refreshed = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+        var pair = JsonNode.Parse(await refreshed.Content.ReadAsStringAsync())!;
+        App.Time.Advance(TimeSpan.FromSeconds(31));
+
+        using var replay = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+        using var next = await client.PostAsJsonAsync(
+            "/api/v1/auth/refresh", new { refreshToken = pair["refreshToken"]!.GetValue<string>() });
+
+        await ApiProblemAssert.ReadAsync(replay, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+        await ApiProblemAssert.ReadAsync(next, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+        Assert.NotEmpty(App.Log.WithCode("sessions.replaced-token-reused"));
+    }
+
+    private async Task<IReadOnlyList<string>> ActivePushEndpointsAsync(Guid userId) =>
+        (await App.CallAsync<IPushSubscriptionRepository, IReadOnlyList<PushSubscription>>(
+            subscriptions => subscriptions.GetActiveByUserIdAsync(userId)))
+        .Select(subscription => subscription.Endpoint ?? "")
+        .ToArray();
 
     private async Task SubscribeAsync(Guid userId, string endpoint)
     {

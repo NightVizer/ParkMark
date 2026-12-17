@@ -23,4 +23,10 @@ internal sealed class CoordinationOptions
 
     /// <summary>Сколько наступивших заданий «Запуск по времени» обрабатывает за один вызов.</summary>
     public int DueBatchSize { get; set; } = 100;
+
+    /// <summary>
+    /// Окно терпимости к повтору refresh-токена: повтор токена, заменённого не раньше этого срока назад (оборванный
+    /// ответ, две вкладки), отклоняется без отзыва остальных сеансов. Повтор позже окна — признак кражи.
+    /// </summary>
+    public TimeSpan RefreshTokenReuseGrace { get; set; } = TimeSpan.FromSeconds(30);
 }

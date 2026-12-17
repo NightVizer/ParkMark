@@ -21,9 +21,11 @@ internal sealed class RateLimitingOptions
 }
 
 /// <summary>
-/// Ограничение частоты операций, которые можно перебирать: проверка ID, вход, обновление токенов, смена пароля. Окно
-/// фиксированное, счётчик свой у каждой операции и каждого клиента: у открытой операции (<c>[AllowAnonymous]</c>) — по
-/// IP, даже если в запросе есть access-токен, у закрытой (смена пароля) — по ID пользователя. Отказ —
+/// Ограничение частоты операций, которые можно перебирать: проверка ID, вход, обновление токенов, выход, смена пароля.
+/// Окно фиксированное, счётчик свой у каждой операции и каждого клиента: у обмена и выхода — по refresh-токену из тела
+/// (<see cref="RateLimitByRefreshTokenAttribute"/>), у прочих открытых операций (<c>[AllowAnonymous]</c>) — по IP, даже
+/// если в запросе есть access-токен, у закрытой (смена пароля) — по ID пользователя. IP — адрес соединения или, за
+/// доверенным прокси, адрес клиента из <c>X-Forwarded-For</c> (<see cref="TrustedProxyOptions"/>). Отказ —
 /// <c>429 too_many_requests</c> с <c>Retry-After</c>, статус берётся из каталога ошибок.
 /// </summary>
 internal static class AuthRateLimit
@@ -60,9 +62,11 @@ internal static class AuthRateLimit
             : http.Request.Path.Value ?? string.Empty;
         // Токен в открытой операции не меняет ключ: иначе токены разных пользователей умножали бы попытки с одного IP.
         var anonymous = http.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
-        var client = !anonymous && http.User.FindFirst(SessionClaims.UserId)?.Value is { } userId
-            ? $"user:{userId}"
-            : $"ip:{http.Connection.RemoteIpAddress}";
+        var client = RefreshTokenRateKey.Get(http) is { } tokenHash
+            ? $"refresh-token:{tokenHash}"
+            : !anonymous && http.User.FindFirst(SessionClaims.UserId)?.Value is { } userId
+                ? $"user:{userId}"
+                : $"ip:{http.Connection.RemoteIpAddress}";
         return $"{operation}|{client}";
     }
 
