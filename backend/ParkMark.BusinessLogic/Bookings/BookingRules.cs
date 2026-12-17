@@ -71,9 +71,10 @@ internal sealed class BookingRules(
         if (due is { Outcome: BookingRuleOutcome.Expire })
             return due;
         // Наступившее предложение продления применяется перед командой так же, как истечение (Р2): окно ответа уже
-        // открыто от срока первого часа, даже если задание срока его ещё не сохранило.
-        if (booking.Status == BookingStatus.ExtensionOffered || due is { Outcome: BookingRuleOutcome.OfferExtension })
-            return BookingDecision.Extend(booking.Id, lifetime.ExtendedDeadline(now, state.MidnightUtc));
+        // открыто от срока первого часа, даже если обработчик срока предложение ещё не сохранил.
+        var dueOffer = due is { Outcome: BookingRuleOutcome.OfferExtension };
+        if (booking.Status == BookingStatus.ExtensionOffered || dueOffer)
+            return BookingDecision.Extend(booking.Id, lifetime.ExtendedDeadline(now, state.MidnightUtc), dueOffer);
 
         return BookingDecision.Denied(booking.Id,
             booking.WasExtended ? BookingRejection.ExtensionAlreadyUsed : BookingRejection.ExtensionNotOffered);

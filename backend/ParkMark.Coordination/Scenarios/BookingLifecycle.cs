@@ -81,9 +81,11 @@ internal sealed class BookingLifecycle(
 
     /// <summary>
     /// Применяет наступившие сроки всех ожидающих броней снимка тем же путём, что задание срока (Р7): перед
-    /// перераспределением просроченная бронь истекает, а не получает место или отмену «Мест нет». Задание срока,
-    /// пришедшее позже, видит уже применённый переход и ничего не делает. Один раз на сценарий. Возвращает
-    /// <see langword="true"/>, если истечение сняло скрытое закрепление.
+    /// перераспределением бронь с прошедшим сроком истекает, а не получает место или отмену «Мест нет». Задание срока,
+    /// пришедшее позже, видит уже применённый переход и ничего не делает. Один раз на сценарий. Бронь без ожидающего
+    /// задания срока (нарушено «одно ожидающее задание») пропускается: чужая испорченная бронь не должна ронять
+    /// сценарий, её ошибка проявится в её собственных командах. Возвращает <see langword="true"/>, если истечение сняло
+    /// скрытое закрепление.
     /// </summary>
     public async Task<bool> ApplyDueDeadlinesAsync(ScenarioScope scope, ParkingSnapshot snapshot, CancellationToken ct)
     {
@@ -95,7 +97,10 @@ internal sealed class BookingLifecycle(
         var holdReleased = false;
         foreach (var booking in snapshot.Bookings.Where(booking => booking.IsPendingArrival).ToArray())
         {
-            var deadline = await GetStageDeadlineAsync(booking, scope.Now, ct);
+            if (await scheduler.GetPendingBookingDeadlineAsync(booking.Id, ct) is not { } trigger)
+                continue;
+
+            var deadline = new StageDeadline(trigger, trigger.RunAt);
             var decision = rules.OnDeadline(booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
             if (decision.Outcome != BookingRuleOutcome.NoChange)
                 holdReleased |= await ApplyDueAsync(scope, snapshot.Parking, booking, deadline, decision, ct);

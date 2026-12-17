@@ -1,103 +1,103 @@
+using Microsoft.Extensions.DependencyInjection;
 using ParkMark.Coordination.Tests.Infrastructure;
+using ParkMark.DataAccess.Interfaces;
 using ParkMark.Models;
+using ParkMark.Models.Entity;
 
 namespace ParkMark.Coordination.Tests.ParkingActions;
 
 /// <summary>
 /// Перераспределение, пока «Запуск по времени» отстал (риск Р7): наступившие сроки ожидающих броней применяются до
-/// перераспределения тем же путём, что задание срока. Просроченная бронь истекает, а не получает место или отмену
+/// перераспределения тем же путём, что задание срока. Бронь с прошедшим сроком истекает, а не получает место или отмену
 /// «Мест нет»; задание срока, пришедшее позже, ничего не меняет.
 /// </summary>
 public sealed partial class OccupancyCoordinatorTests
 {
-    /// <summary>Конец окна ответа брони, созданной в начале теста: срок первого часа плюс 10 минут.</summary>
-    private static readonly DateTimeOffset ReplyWindowEnd = FirstDeadline.AddMinutes(10);
-
     /// <summary>
     /// Проверяет, что освобождённое место не уходит первой в очереди брони, срок которой прошёл: она истекает
     /// (история BookingExpired без инициатора, уведомление об окончании), а место получает живая бронь очереди.
     /// </summary>
     [Fact]
-    public async Task ReleasedSpotSkipsOverdueQueuedBookingAndExpiresIt()
+    public async Task ReleasedSpotSkipsQueuedBookingPastDeadlineAndExpiresIt()
     {
         var occupant = await _host.RegisterAsync("EMP001");
         var holder = await _host.RegisterAsync("EMP002");
-        var stale = await _host.RegisterAsync("EMP003");
+        var expiring = await _host.RegisterAsync("EMP003");
         var live = await _host.RegisterAsync("EMP004");
-        await _host.AddPushSubscriptionAsync(stale.Id);
+        await _host.AddPushSubscriptionAsync(expiring.Id);
         var occupiedSpotId = await _host.AddSpotAsync();
         await _host.OccupyAsync(occupant.Id, occupiedSpotId);
         await _host.AddSpotAsync();
-        var (_, staleBooking) = await HolderAndOverdueQueueAsync(holder.Id, stale.Id, live.Id);
+        var (_, expiringBooking) = await HolderAndExpiringQueueAsync(holder.Id, expiring.Id, live.Id);
 
         await _host.ReleaseAsync(occupant.Id, occupiedSpotId);
 
         Assert.False((await _host.GetCurrentBookingAsync(live.Id))!.IsVirtual);
-        await AssertExpiredWithoutDeadlineJobAsync(stale.Id, staleBooking.Id);
+        await AssertExpiredWithoutDeadlineJobAsync(expiring.Id, expiringBooking.Id);
     }
 
     /// <summary>
     /// Проверяет то же при отмене брони со скрытым закреплением: снятое закрепление получает живая бронь очереди, а
-    /// просроченная бронь, стоявшая в очереди раньше, истекает.
+    /// бронь с прошедшим сроком, стоявшая в очереди раньше, истекает.
     /// </summary>
     [Fact]
-    public async Task CancelledHoldSkipsOverdueQueuedBookingAndExpiresIt()
+    public async Task CancelledHoldSkipsQueuedBookingPastDeadlineAndExpiresIt()
     {
         var occupant = await _host.RegisterAsync("EMP001");
         var holder = await _host.RegisterAsync("EMP002");
-        var stale = await _host.RegisterAsync("EMP003");
+        var expiring = await _host.RegisterAsync("EMP003");
         var live = await _host.RegisterAsync("EMP004");
-        await _host.AddPushSubscriptionAsync(stale.Id);
+        await _host.AddPushSubscriptionAsync(expiring.Id);
         var occupiedSpotId = await _host.AddSpotAsync();
         await _host.OccupyAsync(occupant.Id, occupiedSpotId);
         await _host.AddSpotAsync();
-        var (held, staleBooking) = await HolderAndOverdueQueueAsync(holder.Id, stale.Id, live.Id);
+        var (held, expiringBooking) = await HolderAndExpiringQueueAsync(holder.Id, expiring.Id, live.Id);
 
         await _host.CancelBookingAsync(holder.Id, held.Id);
 
         Assert.False((await _host.GetCurrentBookingAsync(live.Id))!.IsVirtual);
-        await AssertExpiredWithoutDeadlineJobAsync(stale.Id, staleBooking.Id);
+        await AssertExpiredWithoutDeadlineJobAsync(expiring.Id, expiringBooking.Id);
     }
 
     /// <summary>
-    /// Проверяет, что «Занял», после которого у владельца просроченной брони вместимость стала 0, даёт истечение брони,
+    /// Проверяет, что «Занял», после которого у владельца брони с прошедшим сроком вместимость стала 0, даёт истечение брони,
     /// а не отмену «Мест нет».
     /// </summary>
     [Fact]
-    public async Task OccupyingLastSpotExpiresOverdueBookingInsteadOfNoSpots()
+    public async Task OccupyingLastSpotExpiresBookingPastDeadlineInsteadOfNoSpots()
     {
-        var stale = await _host.RegisterAsync("EMP001");
+        var expiring = await _host.RegisterAsync("EMP001");
         var occupant = await _host.RegisterAsync("EMP002");
-        await _host.AddPushSubscriptionAsync(stale.Id);
+        await _host.AddPushSubscriptionAsync(expiring.Id);
         var spotId = await _host.AddSpotAsync();
-        var staleBooking = await _host.CreateAcceptedBookingAsync(stale.Id);
+        var expiringBooking = await _host.CreateAcceptedBookingAsync(expiring.Id);
         _host.SetTime(ReplyWindowEnd);
 
         var result = await _host.OccupyAsync(occupant.Id, spotId);
 
         Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
-        await AssertExpiredWithoutDeadlineJobAsync(stale.Id, staleBooking.Id);
+        await AssertExpiredWithoutDeadlineJobAsync(expiring.Id, expiringBooking.Id);
     }
 
     /// <summary>
-    /// Проверяет, что «Занял» на месте, скрыто закреплённом за просроченной бронью, даёт её истечение, а не перенос
+    /// Проверяет, что «Занял» на месте, скрыто закреплённом за бронью с прошедшим сроком, даёт её истечение, а не перенос
     /// закрепления на другое место.
     /// </summary>
     [Fact]
-    public async Task OccupyingSpotHeldByOverdueBookingExpiresIt()
+    public async Task OccupyingSpotHeldByBookingPastDeadlineExpiresIt()
     {
-        var stale = await _host.RegisterAsync("EMP001");
+        var expiring = await _host.RegisterAsync("EMP001");
         var occupant = await _host.RegisterAsync("EMP002");
-        await _host.AddPushSubscriptionAsync(stale.Id);
+        await _host.AddPushSubscriptionAsync(expiring.Id);
         var heldSpotId = await _host.AddSpotAsync();
-        var staleBooking = await _host.CreateAcceptedBookingAsync(stale.Id);
+        var expiringBooking = await _host.CreateAcceptedBookingAsync(expiring.Id);
         await _host.AddSpotAsync();
         _host.SetTime(ReplyWindowEnd);
 
         var result = await _host.OccupyAsync(occupant.Id, heldSpotId);
 
         Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
-        await AssertExpiredWithoutDeadlineJobAsync(stale.Id, staleBooking.Id);
+        await AssertExpiredWithoutDeadlineJobAsync(expiring.Id, expiringBooking.Id);
     }
 
     /// <summary>
@@ -137,24 +137,77 @@ public sealed partial class OccupancyCoordinatorTests
     }
 
     /// <summary>
+    /// Проверяет, что бронь, получившая наступившее предложение продления перед перераспределением, в том же сценарии
+    /// может быть отменена «Мест нет»: «Я приехал» по единственному месту проходит, а бронь очереди, у владельца
+    /// которой вместимость стала 0, получает сначала предложение, затем отмену — новое задание срока ещё не
+    /// зафиксировано, но сценарий его находит.
+    /// </summary>
+    [Fact]
+    public async Task ArrivalCancelsQueuedBookingWithNoSpotsAfterApplyingItsDueOffer()
+    {
+        var holder = await _host.RegisterAsync("EMP001");
+        var queued = await _host.RegisterAsync("EMP002");
+        await _host.AddPushSubscriptionAsync(queued.Id);
+        await _host.AddSpotAsync();
+        var held = await _host.CreateAcceptedBookingAsync(holder.Id);
+        var booking = await _host.CreateAcceptedBookingAsync(queued.Id);
+        Assert.True(booking.IsVirtual);
+        _host.SetTime(FirstDeadline.AddMinutes(3));
+
+        var arrival = await _host.ArriveAsync(holder.Id, held.Id);
+
+        Assert.Equal(ScenarioOutcome.Succeeded, arrival.Outcome);
+        Assert.Null(await _host.GetCurrentBookingAsync(queued.Id));
+        Assert.Equal(
+            [HistoryActionType.BookingCreated, HistoryActionType.BookingExtensionOffered, HistoryActionType.BookingCancelled],
+            (await _host.GetBookingHistoryAsync(booking.Id)).Select(entry => entry.ActionType));
+        Assert.Equal(
+            [NotificationType.BookingExtensionOffered, NotificationType.BookingEnded],
+            _host.PushesTo(queued.Id).Select(push => push.Message.Type));
+        Assert.Equal(new DueRunReport(0, 0, 0), await _host.ProcessDueDeadlinesAsync());
+    }
+
+    /// <summary>
+    /// Проверяет, что ожидающая бронь без задания срока (испорченные данные) не роняет чужой сценарий: «Освободить»
+    /// проходит, а наступившие сроки этой брони просто не применяются.
+    /// </summary>
+    [Fact]
+    public async Task BookingWithoutDeadlineJobDoesNotBreakRelease()
+    {
+        var occupant = await _host.RegisterAsync("EMP001");
+        var broken = await _host.RegisterAsync("EMP002");
+        var spotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(occupant.Id, spotId);
+        await _host.AddSpotAsync();
+        await _host.SeedAsync(services => services.GetRequiredService<IBookingRepository>()
+            .AddAsync(new Booking(broken.Id, _host.ParkingId, Start)));
+        _host.SetTime(ReplyWindowEnd);
+
+        var result = await _host.ReleaseAsync(occupant.Id, spotId);
+
+        Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
+        Assert.Equal(SpotStatus.Free, (await _host.GetSpotAsync(occupant.Id, spotId)).Status);
+    }
+
+    /// <summary>
     /// Готовит очередь при единственном свободном месте: в начале теста <paramref name="holderId"/> скрыто закрепляет
-    /// его, <paramref name="staleId"/> встаёт в очередь первым, через 30 минут <paramref name="liveId"/> — вторым.
+    /// его, <paramref name="expiringId"/> встаёт в очередь первым, через 30 минут <paramref name="liveId"/> — вторым.
     /// Держатель продлевает бронь в срок первого часа, а время переводится на конец окна ответа: срок первой в очереди
-    /// брони прошёл, задание срока не выполнено, вторая бронь жива. Возвращает бронь держателя и просроченную бронь.
+    /// брони прошёл, задание срока не выполнено, вторая бронь жива. Возвращает бронь держателя и бронь с прошедшим сроком.
     /// </summary>
     private async Task<(Coordination.Bookings.BookingView Held, Coordination.Bookings.BookingView Stale)>
-        HolderAndOverdueQueueAsync(Guid holderId, Guid staleId, Guid liveId)
+        HolderAndExpiringQueueAsync(Guid holderId, Guid expiringId, Guid liveId)
     {
         var held = await _host.CreateAcceptedBookingAsync(holderId);
         Assert.False(held.IsVirtual);
-        var staleBooking = await _host.CreateAcceptedBookingAsync(staleId);
-        Assert.True(staleBooking.IsVirtual);
+        var expiringBooking = await _host.CreateAcceptedBookingAsync(expiringId);
+        Assert.True(expiringBooking.IsVirtual);
         _host.SetTime(Start.AddMinutes(30));
         Assert.True((await _host.CreateAcceptedBookingAsync(liveId)).IsVirtual);
         _host.SetTime(FirstDeadline);
         Assert.Equal(ScenarioOutcome.Succeeded, (await _host.ExtendBookingAsync(holderId, held.Id)).Outcome);
         _host.SetTime(ReplyWindowEnd);
-        return (held, staleBooking);
+        return (held, expiringBooking);
     }
 
     /// <summary>

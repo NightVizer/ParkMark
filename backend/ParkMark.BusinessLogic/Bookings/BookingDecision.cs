@@ -91,7 +91,8 @@ public sealed class BookingDecision
         Guid? spotId,
         DateTimeOffset? nextCheckAt,
         BookingRejection? rejection,
-        BookingEndReason? endReason)
+        BookingEndReason? endReason,
+        bool savesDueOffer = false)
     {
         Outcome = outcome;
         BookingId = bookingId;
@@ -99,6 +100,7 @@ public sealed class BookingDecision
         NextCheckAt = nextCheckAt;
         Rejection = rejection;
         EndReason = endReason;
+        SavesDueOffer = savesDueOffer;
     }
 
     /// <summary>Исход решения.</summary>
@@ -118,6 +120,13 @@ public sealed class BookingDecision
 
     /// <summary>Причина отмены брони.</summary>
     public BookingEndReason? EndReason { get; }
+
+    /// <summary>
+    /// Только у <see cref="BookingRuleOutcome.Extend"/>: продление отвечает на предложение, срок которого наступил, но
+    /// обработчик срока его ещё не сохранил. Координация сохраняет предложение (без уведомления — сотрудник уже ответил)
+    /// и сразу продление.
+    /// </summary>
+    public bool SavesDueOffer { get; }
 
     /// <summary>Бронь принимается со скрытым закреплением места <paramref name="spotId"/>.</summary>
     public static BookingDecision CreateHeld(Guid spotId, DateTimeOffset nextCheckAt) =>
@@ -139,9 +148,12 @@ public sealed class BookingDecision
     public static BookingDecision OfferExtension(Guid bookingId, DateTimeOffset nextCheckAt) =>
         new(BookingRuleOutcome.OfferExtension, bookingId, null, nextCheckAt, null, null);
 
-    /// <summary>Бронь продлевается до <paramref name="nextCheckAt"/>.</summary>
-    public static BookingDecision Extend(Guid bookingId, DateTimeOffset nextCheckAt) =>
-        new(BookingRuleOutcome.Extend, bookingId, null, nextCheckAt, null, null);
+    /// <summary>
+    /// Бронь продлевается до <paramref name="nextCheckAt"/>; <paramref name="savesDueOffer"/> — сначала сохраняется
+    /// наступившее предложение продления.
+    /// </summary>
+    public static BookingDecision Extend(Guid bookingId, DateTimeOffset nextCheckAt, bool savesDueOffer = false) =>
+        new(BookingRuleOutcome.Extend, bookingId, null, nextCheckAt, null, null, savesDueOffer);
 
     /// <summary>Бронь отменяется по причине <paramref name="reason"/>.</summary>
     public static BookingDecision Cancel(Guid bookingId, BookingEndReason reason) =>

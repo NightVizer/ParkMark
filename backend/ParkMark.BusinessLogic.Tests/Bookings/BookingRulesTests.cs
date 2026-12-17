@@ -403,6 +403,7 @@ public sealed class BookingRulesTests
         Assert.Equal(booking.Id, decision.BookingId);
         Assert.Equal(ExtendedDue, decision.NextCheckAt);
         Assert.Null(decision.Rejection);
+        Assert.False(decision.SavesDueOffer);
     }
 
     /// <summary>Проверяет, что продление не выходит за полночь парковки.</summary>
@@ -443,7 +444,8 @@ public sealed class BookingRulesTests
 
     /// <summary>
     /// Проверяет, что наступившее предложение продления применяется перед командой (Р2): в открытом окне ответа бронь
-    /// продлевается на час от ответа, даже если задание срока ещё не предложило продление.
+    /// продлевается на час от ответа, даже если обработчик срока ещё не сохранил предложение; решение просит сохранить
+    /// его вместе с продлением.
     /// </summary>
     [Fact]
     public void ExtendInWindowBeforeOfferIsGranted()
@@ -456,6 +458,7 @@ public sealed class BookingRulesTests
         Assert.Equal(BookingRuleOutcome.Extend, decision.Outcome);
         Assert.Equal(booking.Id, decision.BookingId);
         Assert.Equal(ExtendedDue, decision.NextCheckAt);
+        Assert.True(decision.SavesDueOffer);
     }
 
     /// <summary>Проверяет, что продление ровно в срок первого часа, до предложения, уже проходит: граница правая открытая.</summary>
