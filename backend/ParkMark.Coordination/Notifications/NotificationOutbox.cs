@@ -32,9 +32,10 @@ internal interface INotificationOutbox
         CancellationToken ct);
 
     /// <summary>
-    /// Создаёт уведомления владельцам занятий по применённому решению администратора или ответу владельца: вопрос
-    /// администратора (нужен <paramref name="questionId"/>), сообщения об освобождении места. Уведомление связано с
-    /// местом и вопросом через запись истории <paramref name="historyId"/>.
+    /// Создаёт уведомления по применённому решению администратора или ответу владельца: владельцам занятий — вопрос
+    /// администратора (нужен <paramref name="questionId"/>) и сообщения об освобождении места, задавшему вопрос
+    /// администратору — ответ владельца, если он ещё администратор. Уведомление связано с местом и вопросом через
+    /// запись истории <paramref name="historyId"/>.
     /// </summary>
     Task AddForAdminCorrectionAsync(
         ScenarioScope scope,
@@ -92,14 +93,22 @@ internal sealed class NotificationOutbox(
         AddAsync(scope, rules.ForBooking(booking, decision, parking, eventKey), historyId, ct);
 
     /// <inheritdoc />
-    public Task AddForAdminCorrectionAsync(
+    public async Task AddForAdminCorrectionAsync(
         ScenarioScope scope,
         AdminCorrectionDecision decision,
         Guid? questionId,
         string eventKey,
         Guid? historyId,
-        CancellationToken ct) =>
-        AddAsync(scope, rules.ForAdminCorrection(decision, questionId, eventKey), historyId, ct);
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+
+        // Администраторы нужны только ответу владельца: его получает задавший вопрос, если он ещё администратор.
+        IReadOnlySet<Guid> adminIds = decision.AdminReplyRecipientId is null
+            ? new HashSet<Guid>()
+            : (await users.GetByRoleAsync(UserRole.Admin, ct)).Select(admin => admin.Id).ToHashSet();
+        await AddAsync(scope, rules.ForAdminCorrection(decision, questionId, adminIds, eventKey), historyId, ct);
+    }
 
     /// <inheritdoc />
     public Task AddForNightCheckAsync(

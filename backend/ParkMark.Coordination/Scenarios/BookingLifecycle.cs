@@ -14,7 +14,8 @@ internal sealed record StageDeadline(ScheduledTrigger? Trigger, DateTimeOffset D
 
 /// <summary>
 /// Жизненный цикл брони в транзакции вызывающего сценария: у брони, ожидающей прибытия, ровно одно ожидающее задание
-/// срока; отмена и истечение снимают его, пишут историю и уведомление; завершение назначенной брони пишет историю.
+/// срока и, если правила его назвали, задание напоминания; отмена и истечение снимают оба, пишут историю и уведомление;
+/// завершение назначенной брони пишет историю.
 /// Переход по сроку применяется одним путём для задания срока, команды и перераспределения. Снятое скрытое
 /// закрепление перераспределяет вызывающий.
 /// </summary>
@@ -42,6 +43,26 @@ internal sealed class BookingLifecycle(
     /// <summary>Ставит первое задание срока новой брони.</summary>
     public Task ScheduleDeadlineAsync(Guid bookingId, DateTimeOffset runAt, CancellationToken ct) =>
         scheduler.AddAsync(ScheduledTrigger.ForBookingDeadline(bookingId, runAt), ct);
+
+    /// <summary>
+    /// Ставит задание напоминания о сроке новой стадии, если правила назвали его момент
+    /// (<see cref="BookingDecision.ReminderAt"/>): у короткой стадии у полуночи напоминания нет. Напоминание о прежнем
+    /// сроке, если оно ещё ждёт, снимается: у брони не больше одного ожидающего напоминания.
+    /// </summary>
+    public async Task ScheduleReminderAsync(Guid bookingId, BookingDecision decision, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        await CancelReminderAsync(bookingId, ct);
+        if (decision.ReminderAt is { } remindAt)
+            await scheduler.AddAsync(ScheduledTrigger.ForBookingReminder(bookingId, remindAt), ct);
+    }
+
+    /// <summary>
+    /// Снимает ожидающее задание напоминания брони, которая перестала ждать (прибытие, отмена, истечение). Если задание
+    /// не снято, правило напоминания всё равно ничего не даст: бронь не ждёт.
+    /// </summary>
+    public async Task CancelReminderAsync(Guid bookingId, CancellationToken ct) =>
+        (await scheduler.GetPendingBookingReminderAsync(bookingId, ct))?.Cancel();
 
     /// <summary>Заменяет прежнее задание срока, уже закрытое моделью, заданием на <paramref name="runAt"/>.</summary>
     public Task ReplaceDeadlineAsync(ScheduledTrigger previous, DateTimeOffset runAt, CancellationToken ct)
@@ -71,6 +92,8 @@ internal sealed class BookingLifecycle(
             case BookingRuleOutcome.OfferExtension:
                 var (eventKey, historyId) = await RecordOfferAsync(scope, parking, booking, deadline, ct);
                 await ReplaceDeadlineAsync(deadline.Trigger!, decision.NextCheckAt!.Value, ct);
+                // О наступившем сроке сообщает само предложение: напоминание о нём больше не нужно.
+                await CancelReminderAsync(booking.Id, ct);
                 scope.BeforeCommit(token => booking.Status == BookingStatus.ExtensionOffered
                     ? notifications.AddForBookingAsync(scope, booking, decision, parking, eventKey, historyId, token)
                     : Task.CompletedTask);
@@ -212,6 +235,8 @@ internal sealed class BookingLifecycle(
             default:
                 throw new InvalidOperationException($"Решение {decision.Outcome} не завершает бронь.");
         }
+
+        await CancelReminderAsync(booking.Id, ct);
 
         var eventKey = EventKeys.Booking(booking.Id, decision.Outcome, deadline.DueAt);
         var historyId = await history.RecordBookingAsync(scope, parking.Id, new BookingHistoryEvent(

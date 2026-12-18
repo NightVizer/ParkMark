@@ -125,7 +125,8 @@ public class LookupMapping
         [NotificationType.MoveRequested] = Guid.Parse("d42d54ee-4895-4580-a6c0-4d7f31298833"),
         [NotificationType.SpotReleased] = Guid.Parse("f2570328-7710-4855-9f91-c52a260ad09c"),
         [NotificationType.ConflictDetected] = Guid.Parse("81b18835-ca19-4ff2-aa70-b5ffa283df02"),
-        [NotificationType.ConflictResolved] = Guid.Parse("e6a24a13-d9e7-4647-ad50-f455510b6287")
+        [NotificationType.ConflictResolved] = Guid.Parse("e6a24a13-d9e7-4647-ad50-f455510b6287"),
+        [NotificationType.MoveAnswered] = Guid.Parse("18fd7279-0f18-42e8-8db3-907c09c3658b")
     };
 
     private static readonly IReadOnlyDictionary<NotificationStatus, Guid> NotificationStatusIds =
@@ -143,7 +144,8 @@ public class LookupMapping
             [SchedulerJobType.BookingDeadline] = Guid.Parse("0fb38c68-2966-4dae-b7e9-3ab4024aced9"),
             [SchedulerJobType.SpotCheck] = Guid.Parse("35c5f597-c2d9-41f0-8ef7-431594fce3ef"),
             [SchedulerJobType.ParkingMidnight] = Guid.Parse("2da3db4a-62ad-4404-863c-874e904a3e96"),
-            [SchedulerJobType.NotificationRetry] = Guid.Parse("8fdebae1-c80d-4184-a2b9-df76a376614a")
+            [SchedulerJobType.NotificationRetry] = Guid.Parse("8fdebae1-c80d-4184-a2b9-df76a376614a"),
+            [SchedulerJobType.BookingReminder] = Guid.Parse("57d0b2c4-2fab-4899-ab3d-aaa0188b29f7")
         };
 
     private static readonly IReadOnlyDictionary<SchedulerStatus, Guid> SchedulerStatusIds =

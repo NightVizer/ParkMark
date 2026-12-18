@@ -11,8 +11,8 @@ public sealed partial class OccupancyCoordinatorTests
 {
     /// <summary>
     /// Проверяет ответ «уберу»: место сразу свободно, владелец получает уведомление об освобождении, в истории
-    /// SpotReleased от имени владельца, вопрос закрыт с ответом. Администратору уведомление об ответе не уходит
-    /// (отложено).
+    /// SpotReleased от имени владельца, вопрос закрыт с ответом. Задавший вопрос администратор получает ответ
+    /// владельца со ссылкой на место и push.
     /// </summary>
     [Fact]
     public async Task OwnerWillMoveFreesSpotAndClosesQuestion()
@@ -20,6 +20,7 @@ public sealed partial class OccupancyCoordinatorTests
         var admin = await _host.RegisterAsync("ADM001");
         var occupant = await _host.RegisterAsync("EMP001");
         await _host.AddPushSubscriptionAsync(occupant.Id);
+        await _host.AddPushSubscriptionAsync(admin.Id);
         var spotId = await _host.AddSpotAsync();
         await _host.OccupyAsync(occupant.Id, spotId);
         await _host.AdminReleaseSpotAsync(admin.Id, spotId);
@@ -47,8 +48,13 @@ public sealed partial class OccupancyCoordinatorTests
         Assert.Equal(Start.AddMinutes(7), question!.ClosedAt);
         Assert.True(question.Answer);
         Assert.Null(await _host.FindOpenAdminQuestionAsync(spotId));
-        Assert.Empty(await _host.NotificationsOfAsync(admin.Id));
-        Assert.Empty(_host.PushesTo(admin.Id));
+        var answer = Assert.Single(await _host.NotificationsOfAsync(admin.Id));
+        Assert.Equal(NotificationType.MoveAnswered, answer.Type);
+        Assert.Equal("Владелец уберёт машину", answer.Title);
+        Assert.Equal(Start.AddMinutes(7), answer.CreatedAt);
+        Assert.Equal(spotId, answer.Spot?.SpotId);
+        Assert.Null(answer.BookingId);
+        Assert.Equal(NotificationType.MoveAnswered, Assert.Single(_host.PushesTo(admin.Id)).Message.Type);
     }
 
     /// <summary>Проверяет, что ответ «уберу» завершает назначенную бронь места от имени владельца.</summary>
@@ -70,8 +76,8 @@ public sealed partial class OccupancyCoordinatorTests
     }
 
     /// <summary>
-    /// Проверяет ответ «нет»: занятие сохраняется, вопрос закрыт с ответом, в историю ничего не пишется, новых
-    /// уведомлений нет.
+    /// Проверяет ответ «нет»: занятие сохраняется, вопрос закрыт с ответом, в историю ничего не пишется, владельцу
+    /// новых уведомлений нет, а задавший вопрос администратор получает ответ со ссылкой на место из записи вопроса.
     /// </summary>
     [Fact]
     public async Task OwnerDeclinesKeepsOccupancyAndClosesQuestion()
@@ -96,7 +102,53 @@ public sealed partial class OccupancyCoordinatorTests
         Assert.Equal(historyBefore, (await _host.GetHistoryByInitiatorAsync(occupant.Id)).Count);
         Assert.Single(await _host.GetAdminHistoryAsync());
         Assert.Single(await _host.NotificationsOfAsync(occupant.Id));
+        var answer = Assert.Single(await _host.NotificationsOfAsync(admin.Id));
+        Assert.Equal(NotificationType.MoveAnswered, answer.Type);
+        Assert.Equal("Владелец не уберёт машину", answer.Title);
+        Assert.Equal(spotId, answer.Spot?.SpotId);
+        Assert.Equal(SpotStatus.Occupied, answer.Spot!.Status);
+    }
+
+    /// <summary>
+    /// Проверяет, что администратор, разжалованный после вопроса, об ответе не узнаёт: «уберу» освобождает место и
+    /// сообщает только владельцу.
+    /// </summary>
+    [Fact]
+    public async Task DemotedAdminIsNotToldTheAnswer()
+    {
+        var admin = await _host.RegisterAsync("ADM001");
+        var occupant = await _host.RegisterAsync("EMP001");
+        var spotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(occupant.Id, spotId);
+        await _host.AdminReleaseSpotAsync(admin.Id, spotId);
+        await _host.ExecuteSqlAsync(
+            "UPDATE app_user SET role_id = 'fe9790c3-734d-4d85-9b4e-0ceda2f538d6'::uuid WHERE id = @id", ("id", admin.Id));
+
+        var result = await _host.AnswerMoveRequestAsync(occupant.Id, spotId, willMove: true);
+
+        Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
+        Assert.Equal(SpotStatus.Free, result.Data!.Spot.Status);
         Assert.Empty(await _host.NotificationsOfAsync(admin.Id));
+        Assert.Contains(
+            await _host.NotificationsOfAsync(occupant.Id), notification => notification.Type == NotificationType.SpotReleased);
+    }
+
+    /// <summary>
+    /// Проверяет, что повторный ответ второго уведомления администратору не даёт: повтор отклонён как устаревший.
+    /// </summary>
+    [Fact]
+    public async Task RepeatedAnswerDoesNotNotifyAdminTwice()
+    {
+        var admin = await _host.RegisterAsync("ADM001");
+        var occupant = await _host.RegisterAsync("EMP001");
+        var spotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(occupant.Id, spotId);
+        await _host.AdminReleaseSpotAsync(admin.Id, spotId);
+        await _host.AnswerMoveRequestAsync(occupant.Id, spotId, willMove: false);
+
+        await _host.AnswerMoveRequestAsync(occupant.Id, spotId, willMove: false);
+
+        Assert.Single(await _host.NotificationsOfAsync(admin.Id));
     }
 
     /// <summary>Проверяет, что повторный (устаревший) ответ — <c>move_question_not_pending</c>.</summary>

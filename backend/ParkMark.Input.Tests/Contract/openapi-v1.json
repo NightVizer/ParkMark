@@ -3845,7 +3845,8 @@
           "MoveRequested",
           "SpotReleased",
           "ConflictDetected",
-          "ConflictResolved"
+          "ConflictResolved",
+          "MoveAnswered"
         ],
         "type": "string"
       },

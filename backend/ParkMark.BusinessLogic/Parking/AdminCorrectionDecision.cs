@@ -112,7 +112,7 @@ public sealed class AdminCorrectionDecision
     /// <summary>
     /// Администратор, задавший вопрос; задан только для решения по ответу владельца — после «уберу»
     /// (<see cref="AdminCorrectionOutcome.Release"/>) и «нет» (<see cref="AdminCorrectionOutcome.OwnerDeclined"/>).
-    /// Уведомление ему об ответе пока отложено: в моделях нет такого вида уведомления.
+    /// Ему уходит уведомление об ответе, если он ещё администратор.
     /// </summary>
     public Guid? AdminReplyRecipientId { get; }
 

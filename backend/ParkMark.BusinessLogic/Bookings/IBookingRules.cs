@@ -53,4 +53,11 @@ public interface IBookingRules
     /// «без изменений».
     /// </summary>
     BookingDecision OnDeadline(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now);
+
+    /// <summary>
+    /// Пришло время напоминания о сроке <paramref name="dueAt"/> (текущий срок стадии): ждущей брони (не предложено
+    /// продление, не приехал, не окончилась) напоминает, если до срока не больше 15 минут и он ещё не наступил, и
+    /// говорит, предложат ли в срок продление. Иначе — «без изменений». Бронь не меняется.
+    /// </summary>
+    BookingDecision OnReminder(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now);
 }

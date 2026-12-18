@@ -59,7 +59,10 @@ public enum NotificationType
     MoveRequested,
     SpotReleased,
     ConflictDetected,
-    ConflictResolved
+    ConflictResolved,
+
+    /// <summary>Ответ владельца занятия на вопрос администратора «уберёте машину?» — администратору, задавшему вопрос.</summary>
+    MoveAnswered
 }
 
 public enum NotificationStatus
@@ -120,7 +123,10 @@ public enum SchedulerJobType
     BookingDeadline,
     SpotCheck,
     ParkingMidnight,
-    NotificationRetry
+    NotificationRetry,
+
+    /// <summary>Напоминание владельцу ждущей брони за 15 минут до срока; цель — бронь.</summary>
+    BookingReminder
 }
 
 public enum SpotTag

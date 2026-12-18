@@ -34,7 +34,8 @@ public enum NotificationTypeDto
     MoveRequested,
     SpotReleased,
     ConflictDetected,
-    ConflictResolved
+    ConflictResolved,
+    MoveAnswered
 }
 
 public sealed record NotificationListResponse

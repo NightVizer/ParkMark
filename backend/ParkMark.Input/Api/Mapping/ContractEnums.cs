@@ -121,6 +121,7 @@ internal static class ContractEnums
         NotificationType.SpotReleased => NotificationTypeDto.SpotReleased,
         NotificationType.ConflictDetected => NotificationTypeDto.ConflictDetected,
         NotificationType.ConflictResolved => NotificationTypeDto.ConflictResolved,
+        NotificationType.MoveAnswered => NotificationTypeDto.MoveAnswered,
         _ => throw Unknown(type)
     };
 
@@ -135,6 +136,7 @@ internal static class ContractEnums
         NotificationTypeDto.SpotReleased => NotificationType.SpotReleased,
         NotificationTypeDto.ConflictDetected => NotificationType.ConflictDetected,
         NotificationTypeDto.ConflictResolved => NotificationType.ConflictResolved,
+        NotificationTypeDto.MoveAnswered => NotificationType.MoveAnswered,
         _ => throw Unknown(type)
     };
 

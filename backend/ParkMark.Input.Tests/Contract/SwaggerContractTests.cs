@@ -226,7 +226,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
             EnumValues(schemas, schemas.GetProperty("BookingResponse").GetProperty("properties").GetProperty("status")));
     }
 
-    /// <summary>Тип уведомления — строковое перечисление восьми типов уведомлений.</summary>
+    /// <summary>Тип уведомления — строковое перечисление девяти типов уведомлений.</summary>
     [Fact]
     public async Task NotificationTypeIsStringEnum()
     {
@@ -236,7 +236,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
 
         Assert.Equal(
             ["BookingReminder", "BookingExtensionOffered", "BookingEnded", "NightConfirmationRequested",
-                "MoveRequested", "SpotReleased", "ConflictDetected", "ConflictResolved"],
+                "MoveRequested", "SpotReleased", "ConflictDetected", "ConflictResolved", "MoveAnswered"],
             EnumValues(schemas, schemas.GetProperty("NotificationResponse").GetProperty("properties").GetProperty("type")));
     }
 

@@ -73,11 +73,19 @@ public class ScheduledTriggerRepository : ISchedulerRepository
     }
 
     /// <inheritdoc />
-    public async Task<ScheduledTrigger?> GetPendingBookingDeadlineAsync(Guid bookingId, CancellationToken ct = default)
+    public Task<ScheduledTrigger?> GetPendingBookingDeadlineAsync(Guid bookingId, CancellationToken ct = default) =>
+        GetPendingForBookingAsync(SchedulerJobType.BookingDeadline, bookingId, ct);
+
+    /// <inheritdoc />
+    public Task<ScheduledTrigger?> GetPendingBookingReminderAsync(Guid bookingId, CancellationToken ct = default) =>
+        GetPendingForBookingAsync(SchedulerJobType.BookingReminder, bookingId, ct);
+
+    private async Task<ScheduledTrigger?> GetPendingForBookingAsync(
+        SchedulerJobType jobType, Guid bookingId, CancellationToken ct)
     {
         // Задание, добавленное в этой транзакции, в БД ещё не сохранено: сначала ищем среди отслеживаемых.
         var added = _parkMarkDbContext.ScheduledTriggers.Local.FirstOrDefault(x =>
-            x.JobType == SchedulerJobType.BookingDeadline
+            x.JobType == jobType
             && x.Status == SchedulerStatus.Pending
             && x.TargetId == bookingId
             && _parkMarkDbContext.Entry(x).State == EntityState.Added);
@@ -85,7 +93,7 @@ public class ScheduledTriggerRepository : ISchedulerRepository
             return added;
 
         var stored = await _parkMarkDbContext.ScheduledTriggers.FirstOrDefaultAsync(
-            x => x.JobType == SchedulerJobType.BookingDeadline
+            x => x.JobType == jobType
             && x.Status == SchedulerStatus.Pending
             && EF.Property<Guid?>(x, "_bookingId") == bookingId, ct);
         // Отслеживаемое задание, которое модель уже закрыла, в БД ещё ожидающее: для транзакции его нет.

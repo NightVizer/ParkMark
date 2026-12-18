@@ -1,5 +1,6 @@
 using ParkMark.BusinessLogic.Bookings;
 using ParkMark.Coordination.History;
+using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.Coordination.SpotChanges;
 using ParkMark.DataAccess.Interfaces;
@@ -29,6 +30,8 @@ internal sealed class BookingCoordinator(
     BookingViews views,
     ISpotChangeCoordinator spotChanges,
     IHistoryRecorder history,
+    IHistoryRepository historyEntries,
+    INotificationOutbox notifications,
     DueTriggerBatch dueBatch) : IBookingCoordinator
 {
     /// <inheritdoc />
@@ -70,6 +73,7 @@ internal sealed class BookingCoordinator(
             snapshot.Track(booking, user);
             var deadline = decision.NextCheckAt!.Value;
             await lifecycle.ScheduleDeadlineAsync(booking.Id, deadline, token);
+            await lifecycle.ScheduleReminderAsync(booking.Id, decision, token);
             await history.RecordBookingAsync(scope, parking.Id, new BookingHistoryEvent(
                 HistoryActionType.BookingCreated,
                 HistoryStatus.Succeeded,
@@ -115,6 +119,7 @@ internal sealed class BookingCoordinator(
                     booking.Extend();
                     var extendedUntil = decision.NextCheckAt!.Value;
                     await lifecycle.ReplaceDeadlineAsync(trigger, extendedUntil, token);
+                    await lifecycle.ScheduleReminderAsync(booking.Id, decision, token);
                     await history.RecordBookingAsync(scope, snapshot.Parking.Id, new BookingHistoryEvent(
                         HistoryActionType.BookingExtended,
                         HistoryStatus.Succeeded,
@@ -198,6 +203,7 @@ internal sealed class BookingCoordinator(
         var spotId = decision.SpotId!.Value;
         booking.AssignOnArrival(spotId, scope.Now);
         deadline.Trigger!.Cancel();
+        await lifecycle.CancelReminderAsync(booking.Id, ct);
         await history.RecordBookingAsync(scope, snapshot.Parking.Id, new BookingHistoryEvent(
             HistoryActionType.BookingAssigned,
             HistoryStatus.Succeeded,
@@ -238,14 +244,72 @@ internal sealed class BookingCoordinator(
         }, ct);
 
     /// <inheritdoc />
-    public Task<DueRunReport> ProcessDueDeadlinesAsync(CancellationToken ct) =>
-        dueBatch.RunAsync(
+    public async Task<DueRunReport> ProcessDueDeadlinesAsync(CancellationToken ct)
+    {
+        // Сначала сроки: наступивший срок снимает напоминание о нём, опоздавшее напоминание не уходит.
+        var deadlines = await dueBatch.RunAsync(
             SchedulerJobType.BookingDeadline,
             (triggerId, _, token) => ProcessDeadlineAsync(triggerId, token),
             new DueFailureLog(
                 "booking.deadline-failed",
                 "Срок брони не обработан; задание остаётся ожидающим и повторится позже"),
             ct);
+        var reminders = await ProcessDueRemindersAsync(ct);
+        return new DueRunReport(
+            deadlines.Handled + reminders.Handled,
+            deadlines.Skipped + reminders.Skipped,
+            deadlines.Failed + reminders.Failed);
+    }
+
+    /// <summary>Наступившие напоминания о бронях пачкой, каждое задание в своей транзакции.</summary>
+    private Task<DueRunReport> ProcessDueRemindersAsync(CancellationToken ct) =>
+        dueBatch.RunAsync(
+            SchedulerJobType.BookingReminder,
+            (triggerId, _, token) => ProcessReminderAsync(triggerId, token),
+            new DueFailureLog(
+                "booking.reminder-failed",
+                "Напоминание о брони не отправлено; задание остаётся ожидающим и повторится позже"),
+            ct);
+
+    /// <summary>
+    /// Одно задание напоминания в своей транзакции: задание перечитывается под блокировкой парковки, правило решает по
+    /// текущему сроку стадии. Напоминание ссылается на последнюю запись истории брони — по ней уведомление показывает
+    /// бронь. Ключ события — бронь и срок, поэтому одно напоминание на срок.
+    /// </summary>
+    private async Task<DueItemOutcome> ProcessReminderAsync(Guid triggerId, CancellationToken ct)
+    {
+        var result = await runner.RunAsync<DueItemOutcome>("bookings.reminder", async (scope, token) =>
+        {
+            var trigger = await scheduler.GetByIdAsync(triggerId, token);
+            if (trigger is null || !trigger.IsDue(scope.Now))
+                return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Skipped);
+
+            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var booking = snapshot.FindBooking(trigger.TargetId)
+                ?? await bookings.GetByIdAsync(trigger.TargetId, token)
+                ?? throw new InvalidOperationException($"Брони задания напоминания {trigger.Id} нет в БД.");
+            var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, token);
+            var decision = rules.OnReminder(booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
+            trigger.MarkHandled();
+            switch (decision.Outcome)
+            {
+                case BookingRuleOutcome.Remind:
+                    var eventKey = EventKeys.Booking(booking.Id, decision.Outcome, deadline.DueAt);
+                    var historyId = await historyEntries.GetLatestBookingEntryIdAsync(booking.Id, token);
+                    await notifications.AddForBookingAsync(
+                        scope, booking, decision, snapshot.Parking, eventKey, historyId, token);
+                    break;
+                case BookingRuleOutcome.NoChange:
+                    // Бронь уже не ждёт, срок наступил или сменился: задание только закрывается.
+                    break;
+                default:
+                    throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у напоминания.");
+            }
+
+            return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Handled);
+        }, ct);
+        return result.Data;
+    }
 
     /// <summary>Одно задание срока в своей транзакции: задание перечитывается под блокировкой парковки.</summary>
     private async Task<DueItemOutcome> ProcessDeadlineAsync(Guid triggerId, CancellationToken ct)

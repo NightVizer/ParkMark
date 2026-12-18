@@ -224,7 +224,9 @@ public sealed partial class BookingCoordinatorTests
         var first = await host.ProcessDueDeadlinesAsync();
         var second = await host.ProcessDueDeadlinesAsync();
 
-        Assert.Equal(new DueRunReport(0, 0, 2), first);
+        // В первом проходе пачку сроков заняли сломанные задания; опоздавшее напоминание исправной брони закрыто без
+        // уведомления.
+        Assert.Equal(new DueRunReport(1, 0, 2), first);
         Assert.Equal(new DueRunReport(1, 0, 0), second);
         Assert.True((await host.GetCurrentBookingAsync(user.Id))!.ExtensionOffered);
     }

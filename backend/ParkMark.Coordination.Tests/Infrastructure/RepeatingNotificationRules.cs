@@ -36,8 +36,8 @@ public sealed class RepeatingNotificationRules(INotificationRules rules) : INoti
 
     /// <inheritdoc />
     public IReadOnlyList<NotificationDecision> ForAdminCorrection(
-        AdminCorrectionDecision change, Guid? questionId, string eventKey) =>
-        Twice(rules.ForAdminCorrection(change, questionId, eventKey));
+        AdminCorrectionDecision change, Guid? questionId, IReadOnlySet<Guid> adminIds, string eventKey) =>
+        Twice(rules.ForAdminCorrection(change, questionId, adminIds, eventKey));
 
     /// <inheritdoc />
     public IReadOnlyList<NotificationDecision> ForConflict(

@@ -49,6 +49,11 @@ public enum BookingRuleOutcome
     /// <summary>Команду выполнить нельзя; причина — в <see cref="BookingDecision.Rejection"/>.</summary>
     Denied,
 
+    /// <summary>
+    /// Владельцу ждущей брони нужно напомнить о сроке <see cref="BookingDecision.NextCheckAt"/>; бронь не меняется.
+    /// </summary>
+    Remind,
+
     /// <summary>Ничего менять не нужно: срок ещё не наступил, бронь уже не ожидает прибытия или команда повторена.</summary>
     NoChange
 }
@@ -92,8 +97,12 @@ public sealed class BookingDecision
         DateTimeOffset? nextCheckAt,
         BookingRejection? rejection,
         BookingEndReason? endReason,
-        bool savesDueOffer = false)
+        bool savesDueOffer = false,
+        DateTimeOffset? reminderAt = null,
+        bool extensionOfferFollows = false)
     {
+        ReminderAt = reminderAt;
+        ExtensionOfferFollows = extensionOfferFollows;
         Outcome = outcome;
         BookingId = bookingId;
         SpotId = spotId;
@@ -115,6 +124,20 @@ public sealed class BookingDecision
     /// <summary>Срок следующей стадии: по нему координация ставит задание срока брони.</summary>
     public DateTimeOffset? NextCheckAt { get; }
 
+    /// <summary>
+    /// Когда напомнить владельцу о сроке <see cref="NextCheckAt"/>: за 15 минут до срока первого часа или срока
+    /// продления. Задано только для <see cref="BookingRuleOutcome.CreateHeld"/>,
+    /// <see cref="BookingRuleOutcome.CreateVirtual"/> и <see cref="BookingRuleOutcome.Extend"/> и только если до срока
+    /// больше 15 минут; по нему координация ставит задание напоминания.
+    /// </summary>
+    public DateTimeOffset? ReminderAt { get; }
+
+    /// <summary>
+    /// Для <see cref="BookingRuleOutcome.Remind"/>: в срок брони предложат продление (срок первого часа раньше
+    /// полуночи). Иначе в срок бронь истечёт.
+    /// </summary>
+    public bool ExtensionOfferFollows { get; }
+
     /// <summary>Причина отказа.</summary>
     public BookingRejection? Rejection { get; }
 
@@ -129,12 +152,12 @@ public sealed class BookingDecision
     public bool SavesDueOffer { get; }
 
     /// <summary>Бронь принимается со скрытым закреплением места <paramref name="spotId"/>.</summary>
-    public static BookingDecision CreateHeld(Guid spotId, DateTimeOffset nextCheckAt) =>
-        new(BookingRuleOutcome.CreateHeld, null, spotId, nextCheckAt, null, null);
+    public static BookingDecision CreateHeld(Guid spotId, DateTimeOffset nextCheckAt, DateTimeOffset? reminderAt = null) =>
+        new(BookingRuleOutcome.CreateHeld, null, spotId, nextCheckAt, null, null, reminderAt: reminderAt);
 
     /// <summary>Бронь принимается в виртуальную очередь.</summary>
-    public static BookingDecision CreateVirtual(DateTimeOffset nextCheckAt) =>
-        new(BookingRuleOutcome.CreateVirtual, null, null, nextCheckAt, null, null);
+    public static BookingDecision CreateVirtual(DateTimeOffset nextCheckAt, DateTimeOffset? reminderAt = null) =>
+        new(BookingRuleOutcome.CreateVirtual, null, null, nextCheckAt, null, null, reminderAt: reminderAt);
 
     /// <summary>При прибытии брони назначается место <paramref name="spotId"/>.</summary>
     public static BookingDecision Assign(Guid bookingId, Guid spotId) =>
@@ -149,8 +172,8 @@ public sealed class BookingDecision
         new(BookingRuleOutcome.OfferExtension, bookingId, null, nextCheckAt, null, null);
 
     /// <summary>Бронь продлевается до <paramref name="nextCheckAt"/>.</summary>
-    public static BookingDecision Extend(Guid bookingId, DateTimeOffset nextCheckAt) =>
-        new(BookingRuleOutcome.Extend, bookingId, null, nextCheckAt, null, null);
+    public static BookingDecision Extend(Guid bookingId, DateTimeOffset nextCheckAt, DateTimeOffset? reminderAt = null) =>
+        new(BookingRuleOutcome.Extend, bookingId, null, nextCheckAt, null, null, reminderAt: reminderAt);
 
     /// <summary>Бронь отменяется по причине <paramref name="reason"/>.</summary>
     public static BookingDecision Cancel(Guid bookingId, BookingEndReason reason) =>
@@ -176,11 +199,19 @@ public sealed class BookingDecision
     public static BookingDecision Denied(Guid? bookingId, BookingRejection rejection) =>
         new(BookingRuleOutcome.Denied, bookingId, null, null, rejection, null);
 
+    /// <summary>
+    /// Владельцу брони нужно напомнить о сроке <paramref name="dueAt"/>; <paramref name="extensionOfferFollows"/> —
+    /// в срок предложат продление, иначе бронь истечёт.
+    /// </summary>
+    public static BookingDecision Remind(Guid bookingId, DateTimeOffset dueAt, bool extensionOfferFollows) =>
+        new(BookingRuleOutcome.Remind, bookingId, null, dueAt, null, null, extensionOfferFollows: extensionOfferFollows);
+
     /// <summary>Ничего менять не нужно.</summary>
     public static BookingDecision NoChange(Guid bookingId) =>
         new(BookingRuleOutcome.NoChange, bookingId, null, null, null, null);
 
     /// <summary>То же решение, перед которым нужно сохранить наступившее предложение продления.</summary>
     internal BookingDecision SavingDueOffer() =>
-        new(Outcome, BookingId, SpotId, NextCheckAt, Rejection, EndReason, savesDueOffer: true);
+        new(Outcome, BookingId, SpotId, NextCheckAt, Rejection, EndReason, savesDueOffer: true, ReminderAt,
+            ExtensionOfferFollows);
 }

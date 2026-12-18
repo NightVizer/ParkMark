@@ -392,8 +392,11 @@ internal sealed class SpotChangeCoordinator(
         switch (decision.Outcome)
         {
             case AdminCorrectionOutcome.OwnerDeclined:
-                // «Нет»: занятие сохраняется, вида действия для истории нет; уведомление администратору отложено.
+                // «Нет»: занятие сохраняется, вида действия для истории нет. Ответ администратору ссылается на запись
+                // вопроса: по ней уведомление показывает место.
                 question.Close(scope.Now, answer: false);
+                await notifications.AddForAdminCorrectionAsync(
+                    scope, decision, questionId: null, EventKeys.AdminReply(question.Id), question.HistoryId, ct);
                 return new SpotChangeResult(null, []);
             case AdminCorrectionOutcome.Release:
                 break;

@@ -11,6 +11,12 @@ public interface IHistoryRepository
     /// <summary>Возвращает запись истории по идентификатору или <see langword="null"/>, если запись отсутствует.</summary>
     Task<HistoryEntry?> GetByIdAsync(Guid historyId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Возвращает идентификатор последней сохранённой записи истории о брони <paramref name="bookingId"/> или
+    /// <see langword="null"/>, если записей нет.
+    /// </summary>
+    Task<Guid?> GetLatestBookingEntryIdAsync(Guid bookingId, CancellationToken ct = default);
+
     /// <summary>Возвращает страницу записей истории по идентификатору инициатора.</summary>
     Task<RepositoryPage<HistoryEntry>> GetByUserIdAsync(
         Guid userId, string? cursor, int limit, CancellationToken ct = default);

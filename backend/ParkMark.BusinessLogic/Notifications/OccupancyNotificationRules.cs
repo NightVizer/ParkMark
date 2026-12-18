@@ -6,7 +6,8 @@ namespace ParkMark.BusinessLogic.Notifications;
 /// <summary>
 /// Сообщения владельцам занятий: ночной вопрос и итог ответа «уехал», вопрос администратора и сообщения об
 /// освобождении места администратором, в том числе «Освободить все». В сообщении с вопросом сохраняется ссылка на
-/// вопрос. Уведомление администратору об ответе владельца отложено: в моделях нет такого вида уведомления.
+/// вопрос. Ответ владельца на вопрос администратора («уберу» или «нет») получает задавший вопрос администратор, если он
+/// ещё администратор.
 /// </summary>
 internal sealed class OccupancyNotificationRules
 {
@@ -33,10 +34,15 @@ internal sealed class OccupancyNotificationRules
         };
     }
 
-    /// <summary>Вопрос администратора владельцу или сообщения об освобождении места администратором.</summary>
-    public IReadOnlyList<NotificationDecision> BuildAdmin(AdminCorrectionDecision change, Guid? questionId, string eventKey)
+    /// <summary>
+    /// Вопрос администратора владельцу, сообщения об освобождении места администратором и ответ владельца задавшему
+    /// вопрос администратору из <paramref name="adminIds"/> (действующие администраторы).
+    /// </summary>
+    public IReadOnlyList<NotificationDecision> BuildAdmin(
+        AdminCorrectionDecision change, Guid? questionId, IReadOnlySet<Guid> adminIds, string eventKey)
     {
         ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(adminIds);
 
         return change.Outcome switch
         {
@@ -59,8 +65,12 @@ internal sealed class OccupancyNotificationRules
                     change.AdminReplyRecipientId is null
                         ? "Администратор освободил занятое вами место."
                         : "Вы ответили, что уберёте машину, поэтому место освобождено.",
-                    change.Reason)
+                    change.Reason),
+                .. MoveAnswered(change, adminIds, eventKey, "Владелец уберёт машину",
+                    "Владелец ответил, что уберёт машину; место освобождено.")
             ],
+            AdminCorrectionOutcome.OwnerDeclined => MoveAnswered(change, adminIds, eventKey, "Владелец не уберёт машину",
+                "Владелец ответил, что не уберёт машину; место остаётся занятым."),
             AdminCorrectionOutcome.ReleaseAll => change.RecipientIds
                 .Distinct()
                 .Select(recipientId => SpotReleased(
@@ -72,6 +82,16 @@ internal sealed class OccupancyNotificationRules
             _ => []
         };
     }
+
+    /// <summary>
+    /// Ответ владельца задавшему вопрос администратору, если он ещё администратор: разжалованный и удалённый об ответе
+    /// не узнают. Действие администратора без вопроса ответа не имеет.
+    /// </summary>
+    private static IReadOnlyList<NotificationDecision> MoveAnswered(
+        AdminCorrectionDecision change, IReadOnlySet<Guid> adminIds, string eventKey, string title, string body) =>
+        change.AdminReplyRecipientId is { } adminId && adminIds.Contains(adminId)
+            ? [NotificationDecision.Create(eventKey, adminId, NotificationType.MoveAnswered, title, body)]
+            : [];
 
     private static NotificationDecision SpotReleased(string eventKey, Guid ownerId, string body, string? reason) =>
         NotificationDecision.Create(eventKey, ownerId, NotificationType.SpotReleased, "Место освобождено", body, reason);

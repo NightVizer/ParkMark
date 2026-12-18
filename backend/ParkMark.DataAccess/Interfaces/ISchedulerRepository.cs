@@ -40,4 +40,10 @@ public interface ISchedulerRepository
     /// закрыла, — нет.
     /// </summary>
     Task<ScheduledTrigger?> GetPendingBookingDeadlineAsync(Guid bookingId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Находит ожидающее задание напоминания о брони или возвращает <see langword="null"/>, если его нет. Как
+    /// <see cref="GetPendingBookingDeadlineAsync"/>, видит и задание, добавленное в текущей транзакции.
+    /// </summary>
+    Task<ScheduledTrigger?> GetPendingBookingReminderAsync(Guid bookingId, CancellationToken ct = default);
 }

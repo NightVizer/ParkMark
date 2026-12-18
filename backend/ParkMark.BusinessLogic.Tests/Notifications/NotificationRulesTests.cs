@@ -23,6 +23,9 @@ public sealed class NotificationRulesTests
     private static readonly Models.Entity.Parking TestParking =
         new("Главная", "Europe/Moscow", AlternativeAddress, id: TestSpots.ParkingId);
 
+    /// <summary>Действующих администраторов нет: уведомление об ответе владельца никому не уходит.</summary>
+    private static readonly IReadOnlySet<Guid> NoAdmins = new HashSet<Guid>();
+
     private readonly INotificationRules _rules = BusinessLogicServices.Get<INotificationRules>();
 
     // ---------- Бронь ----------
@@ -43,6 +46,47 @@ public sealed class NotificationRulesTests
         Assert.False(string.IsNullOrWhiteSpace(notification.Title));
         Assert.Contains("17:06", notification.Body);
         Assert.Null(notification.QuestionId);
+    }
+
+    /// <summary>
+    /// Проверяет, что напоминание о сроке первого часа адресуется владельцу брони с местным временем срока и говорит,
+    /// что в срок бронь можно будет продлить.
+    /// </summary>
+    [Fact]
+    public void ReminderBeforeFirstDeadlineTellsLocalDeadlineAndExtension()
+    {
+        var owner = TestBookings.Employee();
+        var booking = TestBookings.Waiting(owner);
+        var dueAt = new DateTimeOffset(2026, 12, 7, 11, 0, 0, TimeSpan.Zero);
+
+        var notifications = _rules.ForBooking(
+            booking, BookingDecision.Remind(booking.Id, dueAt, extensionOfferFollows: true), TestParking, EventKey);
+
+        var notification = Assert.Single(notifications);
+        Assert.Equal(owner.Id, notification.RecipientId);
+        Assert.Equal(NotificationType.BookingReminder, notification.Type);
+        Assert.Equal("Бронь ждёт вас до 14:00", notification.Title);
+        Assert.Contains("продлить", notification.Body);
+        Assert.Null(notification.Reason);
+        Assert.Contains(EventKey, notification.DedupKey);
+    }
+
+    /// <summary>Проверяет, что напоминание о сроке, после которого продления нет, говорит, что бронь истечёт.</summary>
+    [Fact]
+    public void ReminderBeforeFinalDeadlineTellsBookingWillExpire()
+    {
+        var owner = TestBookings.Employee();
+        var booking = TestBookings.Extended(owner);
+        var dueAt = new DateTimeOffset(2026, 12, 7, 12, 2, 0, TimeSpan.Zero);
+
+        var notifications = _rules.ForBooking(
+            booking, BookingDecision.Remind(booking.Id, dueAt, extensionOfferFollows: false), TestParking, EventKey);
+
+        var notification = Assert.Single(notifications);
+        Assert.Equal(NotificationType.BookingReminder, notification.Type);
+        Assert.Equal("Бронь ждёт вас до 15:02", notification.Title);
+        Assert.Contains("истечёт", notification.Body);
+        Assert.DoesNotContain("продлить", notification.Body);
     }
 
     /// <summary>Проверяет, что отмена брони с причиной «Мест нет» сообщает владельцу альтернативный адрес.</summary>
@@ -248,7 +292,7 @@ public sealed class NotificationRulesTests
         var questionId = Guid.NewGuid();
         var change = AdminCorrectionDecision.AskOwner(Guid.NewGuid(), "Машина мешает проезду", ownerId);
 
-        var notifications = _rules.ForAdminCorrection(change, questionId, EventKey);
+        var notifications = _rules.ForAdminCorrection(change, questionId, NoAdmins, EventKey);
 
         var notification = Assert.Single(notifications);
         Assert.Equal(ownerId, notification.RecipientId);
@@ -265,8 +309,8 @@ public sealed class NotificationRulesTests
     {
         var change = AdminCorrectionDecision.AskOwner(Guid.NewGuid(), "Причина", Guid.NewGuid());
 
-        Assert.Throws<ArgumentException>(() => _rules.ForAdminCorrection(change, null, EventKey));
-        Assert.Throws<ArgumentException>(() => _rules.ForAdminCorrection(change, Guid.Empty, EventKey));
+        Assert.Throws<ArgumentException>(() => _rules.ForAdminCorrection(change, null, NoAdmins, EventKey));
+        Assert.Throws<ArgumentException>(() => _rules.ForAdminCorrection(change, Guid.Empty, NoAdmins, EventKey));
     }
 
     /// <summary>Проверяет, что освобождение места администратором без вопроса сообщает владельцу причину.</summary>
@@ -276,7 +320,7 @@ public sealed class NotificationRulesTests
         var ownerId = Guid.NewGuid();
         var change = AdminCorrectionDecision.Release(Guid.NewGuid(), "Ошибочная отметка", ownerId, []);
 
-        var notifications = _rules.ForAdminCorrection(change, null, EventKey);
+        var notifications = _rules.ForAdminCorrection(change, null, NoAdmins, EventKey);
 
         var notification = Assert.Single(notifications);
         Assert.Equal(ownerId, notification.RecipientId);
@@ -286,20 +330,67 @@ public sealed class NotificationRulesTests
     }
 
     /// <summary>
-    /// Проверяет, что ответ «уберу» сообщает владельцу об освобождении места, а уведомление администратору об ответе
-    /// не формируется: оно отложено.
+    /// Проверяет, что ответ «уберу» сообщает владельцу об освобождении места, а задавшему вопрос администратору —
+    /// ответ владельца.
     /// </summary>
     [Fact]
-    public void OwnerWillMoveNotifiesOnlyOwner()
+    public void OwnerWillMoveNotifiesOwnerAndAskingAdmin()
     {
         var ownerId = Guid.NewGuid();
-        var change = AdminCorrectionDecision.OwnerWillMove(Guid.NewGuid(), ownerId, Guid.NewGuid(), []);
+        var adminId = Guid.NewGuid();
+        var change = AdminCorrectionDecision.OwnerWillMove(Guid.NewGuid(), ownerId, adminId, []);
 
-        var notifications = _rules.ForAdminCorrection(change, Guid.NewGuid(), EventKey);
+        var notifications = _rules.ForAdminCorrection(change, null, new HashSet<Guid> { adminId, Guid.NewGuid() }, EventKey);
 
-        var notification = Assert.Single(notifications);
-        Assert.Equal(ownerId, notification.RecipientId);
-        Assert.Equal(NotificationType.SpotReleased, notification.Type);
+        Assert.Equal(2, notifications.Count);
+        var owner = Assert.Single(notifications, notification => notification.RecipientId == ownerId);
+        Assert.Equal(NotificationType.SpotReleased, owner.Type);
+        var admin = Assert.Single(notifications, notification => notification.RecipientId == adminId);
+        Assert.Equal(NotificationType.MoveAnswered, admin.Type);
+        Assert.Equal("Владелец уберёт машину", admin.Title);
+        Assert.Contains("уберёт машину", admin.Body);
+        Assert.Contains("освобождено", admin.Body);
+        Assert.Null(admin.Reason);
+        Assert.Null(admin.QuestionId);
+        Assert.NotEqual(owner.DedupKey, admin.DedupKey);
+    }
+
+    /// <summary>Проверяет, что ответ «нет» сообщает задавшему вопрос администратору, что место остаётся занятым.</summary>
+    [Fact]
+    public void OwnerDeclinedNotifiesAskingAdmin()
+    {
+        var adminId = Guid.NewGuid();
+        var change = AdminCorrectionDecision.OwnerDeclined(Guid.NewGuid(), adminId);
+
+        var notifications = _rules.ForAdminCorrection(change, null, new HashSet<Guid> { adminId }, EventKey);
+
+        var admin = Assert.Single(notifications);
+        Assert.Equal(adminId, admin.RecipientId);
+        Assert.Equal(NotificationType.MoveAnswered, admin.Type);
+        Assert.Equal("Владелец не уберёт машину", admin.Title);
+        Assert.Contains("не уберёт машину", admin.Body);
+        Assert.Contains("занятым", admin.Body);
+        Assert.Contains(EventKey, admin.DedupKey);
+    }
+
+    /// <summary>
+    /// Проверяет, что задавший вопрос, который больше не администратор (разжалован или удалён), об ответе не узнаёт:
+    /// «уберу» сообщает только владельцу, «нет» — никому.
+    /// </summary>
+    [Fact]
+    public void FormerAdminIsNotToldTheOwnersAnswer()
+    {
+        var ownerId = Guid.NewGuid();
+        var formerAdminId = Guid.NewGuid();
+        var otherAdmins = new HashSet<Guid> { Guid.NewGuid() };
+
+        var willMove = _rules.ForAdminCorrection(
+            AdminCorrectionDecision.OwnerWillMove(Guid.NewGuid(), ownerId, formerAdminId, []), null, otherAdmins, EventKey);
+        var declined = _rules.ForAdminCorrection(
+            AdminCorrectionDecision.OwnerDeclined(Guid.NewGuid(), formerAdminId), null, otherAdmins, EventKey);
+
+        Assert.Equal(ownerId, Assert.Single(willMove).RecipientId);
+        Assert.Empty(declined);
     }
 
     /// <summary>Проверяет, что «Освободить все» даёт по уведомлению каждому, чьё занятие снято, с причиной.</summary>
@@ -310,7 +401,7 @@ public sealed class NotificationRulesTests
         var spots = new[] { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
         var change = AdminCorrectionDecision.ReleaseAll(spots, "Уборка снега", recipients, []);
 
-        var notifications = _rules.ForAdminCorrection(change, null, EventKey);
+        var notifications = _rules.ForAdminCorrection(change, null, NoAdmins, EventKey);
 
         Assert.Equal(recipients.Order(), notifications.Select(notification => notification.RecipientId).Order());
         Assert.All(notifications, notification =>
@@ -323,8 +414,8 @@ public sealed class NotificationRulesTests
     }
 
     /// <summary>
-    /// Проверяет, что закрытие, открытие, назначение, ответ «нет» (уведомление администратору отложено),
-    /// «без изменений» и отказ уведомлений не дают.
+    /// Проверяет, что закрытие, открытие, назначение, «без изменений» и отказ уведомлений не дают, даже когда
+    /// администраторы есть.
     /// </summary>
     [Fact]
     public void OtherAdminOutcomesNotifyNobody()
@@ -335,12 +426,13 @@ public sealed class NotificationRulesTests
             AdminCorrectionDecision.Close(spotId, "Ремонт", [], reducesCapacity: true),
             AdminCorrectionDecision.Reopen(spotId, "Ремонт окончен"),
             AdminCorrectionDecision.Assign(spotId, "Гость", Guid.NewGuid(), [], null),
-            AdminCorrectionDecision.OwnerDeclined(spotId, Guid.NewGuid()),
             AdminCorrectionDecision.NoChange(spotId),
             AdminCorrectionDecision.Denied([spotId], null, SpotRuleDenial.InvalidAction)
         ];
 
-        Assert.All(changes, change => Assert.Empty(_rules.ForAdminCorrection(change, null, EventKey)));
+        var admins = new HashSet<Guid> { Guid.NewGuid() };
+
+        Assert.All(changes, change => Assert.Empty(_rules.ForAdminCorrection(change, null, admins, EventKey)));
     }
 
     // ---------- Офлайн-конфликты ----------

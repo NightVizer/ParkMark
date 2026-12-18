@@ -351,6 +351,11 @@ namespace ParkMark.DataAccess.Migrations
                         {
                             Id = new Guid("e6a24a13-d9e7-4647-ad50-f455510b6287"),
                             Name = "ConflictResolved"
+                        },
+                        new
+                        {
+                            Id = new Guid("18fd7279-0f18-42e8-8db3-907c09c3658b"),
+                            Name = "MoveAnswered"
                         });
                 });
 
@@ -448,6 +453,11 @@ namespace ParkMark.DataAccess.Migrations
                         {
                             Id = new Guid("8fdebae1-c80d-4184-a2b9-df76a376614a"),
                             Name = "NotificationRetry"
+                        },
+                        new
+                        {
+                            Id = new Guid("57d0b2c4-2fab-4899-ab3d-aaa0188b29f7"),
+                            Name = "BookingReminder"
                         });
                 });
 
@@ -1375,7 +1385,7 @@ namespace ParkMark.DataAccess.Migrations
 
                     b.ToTable("scheduler", null, t =>
                         {
-                            t.HasCheckConstraint("ck_scheduler_target_matches_job_type", "num_nonnulls(booking_id, parking_spot_id, parking_id, notification_id) = 1\nAND (\n    (job_type_id = '0fb38c68-2966-4dae-b7e9-3ab4024aced9'::uuid AND booking_id IS NOT NULL)\n    OR (job_type_id = '35c5f597-c2d9-41f0-8ef7-431594fce3ef'::uuid AND parking_spot_id IS NOT NULL)\n    OR (job_type_id = '2da3db4a-62ad-4404-863c-874e904a3e96'::uuid AND parking_id IS NOT NULL)\n    OR (job_type_id = '8fdebae1-c80d-4184-a2b9-df76a376614a'::uuid AND notification_id IS NOT NULL)\n)");
+                            t.HasCheckConstraint("ck_scheduler_target_matches_job_type", "num_nonnulls(booking_id, parking_spot_id, parking_id, notification_id) = 1\nAND (\n    (job_type_id = '0fb38c68-2966-4dae-b7e9-3ab4024aced9'::uuid AND booking_id IS NOT NULL)\n    OR (job_type_id = '35c5f597-c2d9-41f0-8ef7-431594fce3ef'::uuid AND parking_spot_id IS NOT NULL)\n    OR (job_type_id = '2da3db4a-62ad-4404-863c-874e904a3e96'::uuid AND parking_id IS NOT NULL)\n    OR (job_type_id = '8fdebae1-c80d-4184-a2b9-df76a376614a'::uuid AND notification_id IS NOT NULL)\n    OR (job_type_id = '57d0b2c4-2fab-4899-ab3d-aaa0188b29f7'::uuid AND booking_id IS NOT NULL)\n)");
                         });
                 });
 

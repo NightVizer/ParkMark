@@ -27,6 +27,15 @@ public class HistoryRepository : IHistoryRepository
     }
 
     /// <inheritdoc />
+    public Task<Guid?> GetLatestBookingEntryIdAsync(Guid bookingId, CancellationToken ct = default) =>
+        _parkMarkDbContext.HistoryEntries
+            .Where(entry => entry.BookingDetails != null && entry.BookingDetails.BookingId == bookingId)
+            .OrderByDescending(entry => entry.CreatedAt)
+            .ThenByDescending(entry => entry.Id)
+            .Select(entry => (Guid?)entry.Id)
+            .FirstOrDefaultAsync(ct);
+
+    /// <inheritdoc />
     public Task<RepositoryPage<HistoryEntry>> GetByUserIdAsync(
         Guid userId, string? cursor, int limit, CancellationToken ct = default)
     {

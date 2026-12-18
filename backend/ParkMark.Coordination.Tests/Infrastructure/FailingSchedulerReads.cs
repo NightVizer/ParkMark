@@ -78,4 +78,8 @@ public sealed class FailingSchedulerReads(ISchedulerRepository inner, FailingSch
     /// <inheritdoc />
     public Task<ScheduledTrigger?> GetPendingBookingDeadlineAsync(Guid bookingId, CancellationToken ct = default) =>
         inner.GetPendingBookingDeadlineAsync(bookingId, ct);
+
+    /// <inheritdoc />
+    public Task<ScheduledTrigger?> GetPendingBookingReminderAsync(Guid bookingId, CancellationToken ct = default) =>
+        inner.GetPendingBookingReminderAsync(bookingId, ct);
 }
