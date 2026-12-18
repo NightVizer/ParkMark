@@ -10,7 +10,10 @@ namespace ParkMark.BusinessLogic.Notifications;
 /// </summary>
 internal sealed class ConflictNotificationRules
 {
-    /// <summary>Создаёт сообщение каждому администратору; порядок — по идентификатору получателя.</summary>
+    /// <summary>
+    /// Создаёт сообщение каждому администратору, кроме разрешившего конфликт вручную; порядок — по идентификатору
+    /// получателя.
+    /// </summary>
     public IReadOnlyList<NotificationDecision> Build(OfflineActionDecision change, IReadOnlySet<Guid> adminIds, string eventKey)
     {
         ArgumentNullException.ThrowIfNull(change);

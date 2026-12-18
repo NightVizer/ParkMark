@@ -57,7 +57,7 @@ internal sealed class OfflineActionRules(IManualSpotRules spots, OfflineConflict
         var evaluate = conflicts.CanRetry(conflict, today)
             && permitted
             && current is not null
-            && !OfflineConflictRules.PrecedesCurrentOccupancy(conflict, current)
+            && !conflicts.PrecedesCurrentOccupancy(conflict, current)
             && !conflicts.AwaitsOwnerAnswer(current, openQuestion);
 
         var spot = evaluate ? Evaluate(conflict.Action, actor, current!) : null;

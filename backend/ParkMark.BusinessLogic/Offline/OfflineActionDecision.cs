@@ -55,7 +55,7 @@ public sealed class OfflineActionDecision
         string? reason,
         Guid? correctionHistoryId,
         OfflineRuleDenial? denial,
-        Guid? resolvedBy = null)
+        Guid? resolvedBy)
     {
         Outcome = outcome;
         FirstSyncResult = firstSyncResult;
@@ -107,23 +107,23 @@ public sealed class OfflineActionDecision
 
     /// <summary>Новое действие принято с решением правил места <paramref name="spot"/>.</summary>
     public static OfflineActionDecision Apply(SpotDecision spot) =>
-        new(OfflineRuleOutcome.Apply, SyncResult.Accepted, spot, null, null, null, null);
+        new(OfflineRuleOutcome.Apply, SyncResult.Accepted, spot, null, null, null, null, null);
 
     /// <summary>Новое действие невыполнимо по решению правил места <paramref name="spot"/>: нужен конфликт.</summary>
     public static OfflineActionDecision OpenConflict(SpotDecision spot) =>
-        new(OfflineRuleOutcome.OpenConflict, SyncResult.Conflict, spot, null, null, null, null);
+        new(OfflineRuleOutcome.OpenConflict, SyncResult.Conflict, spot, null, null, null, null, null);
 
     /// <summary>Новое действие отклонено по правилам до проверки места.</summary>
     public static OfflineActionDecision Rejected(OfflineRuleDenial denial) =>
-        new(OfflineRuleOutcome.Denied, SyncResult.Rejected, null, null, null, null, denial);
+        new(OfflineRuleOutcome.Denied, SyncResult.Rejected, null, null, null, null, denial, null);
 
     /// <summary>Конфликт остаётся открытым; <paramref name="spot"/> — отказ правил места, если место проверялось.</summary>
     public static OfflineActionDecision KeepOpen(Guid conflictHistoryId, SpotDecision? spot) =>
-        new(OfflineRuleOutcome.KeepOpen, null, spot, conflictHistoryId, null, null, null);
+        new(OfflineRuleOutcome.KeepOpen, null, spot, conflictHistoryId, null, null, null, null);
 
     /// <summary>Конфликт разрешился сам: нужно применить решение правил места <paramref name="spot"/>.</summary>
     public static OfflineActionDecision ResolveAutomatically(Guid conflictHistoryId, SpotDecision spot) =>
-        new(OfflineRuleOutcome.ResolveAutomatically, null, spot, conflictHistoryId, null, null, null);
+        new(OfflineRuleOutcome.ResolveAutomatically, null, spot, conflictHistoryId, null, null, null, null);
 
     /// <summary>
     /// Конфликт закрыт администратором <paramref name="resolvedBy"/> с причиной и, если было, со ссылкой на исправление
@@ -138,5 +138,5 @@ public sealed class OfflineActionDecision
 
     /// <summary>Разрешение конфликта отклонено; конфликт не меняется.</summary>
     public static OfflineActionDecision ResolutionDenied(Guid conflictHistoryId, OfflineRuleDenial denial) =>
-        new(OfflineRuleOutcome.Denied, null, null, conflictHistoryId, null, null, denial);
+        new(OfflineRuleOutcome.Denied, null, null, conflictHistoryId, null, null, denial, null);
 }

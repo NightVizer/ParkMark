@@ -20,7 +20,7 @@ internal sealed class OfflineConflictRules(OccupancyQuestionRules questions)
     /// отмеченное до того, как сотрудник занял место, не снимает это более позднее занятие. Сравнивается время действия
     /// на устройстве с моментом занятия; действие в тот же момент раньше не сделано.
     /// </summary>
-    public static bool PrecedesCurrentOccupancy(OfflineConflictFacts conflict, SpotFacts current) =>
+    public bool PrecedesCurrentOccupancy(OfflineConflictFacts conflict, SpotFacts current) =>
         current.Spot.OccupiedAt is { } occupiedAt && conflict.Action.DeviceCreatedAt < occupiedAt;
 
     /// <summary>
