@@ -170,6 +170,21 @@ public sealed class CoordinationTestHost : IAsyncDisposable
             throw new InvalidOperationException("Не удалось сохранить данные теста.");
     }
 
+    /// <summary>
+    /// Выполняет SQL прямо в базе теста, мимо модели: так тест кладёт данные, которые модель не даёт создать, например
+    /// испорченное место. Параметры — пары «имя — значение» для <c>@имя</c> в тексте.
+    /// </summary>
+    public async Task ExecuteSqlAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value);
+        if (await command.ExecuteNonQueryAsync() == 0)
+            throw new InvalidOperationException("SQL теста не изменил ни одной строки.");
+    }
+
     /// <summary>Возвращает службу приложения уровня корня, например фабрику контекста журнала.</summary>
     public T GetRequiredService<T>()
         where T : notnull => _provider.GetRequiredService<T>();
