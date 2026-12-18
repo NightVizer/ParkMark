@@ -1,0 +1,77 @@
+.spot {
+  position: absolute;
+  width: 22.44px;
+  height: 46.5px;
+  padding: 0;
+  border: 0;
+  border-radius: 3.06px;
+  box-shadow: inset 0 0 0 1.1px #e6e8eb;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 14px;
+  cursor: pointer;
+
+  > span {
+    position: absolute;
+    inset: 2.04px 0 auto;
+    text-align: center;
+  }
+
+  > img {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  &[data-status='occupied'],
+  &[data-status='closed'],
+  &[data-kind='public'] {
+    background: var(--color-control);
+  }
+
+  &[data-kind='external'] {
+    background: #e6e8eb;
+    color: var(--color-text-muted);
+  }
+
+  &[data-status='reserved'] {
+    background: #fff8d6;
+    outline: 1.5px dashed var(--color-text-muted);
+    outline-offset: -1.5px;
+  }
+
+  &[data-mine='true'] {
+    background: var(--color-accent);
+    box-shadow: inset 0 0 0 1.5px var(--color-text);
+  }
+
+  &[data-selected='true'],
+  &:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: -2px;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      box-shadow: inset 0 0 0 1.8px var(--color-text);
+    }
+  }
+
+  > .closed {
+    top: 21px;
+    color: var(--color-text-muted);
+  }
+}
+
+.car {
+  left: 50%;
+  top: 30.22px;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.symbol {
+  top: 21.42px;
+  left: 2.04px;
+}

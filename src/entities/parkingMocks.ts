@@ -1,4 +1,5 @@
 import type { Employee, ParkingPlace } from './parking'
+import { parkingPlan, placeKind } from './parkingPlan'
 
 export const employees: Employee[] = [
   { id: '1001', name: 'Смирнов Алексей Викторович' },
@@ -7,37 +8,30 @@ export const employees: Employee[] = [
   { id: '1004', name: 'Соколов Илья Павлович' },
 ]
 export const floors = [1, 2, 3]
+const occupied = new Set([
+  2, 5, 11, 16, 20, 23, 28, 34, 39, 45, 49, 54, 58, 63, 69, 74, 83, 86, 90, 94,
+])
+
 export function createParkingPlaces(): ParkingPlace[] {
+  const updatedAt = Date.now() - 120_000
   return floors.flatMap((floor) =>
-    Array.from({ length: 10 }, (_, index): ParkingPlace => {
+    parkingPlan.map((_, index): ParkingPlace => {
       const number = index + 1
-      return {
+      const place = {
         id: `${floor}-${number}`,
         number,
         floor,
-        updatedAt: Date.now() - 120_000,
-        status:
-          number === 2 || number === 7
-            ? 'occupied'
-            : number === 9
-              ? 'reserved'
-              : number === 8
-                ? 'closed'
-                : 'free',
-        kind:
-          number === 1
-            ? 'accessible'
-            : number === 5
-              ? 'charging'
-              : number === 4
-                ? 'external'
-                : number === 10
-                  ? 'public'
-                  : 'regular',
-        employee:
-          number === 2 || number === 7 ? employees[3] : number === 9 ? employees[2] : undefined,
-        reason: number === 8 ? 'Технические работы' : undefined,
+        updatedAt,
+        kind: placeKind(number),
       }
+      if (floor === 2 && number === 3) {
+        return { ...place, status: 'closed', reason: 'Технические работы' }
+      }
+      if (floor === 2 && number === 4) {
+        return { ...place, status: 'reserved', employee: employees[2] }
+      }
+      if (occupied.has(number)) return { ...place, status: 'occupied', employee: employees[3] }
+      return { ...place, status: 'free' }
     }),
   )
 }

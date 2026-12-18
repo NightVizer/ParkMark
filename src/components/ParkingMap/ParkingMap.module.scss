@@ -1,0 +1,55 @@
+.map {
+  overflow: hidden;
+  border-radius: 24px;
+  background: #f6f7f8;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 16px 12px;
+
+  button {
+    width: 52px;
+    min-height: 44px;
+    padding: 0;
+    flex-shrink: 0;
+
+    &:first-child {
+      width: 140px;
+      flex-shrink: 1;
+      white-space: nowrap;
+    }
+  }
+
+  output {
+    margin-left: auto;
+    min-width: min(13vw, 60px);
+    font-size: 14px;
+    color: var(--color-text-muted);
+  }
+}
+
+.viewport {
+  position: relative;
+  height: 348px;
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.unmapped {
+  padding: 0 16px 16px;
+}

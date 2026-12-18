@@ -110,9 +110,11 @@ function toPlaceStatus(status: SpotStatusDto): PlaceStatus {
 }
 
 function toPlaceKind(status: SpotStatusDto, properties: string[]): PlaceKind {
-  if (properties.includes('Invalid')) return 'accessible'
-  if (properties.includes('ElectricVehicleCharging')) return 'charging'
   if (status === 'Mutual') return 'public'
+  if (properties.includes('Invalid') || properties.includes('Место для людей с инвалидностью'))
+    return 'accessible'
+  if (properties.includes('ElectricVehicleCharging') || properties.includes('Зарядное место'))
+    return 'charging'
   return 'regular'
 }
 
@@ -154,13 +156,19 @@ function parseSpot(value: unknown, floor: string, updatedAt: number): ParkingSpo
     id: value.id,
     number: value.number,
     floor,
-    status: toPlaceStatus(value.status),
+    status: value.isActive ? toPlaceStatus(value.status) : 'closed',
     kind: toPlaceKind(value.status, propertyNames),
     updatedAt,
     employee,
     availableForMe: value.availableForMe,
     isMine: value.isMine,
   }
+}
+
+function parseFloor(floor: unknown) {
+  if (!isRecord(floor) || typeof floor.id !== 'string' || typeof floor.number !== 'string')
+    throw invalidResponse()
+  return { id: floor.id, number: floor.number }
 }
 
 function parseParkingMap(value: unknown): ParkingMap {
@@ -179,19 +187,12 @@ function parseParkingMap(value: unknown): ParkingMap {
 
   const updatedAt = Date.parse(value.serverTime)
   const floors = value.floors.map((floor) => {
-    if (
-      !isRecord(floor) ||
-      typeof floor.id !== 'string' ||
-      typeof floor.number !== 'string' ||
-      !Array.isArray(floor.spots)
-    )
-      throw invalidResponse()
-
-    const floorNumber = floor.number
+    if (!isRecord(floor) || !Array.isArray(floor.spots)) throw invalidResponse()
+    const { id, number } = parseFloor(floor)
     return {
-      id: floor.id,
-      number: floorNumber,
-      spots: floor.spots.map((spot) => parseSpot(spot, floorNumber, updatedAt)),
+      id,
+      number,
+      spots: floor.spots.map((spot) => parseSpot(spot, number, updatedAt)),
     }
   })
   const booking = value.my.booking == null ? null : parseBooking(value.my.booking)
@@ -210,8 +211,18 @@ async function send(path: string, method: string, body?: unknown, signal?: Abort
   return withSession(({ accessToken }) => request(path, body, { method, accessToken, signal }))
 }
 
+function requestParkingMap(signal: AbortSignal) {
+  return send('/parking/map', 'GET', undefined, signal)
+}
+
+export async function getParkingFloors(signal: AbortSignal) {
+  const map = await requestParkingMap(signal)
+  if (!isRecord(map) || !Array.isArray(map.floors)) throw invalidResponse()
+  return map.floors.map(parseFloor)
+}
+
 export async function getParkingMap(signal: AbortSignal): Promise<ParkingMap> {
-  return parseParkingMap(await send('/parking/map', 'GET', undefined, signal))
+  return parseParkingMap(await requestParkingMap(signal))
 }
 
 export async function createBooking(): Promise<void> {

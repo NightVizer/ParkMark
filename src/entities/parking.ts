@@ -1,7 +1,7 @@
 export type ParkingRole = 'employee' | 'admin'
 export type PlaceStatus = 'free' | 'occupied' | 'reserved' | 'closed'
 export type PlaceKind = 'regular' | 'charging' | 'accessible' | 'public' | 'external'
-export type Employee = { id: string; name: string }
+export type Employee = { id: string; name: string; tags?: string[] }
 export type ParkingPlace = {
   id: string
   number: number | string
@@ -33,7 +33,10 @@ export type ParkingDialog =
   | { type: 'cancelOwn' | 'releaseAll' }
   | null
 export type ParkingActionDialog =
-  | { type: 'manual' | 'restricted' | 'conflict' | 'manualConflict' | 'release'; placeId: string }
+  | {
+      type: 'info' | 'manual' | 'restricted' | 'conflict' | 'manualConflict' | 'release'
+      placeId: string
+    }
   | { type: 'cancelOwn' | 'releaseAll' }
   | null
 export type ParkingActionsController = {
@@ -43,11 +46,10 @@ export type ParkingActionsController = {
   role: ParkingRole
   session: ParkingSession
   ownPlace?: ParkingPlace
-  manualSelection: boolean
-  setManualSelection: (value: boolean) => void
+  selectedPlace?: ParkingPlace
   setDialog: (dialog: ParkingActionDialog) => void
-  selectManual: (id: string) => void
-  notice: string
+  notice: { message: string } | null
+  clearNotice: () => void
   reserve: () => void
   arrive: () => void
 }

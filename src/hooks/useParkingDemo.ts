@@ -14,19 +14,27 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
   const [floor, setCurrentFloor] = useState(1)
   const [session, setSession] = useState<ParkingSession>({ state: 'available' })
   const [dialog, setDialog] = useState<ParkingDialog>(null)
-  const [manualSelection, setManualSelection] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<{ message: string } | null>(null)
   const [history, setHistory] = useState<{ placeId: string; reason: string; at: number }[]>([])
   const selectedPlace =
     dialog && 'placeId' in dialog ? places.find((place) => place.id === dialog.placeId) : undefined
   const ownPlace =
     session.state === 'parked' ? places.find((place) => place.id === session.placeId) : undefined
+  const canOccupyManually =
+    role === 'employee' &&
+    session.state === 'available' &&
+    !!selectedPlace &&
+    isManaged(selectedPlace) &&
+    !getOccupancyIssue(selectedPlace, currentUser)
 
   function setFloor(value: number | string) {
     const nextFloor = Number(value)
     if (Number.isSafeInteger(nextFloor)) setCurrentFloor(nextFloor)
   }
 
+  function showNotice(message: string) {
+    setNotice({ message })
+  }
   function closeDialog() {
     setDialog(null)
   }
@@ -44,12 +52,11 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
         (place) => isManaged(place) && place.kind !== 'accessible' && place.status === 'free',
       )
     ) {
-      setNotice('Свободных мест нет. Попробуйте позже.')
+      showNotice('Свободных мест нет. Попробуйте позже.')
       return
     }
     setSession({ state: 'booked' })
-    setManualSelection(false)
-    setNotice('')
+    setNotice(null)
   }
   function arrive() {
     if (session.state !== 'booked') return
@@ -58,55 +65,47 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
         (item) => item.floor === floor && item.status === 'free' && item.kind === 'regular',
       ) ?? places.find((item) => item.status === 'free' && item.kind === 'regular')
     if (!place) {
-      setNotice('Свободное место пока не назначено. Попробуйте ещё раз позже.')
+      showNotice('Свободное место пока не назначено. Попробуйте ещё раз позже.')
       return
     }
     updatePlace(place.id, { status: 'occupied', employee: currentUser })
     setSession({ state: 'parked', placeId: place.id })
     setFloor(place.floor)
-    setNotice('')
+    setNotice(null)
   }
-  function selectManual(id: string) {
-    const place = places.find((item) => item.id === id)
-    if (!place || !isManaged(place) || session.state === 'parked') return
-    setDialog({
-      type:
-        place.kind === 'accessible'
-          ? 'restricted'
-          : place.status !== 'free'
-            ? 'manualConflict'
-            : 'manual',
-      placeId: id,
-    })
+  function getOccupancyIssue(place: ParkingPlace, employee: Employee) {
+    if (place.status !== 'free') return 'conflict'
+    if (place.kind === 'accessible' && !employee.tags?.includes('Disability')) return 'restricted'
+    if (places.some((item) => item.employee?.id === employee.id && item.status === 'occupied')) {
+      return 'alreadyParked'
+    }
+    return null
   }
   function occupy(employee: Employee = currentUser) {
     if (!selectedPlace || !isManaged(selectedPlace)) return
-    if (role !== 'admin' && employee.id !== currentUser.id) return
+    if (role === 'employee' && (employee.id !== currentUser.id || session.state !== 'available'))
+      return
     if (employee.id === currentUser.id && session.state === 'parked') return
-    if (selectedPlace.status !== 'free') {
+    const issue = getOccupancyIssue(selectedPlace, employee)
+    if (issue === 'alreadyParked') {
+      showNotice('У сотрудника уже есть занятое место. Сначала освободите его.')
+      closeDialog()
+      return
+    }
+    if (issue) {
       setDialog({
-        type: dialog?.type === 'manual' ? 'manualConflict' : 'conflict',
+        type: issue === 'conflict' && dialog?.type === 'manual' ? 'manualConflict' : issue,
         placeId: selectedPlace.id,
       })
       return
     }
-    if (selectedPlace.kind === 'accessible') {
-      setDialog({ type: 'restricted', placeId: selectedPlace.id })
-      return
-    }
-    if (places.some((place) => place.employee?.id === employee.id && place.status === 'occupied')) {
-      setNotice('У сотрудника уже есть занятое место. Сначала освободите его.')
-      closeDialog()
-      return
-    }
     updatePlace(selectedPlace.id, { status: 'occupied', employee })
     if (employee.id === currentUser.id) setSession({ state: 'parked', placeId: selectedPlace.id })
-    setNotice(
+    showNotice(
       employee.id === currentUser.id
         ? 'Место занято'
         : `Место №${selectedPlace.number} временно назначено сотруднику`,
     )
-    setManualSelection(false)
     closeDialog()
   }
   function release() {
@@ -114,12 +113,12 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
     if (!selectedPlace || !isManaged(selectedPlace)) return
     updatePlace(selectedPlace.id, { status: 'free', employee: undefined })
     if (ownPlace?.id === selectedPlace.id) setSession({ state: 'available' })
-    setNotice(dialog?.type === 'cancel' ? 'Бронь отменена' : 'Место освобождено')
+    showNotice(dialog?.type === 'cancel' ? 'Бронь отменена' : 'Место освобождено')
     closeDialog()
   }
   function cancelOwn() {
     setSession({ state: 'available' })
-    setNotice('Бронь отменена')
+    showNotice('Бронь отменена')
     closeDialog()
   }
   function closePlace(reason: string) {
@@ -127,7 +126,7 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
     updatePlace(selectedPlace.id, { status: 'closed', reason, employee: undefined })
     setHistory((previous) => [...previous, { placeId: selectedPlace.id, reason, at: Date.now() }])
     if (ownPlace?.id === selectedPlace.id) setSession({ state: 'available' })
-    setNotice(`Место №${selectedPlace.number} закрыто`)
+    showNotice(`Место №${selectedPlace.number} закрыто`)
     closeDialog()
   }
   function releaseAll() {
@@ -140,7 +139,7 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
       ),
     )
     setSession({ state: 'available' })
-    setNotice('Места освобождены, брони отменены')
+    showNotice('Места освобождены, брони отменены')
     closeDialog()
   }
   return {
@@ -155,13 +154,12 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
     closeDialog,
     selectedPlace,
     ownPlace,
-    manualSelection,
-    setManualSelection,
+    canOccupyManually,
     notice,
+    clearNotice: () => setNotice(null),
     history,
     reserve,
     arrive,
-    selectManual,
     occupy,
     release,
     cancelOwn,

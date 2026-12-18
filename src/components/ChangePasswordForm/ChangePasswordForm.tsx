@@ -2,6 +2,7 @@ import { Button } from '@/UI/Button/Button'
 import { Card } from '@/UI/Card/Card'
 import { TextField } from '@/UI/TextField/TextField'
 import { useChangePasswordForm } from '@/hooks/useChangePasswordForm'
+import { useAutoDismiss } from '@/hooks/useAutoDismiss'
 import styles from './ChangePasswordForm.module.scss'
 
 export function ChangePasswordForm() {
@@ -11,12 +12,14 @@ export function ChangePasswordForm() {
     touched,
     canSubmit,
     submitted,
+    clearNotice,
     pending,
     serverError,
     changeField,
     blurField,
     handleSubmit,
   } = useChangePasswordForm()
+  const noticeRef = useAutoDismiss(submitted, clearNotice)
 
   return (
     <Card>
@@ -74,7 +77,7 @@ export function ChangePasswordForm() {
             {serverError}
           </p>
         )}
-        <div role="status" aria-live="polite">
+        <div ref={noticeRef} role="status" aria-live="polite">
           {submitted && 'Пароль изменён'}
         </div>
       </form>

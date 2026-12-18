@@ -23,8 +23,7 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
   })
   const [selectedFloor, setSelectedFloor] = useState<number | string | null>(null)
   const [dialog, setDialog] = useState<ParkingActionDialog>(null)
-  const [manualSelection, setManualSelection] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<{ message: string } | null>(null)
 
   const currentUser: Employee = {
     id: profile.employeeId,
@@ -53,6 +52,23 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
       : ownPlace
   const selectedPlace =
     dialog && 'placeId' in dialog ? places.find((place) => place.id === dialog.placeId) : undefined
+  const canOccupyManually =
+    role === 'employee' &&
+    session.state === 'available' &&
+    !!selectedPlace &&
+    isManaged(selectedPlace) &&
+    selectedPlace.status === 'free' &&
+    selectedPlace.availableForMe &&
+    !selectedPlace.isMine
+
+  function showNotice(message: string) {
+    setNotice({ message })
+  }
+
+  function handleError(error: unknown) {
+    setDialog(null)
+    showNotice(apiErrorMessage(error))
+  }
 
   function invalidateMap() {
     return queryClient.invalidateQueries({ queryKey: mapKey })
@@ -62,37 +78,35 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
     mutationFn: createBooking,
     onSuccess: async () => {
       setDialog(null)
-      setManualSelection(false)
-      setNotice('Место забронировано')
+      showNotice('Место забронировано')
       await invalidateMap()
     },
-    onError: (error: unknown) => setNotice(apiErrorMessage(error)),
+    onError: handleError,
   })
   const arriveMutation = useMutation({
     mutationFn: arriveAtParking,
     onSuccess: async () => {
       setDialog(null)
-      setNotice('Прибытие подтверждено')
+      showNotice('Прибытие подтверждено')
       await invalidateMap()
     },
-    onError: (error: unknown) => setNotice(apiErrorMessage(error)),
+    onError: handleError,
   })
   const cancelMutation = useMutation({
     mutationFn: cancelBooking,
     onSuccess: async () => {
       setDialog(null)
-      setNotice('Бронь отменена')
+      showNotice('Бронь отменена')
       await invalidateMap()
     },
-    onError: (error: unknown) => setNotice(apiErrorMessage(error)),
+    onError: handleError,
   })
   const occupancyMutation = useMutation({
     mutationFn: ({ spotId, action }: { spotId: string; action: 'occupy' | 'release' }) =>
       changeSpotOccupancy(spotId, action),
     onSuccess: async (result, variables) => {
       setDialog(null)
-      setManualSelection(false)
-      setNotice(
+      showNotice(
         result === 'Accepted'
           ? variables.action === 'occupy'
             ? 'Место занято'
@@ -103,78 +117,72 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
       )
       await invalidateMap()
     },
-    onError: (error: unknown) => setNotice(apiErrorMessage(error)),
+    onError: handleError,
   })
   const releaseAllMutation = useMutation({
     mutationFn: releaseAllSpots,
     onSuccess: async (releasedCount) => {
       setDialog(null)
-      setNotice(`Освобождено мест: ${releasedCount}`)
+      showNotice(`Освобождено мест: ${releasedCount}`)
       await invalidateMap()
     },
-    onError: (error: unknown) => setNotice(apiErrorMessage(error)),
+    onError: handleError,
   })
 
   function reserve() {
-    if (session.state !== 'available') return
-    setNotice('')
+    if (session.state !== 'available' || bookingMutation.isPending) return
+    setNotice(null)
     bookingMutation.mutate()
   }
 
   function arrive() {
     if (!booking) {
-      setNotice('Текущая бронь не найдена. Обновите карту.')
+      showNotice('Текущая бронь не найдена. Обновите карту.')
       return
     }
-    setNotice('')
+    if (arriveMutation.isPending) return
+    setNotice(null)
     arriveMutation.mutate(booking.id)
   }
 
   function cancelOwn() {
     if (!booking) {
-      setNotice('Текущая бронь не найдена. Обновите карту.')
+      showNotice('Текущая бронь не найдена. Обновите карту.')
       return
     }
-    setNotice('')
+    if (cancelMutation.isPending) return
+    setNotice(null)
     cancelMutation.mutate(booking.id)
   }
 
-  function selectManual(id: string) {
-    const place = places.find((item) => item.id === id)
-    if (!place || !isManaged(place) || session.state === 'parked') return
-    if (place.status !== 'free') {
-      setDialog({ type: 'manualConflict', placeId: id })
-      return
-    }
-    if (place.availableForMe === false) {
-      setDialog({ type: 'restricted', placeId: id })
-      return
-    }
-    setDialog({ type: 'manual', placeId: id })
-  }
-
   function occupy() {
-    if (!selectedPlace) {
-      setNotice('Выберите парковочное место.')
+    if (!selectedPlace || occupancyMutation.isPending) return
+    if (!canOccupyManually) {
+      setDialog({
+        type: selectedPlace.status === 'free' ? 'restricted' : 'manualConflict',
+        placeId: selectedPlace.id,
+      })
       return
     }
-    setNotice('')
+    setNotice(null)
     occupancyMutation.mutate({ spotId: selectedPlace.id, action: 'occupy' })
   }
 
   function release() {
-    const spotId = selectedPlace?.id ?? occupiedSpot?.spotId
-    if (!spotId) {
-      setNotice('Ваше занятое место не найдено. Обновите карту.')
+    if (occupancyMutation.isPending) return
+    const spotId = occupiedSpot?.spotId
+    if (!spotId || spotId !== selectedPlace?.id) {
+      setDialog(null)
+      showNotice('Ваше занятое место не найдено. Обновите карту.')
       return
     }
-    setNotice('')
+    setNotice(null)
     occupancyMutation.mutate({ spotId, action: 'release' })
   }
 
   function releaseAll() {
-    if (!isAdmin) return
-    setNotice('')
+    if (!isAdmin || releaseAllMutation.isPending) return
+    setNotice(null)
     releaseAllMutation.mutate()
   }
 
@@ -196,13 +204,12 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
     closeDialog: () => setDialog(null),
     selectedPlace,
     ownPlace: ownPlaceWithUser,
-    manualSelection,
-    setManualSelection,
+    canOccupyManually,
     notice,
+    clearNotice: () => setNotice(null),
     history: [] as { placeId: string; reason: string; at: number }[],
     reserve,
     arrive,
-    selectManual,
     occupy,
     release,
     cancelOwn,

@@ -1,6 +1,6 @@
 import { Button } from '@/UI/Button/Button'
 import { TextField } from '@/UI/TextField/TextField'
-
+import { useLoginForm } from '@/hooks/useLoginForm'
 import styles from './LoginForm.module.scss'
 
 export function LoginForm() {
@@ -54,4 +54,3 @@ export function LoginForm() {
     </form>
   )
 }
-import { useLoginForm } from '@/hooks/useLoginForm'

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ParkingHeader } from '@/components/ParkingHeader/ParkingHeader'
-import { ParkingPlaceholder } from '@/components/ParkingPlaceholder/ParkingPlaceholder'
+import { ParkingMap } from '@/components/ParkingMap/ParkingMap'
 import { ParkingActions } from '@/components/ParkingActions/ParkingActions'
 import { ParkingDialogs } from '@/components/ParkingDialogs/ParkingDialogs'
 import { ParkingApiDialogs } from '@/components/ParkingDialogs/ParkingApiDialogs'
@@ -12,6 +12,7 @@ import type { Profile } from '@/entities/profile'
 import { Button } from '@/UI/Button/Button'
 import { Select } from '@/UI/Select/Select'
 import { useParkingDemo } from '@/hooks/useParkingDemo'
+import { useAutoDismiss } from '@/hooks/useAutoDismiss'
 import { useDataFreshness } from '@/hooks/useDataFreshness'
 import styles from './ParkingPage.module.scss'
 
@@ -60,6 +61,7 @@ function ParkingContent({
 function ParkingDemoContent({ profile, isAdmin }: { profile: Profile; isAdmin: boolean }) {
   const parking = useParkingDemo(isAdmin ? 'admin' : 'employee', {
     id: profile.employeeId,
+    tags: profile.tags,
     name: [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' '),
   })
   const updatedAt = Math.max(
@@ -122,13 +124,14 @@ function ParkingContentView({
   demoControls,
   dialogs,
 }: {
-  parking: ParkingActionsController & { notice: string }
+  parking: ParkingActionsController
   updatedAt: number
   floorOptions: (number | string)[]
   demoControls?: ReactNode
   dialogs: ReactNode
 }) {
   const freshness = useDataFreshness(updatedAt)
+  const noticeRef = useAutoDismiss(parking.notice, parking.clearNotice)
   return (
     <main className={styles.page}>
       <ParkingHeader />
@@ -147,11 +150,11 @@ function ParkingContentView({
           </option>
         ))}
       </Select>
-      <ParkingPlaceholder floor={parking.floor} />
+      <ParkingMap key={parking.floor} parking={parking} />
       <p className={styles.freshness}>{freshness}</p>
       <ParkingActions parking={parking} />
-      <div role="status" className={styles.notice}>
-        {parking.notice}
+      <div ref={noticeRef} role="status" className={styles.notice}>
+        {parking.notice?.message}
       </div>
       {demoControls}
       {dialogs}

@@ -11,6 +11,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { ChangePasswordPage } from '@/pages/ChangePasswordPage/ChangePasswordPage'
 import { HistoryEventPage } from '@/pages/HistoryEventPage/HistoryEventPage'
 import { HistoryPage } from '@/pages/HistoryPage/HistoryPage'
+import { HistoryLayout } from '@/components/HistoryLayout/HistoryLayout'
 import { LoginPage } from '@/pages/LoginPage/LoginPage'
 import { NotificationDetailPage } from '@/pages/NotificationDetailPage/NotificationDetailPage'
 import { NotificationsPage } from '@/pages/NotificationsPage/NotificationsPage'
@@ -37,7 +38,7 @@ export default function App() {
         </Button>
       </main>
     )
-  const entry = session ? <Navigate to="/profile" replace /> : <LoginPage />
+  const entry = session ? <Navigate to="/parking" replace /> : <LoginPage />
   return (
     <BrowserRouter>
       <Routes>
@@ -50,8 +51,10 @@ export default function App() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/notifications/:notificationId" element={<NotificationDetailPage />} />
           <Route element={<RequireAdmin />}>
-            <Route path="/history" element={<HistoryPage />} />
-            <Route path="/history/:eventId" element={<HistoryEventPage />} />
+            <Route path="/history" element={<HistoryLayout />}>
+              <Route index element={<HistoryPage />} />
+              <Route path=":eventId" element={<HistoryEventPage />} />
+            </Route>
             <Route path="/parking/demo" element={<ParkingPage demo />} />
           </Route>
         </Route>

@@ -32,13 +32,13 @@ export function ParkingDemoControls({ parking }: { parking: ParkingController })
       </Button>
       <Button
         variant="secondary"
-        onClick={() => parking.setDialog({ type: 'restricted', placeId: `${parking.floor}-1` })}
+        onClick={() => parking.setDialog({ type: 'restricted', placeId: `${parking.floor}-25` })}
       >
         Место с ограничением
       </Button>
       <Button
         variant="secondary"
-        onClick={() => parking.setDialog({ type: 'manualConflict', placeId: `${parking.floor}-3` })}
+        onClick={() => parking.setDialog({ type: 'manualConflict', placeId: `${parking.floor}-2` })}
       >
         Конфликт ручной отметки
       </Button>
