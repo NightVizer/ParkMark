@@ -16,9 +16,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Contains("ParkMark API", html);
 
         using var document = await GetOpenApiAsync(client);
-        var paths = document.RootElement.GetProperty("paths");
-        var operationCount = paths.EnumerateObject().Sum(path => path.Value.EnumerateObject().Count());
-        Assert.Equal(40, operationCount);
+        Assert.Equal(40, Operations(document).Length);
     }
 
     /// <summary>Проверяет, что срок брони можно опустить или передать как <c>null</c> в схеме ответа.</summary>
@@ -64,7 +62,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
         var operation = document.RootElement.GetProperty("paths")
             .GetProperty("/api/v1/bookings").GetProperty("post");
 
-        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
+        Assert.True(RequiresAccessToken(operation));
         var conflict = operation.GetProperty("responses").GetProperty("409");
         var description = conflict.GetProperty("description").GetString();
         Assert.Contains("no_spots", description);
@@ -99,7 +97,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
         var operation = document.RootElement.GetProperty("paths")
             .GetProperty("/api/v1/admin/conflicts").GetProperty("get");
 
-        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
+        Assert.True(RequiresAccessToken(operation));
         Assert.Contains("Требуется роль администратора", operation.GetProperty("description").GetString());
         var state = Assert.Single(operation.GetProperty("parameters").EnumerateArray(),
             parameter => parameter.GetProperty("name").GetString() == "state");
@@ -302,7 +300,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
         var operations = Operations(document);
         Assert.Equal(40, operations.Length);
         var stubs = operations
-            .Where(operation => operation.Value.GetProperty("responses").TryGetProperty("501", out _))
+            .Where(operation => operation.Operation.GetProperty("responses").TryGetProperty("501", out _))
             .Select(operation => operation.Name)
             .ToArray();
         Assert.Empty(stubs);
@@ -316,14 +314,13 @@ public sealed class SwaggerContractTests(ContractApplication application)
     /// и с истёкшим токеном). Остальные операции требуют токен.
     /// </summary>
     [Fact]
-    public async Task OnlySessionOperationsGoWithoutAccessToken()
+    public async Task OnlyIdentificationAndSessionOperationsAreOpen()
     {
         using var client = application.CreateClient();
         using var document = await GetOpenApiAsync(client);
 
         var open = Operations(document)
-            .Where(operation => !operation.Value.TryGetProperty("security", out var security) ||
-                                !security[0].TryGetProperty("Bearer", out _))
+            .Where(operation => !RequiresAccessToken(operation.Operation))
             .Select(operation => operation.Name)
             .Order(StringComparer.Ordinal)
             .ToArray();
@@ -334,11 +331,16 @@ public sealed class SwaggerContractTests(ContractApplication application)
     }
 
     /// <summary>Все операции документа с именем «метод путь».</summary>
-    private static (string Name, JsonElement Value)[] Operations(JsonDocument document) =>
+    private static (string Name, JsonElement Operation)[] Operations(JsonDocument document) =>
         document.RootElement.GetProperty("paths").EnumerateObject()
             .SelectMany(path => path.Value.EnumerateObject()
                 .Select(operation => ($"{operation.Name} {path.Name}", operation.Value)))
             .ToArray();
+
+    /// <summary>Операция требует access-токен: в её <c>security</c> есть схема <c>Bearer</c>.</summary>
+    private static bool RequiresAccessToken(JsonElement operation) =>
+        operation.TryGetProperty("security", out var security) &&
+        security.EnumerateArray().Any(requirement => requirement.TryGetProperty("Bearer", out _));
 
     private static IEnumerable<string?> EnumValues(JsonElement schemas, JsonElement schema)
     {
