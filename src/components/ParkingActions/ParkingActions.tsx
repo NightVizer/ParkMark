@@ -1,9 +1,9 @@
 import { Button } from '@/UI/Button/Button'
 import { Card } from '@/UI/Card/Card'
-import type { ParkingController } from '@/hooks/useParkingDemo'
+import type { ParkingActionsController } from '@/entities/parking'
 import styles from './ParkingActions.module.scss'
 
-export function ParkingActions({ parking }: { parking: ParkingController }) {
+export function ParkingActions({ parking }: { parking: ParkingActionsController }) {
   const { session, ownPlace } = parking
   return (
     <Card className={styles.panel}>

@@ -1,13 +1,16 @@
-import type { ParkingController } from '@/hooks/useParkingDemo'
+import { isManaged, statusLabels, type ParkingActionsController } from '@/entities/parking'
 import { Button } from '@/UI/Button/Button'
-import { planHeight, planWidth } from '@/entities/parkingPlan'
+import { Select } from '@/UI/Select/Select'
+import { parkingPlan, planHeight, planWidth } from '@/entities/parkingPlan'
 import { useMapViewport } from '@/hooks/useMapViewport'
 import { ParkingPlan } from './ParkingPlan'
 import styles from './ParkingMap.module.scss'
 
-export function ParkingMap({ parking }: { parking: ParkingController }) {
+export function ParkingMap({ parking }: { parking: ParkingActionsController }) {
   const { viewport, view, zoom } = useMapViewport()
   const { x, y, scale } = view
+  const places = parking.places.filter((place) => place.floor === parking.floor)
+  const unmapped = places.filter((place) => !parkingPlan[Number(place.number) - 1])
 
   return (
     <section className={styles.map} aria-label={`Карта парковки, ${parking.floor} этаж`}>
@@ -35,6 +38,25 @@ export function ParkingMap({ parking }: { parking: ParkingController }) {
           <ParkingPlan parking={parking} />
         </div>
       </div>
+      {unmapped.length > 0 && (
+        <div className={styles.unmapped}>
+          <Select
+            label="Места вне схемы"
+            value=""
+            onChange={(event) => parking.setDialog({ type: 'info', placeId: event.target.value })}
+          >
+            <option value="" disabled>
+              Выберите место
+            </option>
+            {unmapped.map((place) => (
+              <option key={place.id} value={place.id}>
+                №{place.number} ·{' '}
+                {isManaged(place) ? statusLabels[place.status] : 'Статус не отслеживается'}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
     </section>
   )
 }

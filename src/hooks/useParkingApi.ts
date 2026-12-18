@@ -1,0 +1,220 @@
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  arriveAtParking,
+  cancelBooking,
+  changeSpotOccupancy,
+  createBooking,
+  getParkingMap,
+  releaseAllSpots,
+} from '@/api/parking'
+import { apiErrorMessage } from '@/api/client'
+import type { Profile } from '@/entities/profile'
+import { isManaged } from '@/entities/parking'
+import type { Employee, ParkingActionDialog, ParkingRole, ParkingSession } from '@/entities/parking'
+
+const mapKey = ['parking', 'map'] as const
+
+export function useParkingApi(profile: Profile, isAdmin: boolean) {
+  const queryClient = useQueryClient()
+  const mapQuery = useQuery({
+    queryKey: mapKey,
+    queryFn: ({ signal }) => getParkingMap(signal),
+  })
+  const [selectedFloor, setSelectedFloor] = useState<number | string | null>(null)
+  const [dialog, setDialog] = useState<ParkingActionDialog>(null)
+  const [notice, setNotice] = useState<{ message: string } | null>(null)
+
+  const currentUser: Employee = {
+    id: profile.employeeId,
+    name: [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' '),
+  }
+  const floors = mapQuery.data?.floors.map((floor) => floor.number) ?? []
+  const floor = floors.find((value) => String(value) === String(selectedFloor)) ?? floors[0] ?? ''
+  const places = useMemo(
+    () => mapQuery.data?.floors.flatMap((item) => item.spots) ?? [],
+    [mapQuery.data],
+  )
+  const role: ParkingRole = isAdmin ? 'admin' : 'employee'
+  const booking = mapQuery.data?.my.booking ?? null
+  const occupiedSpot = mapQuery.data?.my.occupiedSpot ?? null
+  const session: ParkingSession = occupiedSpot
+    ? { state: 'parked', placeId: occupiedSpot.spotId }
+    : booking
+      ? { state: 'booked' }
+      : { state: 'available' }
+  const ownPlace = occupiedSpot
+    ? places.find((place) => place.id === occupiedSpot.spotId)
+    : undefined
+  const ownPlaceWithUser =
+    ownPlace && ownPlace.isMine && !ownPlace.employee
+      ? { ...ownPlace, employee: currentUser }
+      : ownPlace
+  const selectedPlace =
+    dialog && 'placeId' in dialog ? places.find((place) => place.id === dialog.placeId) : undefined
+  const canOccupyManually =
+    role === 'employee' &&
+    session.state === 'available' &&
+    !!selectedPlace &&
+    isManaged(selectedPlace) &&
+    selectedPlace.status === 'free' &&
+    selectedPlace.availableForMe &&
+    !selectedPlace.isMine
+
+  function showNotice(message: string) {
+    setNotice({ message })
+  }
+
+  function handleError(error: unknown) {
+    setDialog(null)
+    showNotice(apiErrorMessage(error))
+  }
+
+  function invalidateMap() {
+    return queryClient.invalidateQueries({ queryKey: mapKey })
+  }
+
+  const bookingMutation = useMutation({
+    mutationFn: createBooking,
+    onSuccess: async () => {
+      setDialog(null)
+      showNotice('Место забронировано')
+      await invalidateMap()
+    },
+    onError: handleError,
+  })
+  const arriveMutation = useMutation({
+    mutationFn: arriveAtParking,
+    onSuccess: async () => {
+      setDialog(null)
+      showNotice('Прибытие подтверждено')
+      await invalidateMap()
+    },
+    onError: handleError,
+  })
+  const cancelMutation = useMutation({
+    mutationFn: cancelBooking,
+    onSuccess: async () => {
+      setDialog(null)
+      showNotice('Бронь отменена')
+      await invalidateMap()
+    },
+    onError: handleError,
+  })
+  const occupancyMutation = useMutation({
+    mutationFn: ({ spotId, action }: { spotId: string; action: 'occupy' | 'release' }) =>
+      changeSpotOccupancy(spotId, action),
+    onSuccess: async (result, variables) => {
+      setDialog(null)
+      showNotice(
+        result === 'Accepted'
+          ? variables.action === 'occupy'
+            ? 'Место занято'
+            : 'Место освобождено'
+          : result === 'Conflict'
+            ? 'Состояние места изменилось. Карта обновлена.'
+            : 'Сервер отклонил действие. Карта обновлена.',
+      )
+      await invalidateMap()
+    },
+    onError: handleError,
+  })
+  const releaseAllMutation = useMutation({
+    mutationFn: releaseAllSpots,
+    onSuccess: async (releasedCount) => {
+      setDialog(null)
+      showNotice(`Освобождено мест: ${releasedCount}`)
+      await invalidateMap()
+    },
+    onError: handleError,
+  })
+
+  function reserve() {
+    if (session.state !== 'available' || bookingMutation.isPending) return
+    setNotice(null)
+    bookingMutation.mutate()
+  }
+
+  function arrive() {
+    if (!booking) {
+      showNotice('Текущая бронь не найдена. Обновите карту.')
+      return
+    }
+    if (arriveMutation.isPending) return
+    setNotice(null)
+    arriveMutation.mutate(booking.id)
+  }
+
+  function cancelOwn() {
+    if (!booking) {
+      showNotice('Текущая бронь не найдена. Обновите карту.')
+      return
+    }
+    if (cancelMutation.isPending) return
+    setNotice(null)
+    cancelMutation.mutate(booking.id)
+  }
+
+  function occupy() {
+    if (!selectedPlace || occupancyMutation.isPending) return
+    if (!canOccupyManually) {
+      setDialog({
+        type: selectedPlace.status === 'free' ? 'restricted' : 'manualConflict',
+        placeId: selectedPlace.id,
+      })
+      return
+    }
+    setNotice(null)
+    occupancyMutation.mutate({ spotId: selectedPlace.id, action: 'occupy' })
+  }
+
+  function release() {
+    if (occupancyMutation.isPending) return
+    const spotId = occupiedSpot?.spotId
+    if (!spotId || spotId !== selectedPlace?.id) {
+      setDialog(null)
+      showNotice('Ваше занятое место не найдено. Обновите карту.')
+      return
+    }
+    setNotice(null)
+    occupancyMutation.mutate({ spotId, action: 'release' })
+  }
+
+  function releaseAll() {
+    if (!isAdmin || releaseAllMutation.isPending) return
+    setNotice(null)
+    releaseAllMutation.mutate()
+  }
+
+  return {
+    map: mapQuery.data,
+    loading: mapQuery.isPending,
+    error: mapQuery.isError ? apiErrorMessage(mapQuery.error) : '',
+    retry: () => void mapQuery.refetch(),
+    updatedAt: mapQuery.data?.serverTime ?? 0,
+    places,
+    floors,
+    floor,
+    setFloor: setSelectedFloor,
+    role,
+    currentUser,
+    session,
+    dialog,
+    setDialog,
+    closeDialog: () => setDialog(null),
+    selectedPlace,
+    ownPlace: ownPlaceWithUser,
+    canOccupyManually,
+    notice,
+    clearNotice: () => setNotice(null),
+    history: [] as { placeId: string; reason: string; at: number }[],
+    reserve,
+    arrive,
+    occupy,
+    release,
+    cancelOwn,
+    releaseAll,
+  }
+}
+
+export type ParkingApiController = ReturnType<typeof useParkingApi>

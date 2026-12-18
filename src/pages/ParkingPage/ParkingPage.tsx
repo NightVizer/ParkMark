@@ -1,13 +1,16 @@
+import type { ReactNode } from 'react'
 import { ParkingHeader } from '@/components/ParkingHeader/ParkingHeader'
 import { ParkingMap } from '@/components/ParkingMap/ParkingMap'
 import { ParkingActions } from '@/components/ParkingActions/ParkingActions'
 import { ParkingDialogs } from '@/components/ParkingDialogs/ParkingDialogs'
+import { ParkingApiDialogs } from '@/components/ParkingDialogs/ParkingApiDialogs'
 import { ParkingDemoControls } from '@/components/ParkingDemoControls/ParkingDemoControls'
 import { useProfile } from '@/hooks/useProfile'
+import { useParkingApi } from '@/hooks/useParkingApi'
+import type { ParkingActionsController } from '@/entities/parking'
 import type { Profile } from '@/entities/profile'
 import { Button } from '@/UI/Button/Button'
 import { Select } from '@/UI/Select/Select'
-import { floors } from '@/entities/parkingMocks'
 import { useParkingDemo } from '@/hooks/useParkingDemo'
 import { useAutoDismiss } from '@/hooks/useAutoDismiss'
 import { useDataFreshness } from '@/hooks/useDataFreshness'
@@ -48,29 +51,101 @@ function ParkingContent({
   isAdmin: boolean
   demo: boolean
 }) {
+  return demo ? (
+    <ParkingDemoContent profile={profile} isAdmin={isAdmin} />
+  ) : (
+    <ParkingApiContent profile={profile} isAdmin={isAdmin} />
+  )
+}
+
+function ParkingDemoContent({ profile, isAdmin }: { profile: Profile; isAdmin: boolean }) {
   const parking = useParkingDemo(isAdmin ? 'admin' : 'employee', {
     id: profile.employeeId,
     tags: profile.tags,
     name: [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' '),
   })
-  const noticeRef = useAutoDismiss(parking.notice, parking.clearNotice)
   const updatedAt = Math.max(
     ...parking.places
-      .filter((place) => place.floor === parking.floor)
+      .filter((place) => String(place.floor) === String(parking.floor))
       .map((place) => place.updatedAt),
   )
+  const floorOptions = [...new Set(parking.places.map((place) => place.floor))]
+  return (
+    <ParkingContentView
+      parking={parking}
+      updatedAt={updatedAt}
+      floorOptions={floorOptions}
+      demoControls={<ParkingDemoControls parking={parking} />}
+      dialogs={<ParkingDialogs parking={parking} />}
+    />
+  )
+}
+
+function ParkingApiContent({ profile, isAdmin }: { profile: Profile; isAdmin: boolean }) {
+  const parking = useParkingApi(profile, isAdmin)
+  if (parking.loading)
+    return (
+      <main className={styles.page}>
+        <ParkingHeader />
+        <p role="status">Загружаем карту парковки…</p>
+      </main>
+    )
+  if (parking.error || !parking.map)
+    return (
+      <main className={styles.page}>
+        <ParkingHeader />
+        <p role="alert">{parking.error || 'Не удалось загрузить карту парковки.'}</p>
+        <Button onClick={parking.retry}>Повторить</Button>
+      </main>
+    )
+  if (!parking.floors.length)
+    return (
+      <main className={styles.page}>
+        <ParkingHeader />
+        <p role="alert">Для парковки не настроены этажи.</p>
+        <Button onClick={parking.retry}>Повторить</Button>
+      </main>
+    )
+
+  return (
+    <ParkingContentView
+      parking={parking}
+      updatedAt={parking.updatedAt}
+      floorOptions={parking.floors}
+      dialogs={<ParkingApiDialogs parking={parking} />}
+    />
+  )
+}
+
+function ParkingContentView({
+  parking,
+  updatedAt,
+  floorOptions,
+  demoControls,
+  dialogs,
+}: {
+  parking: ParkingActionsController
+  updatedAt: number
+  floorOptions: (number | string)[]
+  demoControls?: ReactNode
+  dialogs: ReactNode
+}) {
   const freshness = useDataFreshness(updatedAt)
+  const noticeRef = useAutoDismiss(parking.notice, parking.clearNotice)
   return (
     <main className={styles.page}>
       <ParkingHeader />
       <Select
         label="Этаж парковки"
         hideLabel
-        value={parking.floor}
-        onChange={(event) => parking.setFloor(Number(event.target.value))}
+        value={String(parking.floor)}
+        onChange={(event) => {
+          const floor = floorOptions.find((value) => String(value) === event.target.value)
+          if (floor !== undefined) parking.setFloor(floor)
+        }}
       >
-        {floors.map((floor) => (
-          <option key={floor} value={floor}>
+        {floorOptions.map((floor) => (
+          <option key={String(floor)} value={String(floor)}>
             {floor} этаж
           </option>
         ))}
@@ -81,8 +156,8 @@ function ParkingContent({
       <div ref={noticeRef} role="status" className={styles.notice}>
         {parking.notice?.message}
       </div>
-      {demo && <ParkingDemoControls parking={parking} />}
-      <ParkingDialogs parking={parking} />
+      {demoControls}
+      {dialogs}
     </main>
   )
 }

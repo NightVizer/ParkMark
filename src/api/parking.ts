@@ -1,23 +1,281 @@
 import { ApiError, request } from './client'
 import { withSession } from './session'
+import type { Employee, ParkingPlace, PlaceKind, PlaceStatus } from '@/entities/parking'
+
+type SpotStatusDto = 'Free' | 'Occupied' | 'Unavailable' | 'Mutual' | 'Questioned'
+type BookingStatusDto =
+  'Active' | 'ExtensionOffered' | 'Assigned' | 'Completed' | 'Cancelled' | 'Expired'
+type SyncResultDto = 'Accepted' | 'Rejected' | 'Conflict'
+
+type BookingDto = {
+  id: string
+  status: BookingStatusDto
+}
+
+type SpotReferenceDto = {
+  spotId: string
+}
+
+type ParkingSpotDto = ParkingPlace & {
+  availableForMe: boolean
+  isMine: boolean
+}
+
+export type ParkingMap = {
+  serverTime: number
+  availableForMe: number
+  floors: { id: string; number: string; spots: ParkingSpotDto[] }[]
+  my: {
+    booking: BookingDto | null
+    occupiedSpot: SpotReferenceDto | null
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object'
+}
+
+function isDate(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value))
+}
+
+function isBookingStatus(value: unknown): value is BookingStatusDto {
+  return (
+    value === 'Active' ||
+    value === 'ExtensionOffered' ||
+    value === 'Assigned' ||
+    value === 'Completed' ||
+    value === 'Cancelled' ||
+    value === 'Expired'
+  )
+}
+
+function invalidResponse(): ApiError {
+  return new ApiError(200, 'invalid_response')
+}
+
+function parseBooking(value: unknown): BookingDto {
+  if (!isRecord(value)) throw invalidResponse()
+  if (
+    typeof value.id !== 'string' ||
+    !value.id ||
+    !isBookingStatus(value.status) ||
+    !isDate(value.createdAt) ||
+    (value.deadlineAt != null && !isDate(value.deadlineAt)) ||
+    typeof value.extensionOffered !== 'boolean' ||
+    typeof value.isVirtual !== 'boolean' ||
+    (value.alternativeAddress != null && typeof value.alternativeAddress !== 'string')
+  )
+    throw invalidResponse()
+
+  return { id: value.id, status: value.status }
+}
+
+function parseSpotReference(value: unknown): SpotReferenceDto {
+  if (
+    !isRecord(value) ||
+    typeof value.spotId !== 'string' ||
+    !value.spotId ||
+    typeof value.number !== 'string' ||
+    typeof value.floorId !== 'string' ||
+    typeof value.floorNumber !== 'string' ||
+    !isSpotStatus(value.status)
+  )
+    throw invalidResponse()
+
+  return { spotId: value.spotId }
+}
+
+function isSpotStatus(value: unknown): value is SpotStatusDto {
+  return (
+    value === 'Free' ||
+    value === 'Occupied' ||
+    value === 'Unavailable' ||
+    value === 'Mutual' ||
+    value === 'Questioned'
+  )
+}
+
+function toPlaceStatus(status: SpotStatusDto): PlaceStatus {
+  switch (status) {
+    case 'Free':
+    case 'Mutual':
+      return 'free'
+    case 'Occupied':
+    case 'Questioned':
+      return 'occupied'
+    case 'Unavailable':
+      return 'closed'
+  }
+}
+
+function toPlaceKind(status: SpotStatusDto, properties: string[]): PlaceKind {
+  if (status === 'Mutual') return 'public'
+  if (properties.includes('Invalid') || properties.includes('Место для людей с инвалидностью'))
+    return 'accessible'
+  if (properties.includes('ElectricVehicleCharging') || properties.includes('Зарядное место'))
+    return 'charging'
+  return 'regular'
+}
+
+function parseSpot(value: unknown, floor: string, updatedAt: number): ParkingSpotDto {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    !value.id ||
+    typeof value.number !== 'string' ||
+    !isSpotStatus(value.status) ||
+    typeof value.isActive !== 'boolean' ||
+    !Array.isArray(value.properties) ||
+    typeof value.availableForMe !== 'boolean' ||
+    typeof value.isMine !== 'boolean'
+  )
+    throw invalidResponse()
+
+  const propertyNames: string[] = []
+  for (const property of value.properties) {
+    if (!isRecord(property) || typeof property.id !== 'string' || typeof property.name !== 'string')
+      throw invalidResponse()
+    propertyNames.push(property.name)
+  }
+
+  let employee: Employee | undefined
+  if (value.occupant != null) {
+    if (
+      !isRecord(value.occupant) ||
+      typeof value.occupant.userId !== 'string' ||
+      typeof value.occupant.employeeId !== 'string' ||
+      typeof value.occupant.fullName !== 'string' ||
+      !isDate(value.occupant.occupiedAt)
+    )
+      throw invalidResponse()
+    employee = { id: value.occupant.employeeId, name: value.occupant.fullName }
+  }
+
+  return {
+    id: value.id,
+    number: value.number,
+    floor,
+    status: value.isActive ? toPlaceStatus(value.status) : 'closed',
+    kind: toPlaceKind(value.status, propertyNames),
+    updatedAt,
+    employee,
+    availableForMe: value.availableForMe,
+    isMine: value.isMine,
+  }
+}
+
+function parseFloor(floor: unknown) {
+  if (!isRecord(floor) || typeof floor.id !== 'string' || typeof floor.number !== 'string')
+    throw invalidResponse()
+  return { id: floor.id, number: floor.number }
+}
+
+function parseParkingMap(value: unknown): ParkingMap {
+  if (
+    !isRecord(value) ||
+    typeof value.parkingId !== 'string' ||
+    typeof value.name !== 'string' ||
+    !isDate(value.serverTime) ||
+    typeof value.availableForMe !== 'number' ||
+    !Number.isSafeInteger(value.availableForMe) ||
+    value.availableForMe < 0 ||
+    !Array.isArray(value.floors) ||
+    !isRecord(value.my)
+  )
+    throw invalidResponse()
+
+  const updatedAt = Date.parse(value.serverTime)
+  const floors = value.floors.map((floor) => {
+    if (!isRecord(floor) || !Array.isArray(floor.spots)) throw invalidResponse()
+    const { id, number } = parseFloor(floor)
+    return {
+      id,
+      number,
+      spots: floor.spots.map((spot) => parseSpot(spot, number, updatedAt)),
+    }
+  })
+  const booking = value.my.booking == null ? null : parseBooking(value.my.booking)
+  const occupiedSpot =
+    value.my.occupiedSpot == null ? null : parseSpotReference(value.my.occupiedSpot)
+
+  return {
+    serverTime: updatedAt,
+    availableForMe: value.availableForMe,
+    floors,
+    my: { booking, occupiedSpot },
+  }
+}
+
+async function send(path: string, method: string, body?: unknown, signal?: AbortSignal) {
+  return withSession(({ accessToken }) => request(path, body, { method, accessToken, signal }))
+}
+
+function requestParkingMap(signal: AbortSignal) {
+  return send('/parking/map', 'GET', undefined, signal)
+}
 
 export async function getParkingFloors(signal: AbortSignal) {
-  const map = await withSession(({ accessToken }) =>
-    request('/parking/map', undefined, { method: 'GET', accessToken, signal }),
-  )
-  if (!map || typeof map !== 'object' || !('floors' in map) || !Array.isArray(map.floors))
-    throw new ApiError(200, 'invalid_response')
+  const map = await requestParkingMap(signal)
+  if (!isRecord(map) || !Array.isArray(map.floors)) throw invalidResponse()
+  return map.floors.map(parseFloor)
+}
 
-  return map.floors.map((floor: unknown) => {
-    if (
-      !floor ||
-      typeof floor !== 'object' ||
-      !('id' in floor) ||
-      typeof floor.id !== 'string' ||
-      !('number' in floor) ||
-      typeof floor.number !== 'string'
-    )
-      throw new ApiError(200, 'invalid_response')
-    return { id: floor.id, number: floor.number }
+export async function getParkingMap(signal: AbortSignal): Promise<ParkingMap> {
+  return parseParkingMap(await requestParkingMap(signal))
+}
+
+export async function createBooking(): Promise<void> {
+  parseBooking(await send('/bookings', 'POST'))
+}
+
+export async function arriveAtParking(bookingId: string): Promise<void> {
+  const result = await send(`/bookings/${encodeURIComponent(bookingId)}/arrive`, 'POST')
+  if (
+    !isRecord(result) ||
+    typeof result.bookingId !== 'string' ||
+    !result.bookingId ||
+    typeof result.assignedAt !== 'string' ||
+    !isDate(result.assignedAt)
+  )
+    throw invalidResponse()
+  parseSpotReference(result.spot)
+}
+
+export async function cancelBooking(bookingId: string): Promise<void> {
+  await send(`/bookings/${encodeURIComponent(bookingId)}`, 'DELETE')
+}
+
+export async function changeSpotOccupancy(
+  spotId: string,
+  action: 'occupy' | 'release',
+): Promise<SyncResultDto> {
+  const result = await send(`/spots/${encodeURIComponent(spotId)}/${action}`, 'POST', {
+    clientEventId: crypto.randomUUID(),
+    deviceCreatedAt: new Date().toISOString(),
   })
+  if (
+    !isRecord(result) ||
+    (result.result !== 'Accepted' &&
+      result.result !== 'Rejected' &&
+      result.result !== 'Conflict') ||
+    !isDate(result.serverTime)
+  )
+    throw invalidResponse()
+  parseSpotReference(result.spot)
+  return result.result
+}
+
+export async function releaseAllSpots(): Promise<number> {
+  const result = await send('/admin/parking/release-all', 'POST', {
+    reason: 'Освобождение всех мест администратором через интерфейс парковки',
+  })
+  if (
+    !isRecord(result) ||
+    typeof result.releasedCount !== 'number' ||
+    !Number.isSafeInteger(result.releasedCount) ||
+    result.releasedCount < 0
+  )
+    throw invalidResponse()
+  return result.releasedCount
 }

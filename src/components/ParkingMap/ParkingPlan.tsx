@@ -1,6 +1,5 @@
 import { memo } from 'react'
-import type { ParkingPlace } from '@/entities/parking'
-import type { ParkingController } from '@/hooks/useParkingDemo'
+import type { ParkingActionsController, ParkingPlace } from '@/entities/parking'
 import { ParkingSpot } from './ParkingSpot'
 import outline from '@/UI/assets/parking/outline.svg'
 import rooms from '@/UI/assets/parking/rooms.svg'
@@ -12,7 +11,12 @@ import barrier from '@/UI/assets/parking/barrier.svg'
 import columns from '@/UI/assets/parking/columns.svg'
 import styles from './ParkingPlan.module.scss'
 
-export const ParkingPlan = memo(function ParkingPlan({ parking }: { parking: ParkingController }) {
+export const ParkingPlan = memo(function ParkingPlan({
+  parking,
+}: {
+  parking: ParkingActionsController
+}) {
+  const places = parking.places.filter((place) => place.floor === parking.floor)
   function selectPlace(place: ParkingPlace) {
     parking.setDialog({ type: 'info', placeId: place.id })
   }
@@ -37,8 +41,12 @@ export const ParkingPlan = memo(function ParkingPlan({ parking }: { parking: Par
         />
         <img src={columns} alt="" style={{ left: 138.7, top: 188.86 }} />
         <span style={{ left: 472.46, top: 53.74 }}>Въезд / выезд</span>
-        <span style={{ left: 370, top: 526 }}>Другие компании</span>
-        <span style={{ left: 707, top: 526 }}>Общественные места</span>
+        {places.some((place) => place.kind === 'external') && (
+          <span style={{ left: 370, top: 526 }}>Другие компании</span>
+        )}
+        {places.some((place) => place.kind === 'public') && (
+          <span style={{ left: 707, top: 526 }}>Общественные места</span>
+        )}
         <span className={styles.lift} style={{ left: 267.38, top: 301.24 }}>
           Лифт
         </span>
@@ -46,17 +54,15 @@ export const ParkingPlan = memo(function ParkingPlan({ parking }: { parking: Par
           Лифт
         </span>
       </div>
-      {parking.places
-        .filter((place) => place.floor === parking.floor)
-        .map((place) => (
-          <ParkingSpot
-            key={place.id}
-            place={place}
-            mine={place.id === parking.ownPlace?.id}
-            selected={place.id === parking.selectedPlace?.id}
-            onSelect={selectPlace}
-          />
-        ))}
+      {places.map((place) => (
+        <ParkingSpot
+          key={place.id}
+          place={place}
+          mine={place.id === parking.ownPlace?.id}
+          selected={place.id === parking.selectedPlace?.id}
+          onSelect={selectPlace}
+        />
+      ))}
     </>
   )
 })

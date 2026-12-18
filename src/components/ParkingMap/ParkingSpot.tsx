@@ -14,7 +14,9 @@ type Props = {
 
 export function ParkingSpot({ place, mine, selected, onSelect }: Props) {
   const { number, kind, status } = place
-  const { left, top, angle } = parkingPlan[number - 1]
+  const position = parkingPlan[Number(number) - 1]
+  if (!position) return null
+  const { left, top, angle } = position
   const symbol = kind === 'accessible' ? accessible : kind === 'charging' ? charging : null
   const description = placeDescriptions[kind].title
   const label = isManaged(place) ? `${description}, ${statusLabels[status]}` : description

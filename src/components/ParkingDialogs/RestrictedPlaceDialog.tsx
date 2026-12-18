@@ -6,7 +6,7 @@ export function RestrictedPlaceDialog({
   number,
   onClose,
 }: {
-  number: number
+  number: number | string
   onClose: () => void
 }) {
   return (

@@ -11,7 +11,7 @@ import type {
 
 export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
   const [places, setPlaces] = useState(createParkingPlaces)
-  const [floor, setFloor] = useState(1)
+  const [floor, setCurrentFloor] = useState(1)
   const [session, setSession] = useState<ParkingSession>({ state: 'available' })
   const [dialog, setDialog] = useState<ParkingDialog>(null)
   const [notice, setNotice] = useState<{ message: string } | null>(null)
@@ -26,6 +26,11 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
     !!selectedPlace &&
     isManaged(selectedPlace) &&
     !getOccupancyIssue(selectedPlace, currentUser)
+
+  function setFloor(value: number | string) {
+    const nextFloor = Number(value)
+    if (Number.isSafeInteger(nextFloor)) setCurrentFloor(nextFloor)
+  }
 
   function showNotice(message: string) {
     setNotice({ message })
