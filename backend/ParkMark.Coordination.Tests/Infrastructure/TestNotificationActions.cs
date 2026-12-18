@@ -101,7 +101,7 @@ public static class TestNotificationActions
 
     /// <summary>
     /// Даёт каждому пользователю по предложению продления за один сдвиг времени на час: так прежние брони не успевают
-    /// истечь. Возвращает брони в порядке пользователей.
+    /// истечь. После сроков выполняет фоновую доставку и возвращает брони в порядке пользователей.
     /// </summary>
     public static async Task<IReadOnlyList<Guid>> OfferExtensionsAsync(this CoordinationTestHost host, params Guid[] userIds)
     {
@@ -114,9 +114,10 @@ public static class TestNotificationActions
 
         host.SetTime(host.Time.GetUtcNow().AddHours(1));
         var report = await host.ProcessDueDeadlinesAsync();
-        return report.Handled == userIds.Length
-            ? bookings
-            : throw new InvalidOperationException($"Предложения продления в тесте не сделаны: {report}.");
+        if (report.Handled != userIds.Length)
+            throw new InvalidOperationException($"Предложения продления в тесте не сделаны: {report}.");
+        await host.ProcessDueRetriesAsync();
+        return bookings;
     }
 
     /// <summary>

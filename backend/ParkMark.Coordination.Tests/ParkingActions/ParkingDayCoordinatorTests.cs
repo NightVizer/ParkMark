@@ -81,9 +81,10 @@ public sealed class ParkingDayCoordinatorTests(PostgresDatabase database) : IAsy
         var notification = Assert.Single(await _host.NotificationsOfAsync(user.Id));
         Assert.Equal(NotificationType.NightConfirmationRequested, notification.Type);
         Assert.Equal(spotId, notification.Spot?.SpotId);
+        await _host.ProcessDueRetriesAsync();
         var push = Assert.Single(_host.PushesTo(user.Id));
         Assert.Equal(NotificationType.NightConfirmationRequested, push.Message.Type);
-        Assert.Equal("/night-check", push.Message.Url);
+        Assert.Equal($"/notifications/{notification.Id:D}", push.Message.Url);
         var signal = Assert.Single(_host.MapUpdates.Updates.Skip(signalsBefore));
         Assert.Equal([spotId], signal.SpotIds);
     }
@@ -161,6 +162,7 @@ public sealed class ParkingDayCoordinatorTests(PostgresDatabase database) : IAsy
         Assert.Equal(new DueRunReport(2, 0, 0), report);
         Assert.Equal(2, (await _host.GetNightHistoryAsync(spotId)).Count);
         Assert.Equal(2, (await _host.NotificationsOfAsync(user.Id)).Count);
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal(2, _host.PushesTo(user.Id).Count);
     }
 
@@ -457,6 +459,7 @@ public sealed class ParkingDayCoordinatorTests(PostgresDatabase database) : IAsy
 
         Assert.Single(await _host.GetNightHistoryAsync(spotId));
         // Список уведомлений читает всю парковку ради ссылок на места, поэтому вопрос проверяется по доставленному push.
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal(NotificationType.NightConfirmationRequested, Assert.Single(_host.PushesTo(user.Id)).Message.Type);
         Assert.Empty(WithCode(_host, "parking-day.midnight-schedule-failed"));
         Assert.Empty(WithCode(_host, "parking-day.midnight-failed"));

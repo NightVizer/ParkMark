@@ -14,9 +14,8 @@ namespace ParkMark.Coordination.Notifications;
 /// на одно устройство, которое к записи итога всё ещё принадлежит получателю с тем же ключом auth, — уведомление
 /// отправлено; ни одной (в том числе без подписок) — неудача и повтор по правилам повтора доставки, после шестой —
 /// недоставленное. Подписка, которую канал назвал недействительной, отзывается.
-/// Каждая попытка идёт по заданию повтора; первая — по страховочному заданию, которое ставится вместе с уведомлением,
-/// раньше его срока. Попытка по уже выполненному заданию устарела и неудачей не считается. Доставка «не реже одного
-/// раза»: если итог попытки не записан, задание остаётся ожидающим и даёт повторный push.
+/// Исполнитель резервирует задание перед отправкой. Если приложение прервалось, задание снова доступно по истечении
+/// резерва. Итог от прежнего исполнителя после повторного резервирования пропускается.
 /// </summary>
 internal sealed class PushDelivery(
     ScenarioRunner runner,
@@ -28,61 +27,29 @@ internal sealed class PushDelivery(
     DueTriggerBatch dueBatch,
     IAppLogger<PushDelivery> log)
 {
-    /// <summary>
-    /// Срок страховочного задания повтора, которое ставится вместе с уведомлением: если итог первой отправки к этому
-    /// сроку не записан (сбой БД, отмена запроса, остановка сервиса), доставку повторит «Запуск по времени». Это не
-    /// правило повтора доставки: после записанной неудачи сроки задают правила.
-    /// </summary>
-    public static readonly TimeSpan FirstAttemptGuardDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DeliveryLease = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan DeliveryBudget = TimeSpan.FromSeconds(30);
 
-    /// <summary>
-    /// Первая отправка новых уведомлений после фиксации сценария, по одному в указанном порядке, — по их страховочным
-    /// заданиям, не дожидаясь срока. Сбой одного журналируется и другим не мешает; задание остаётся ожидающим.
-    /// </summary>
-    public async Task DispatchAsync(IReadOnlyList<PendingDelivery> deliveries, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(deliveries);
-
-        foreach (var pending in deliveries)
-        {
-            try
-            {
-                await DeliverAsync(pending.NotificationId, pending.GuardTriggerId, beforeDue: true, ct);
-            }
-            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
-            {
-                log.Log(LogSeverity.Error, new LogEntry(
-                    "push.delivery-failed",
-                    "Доставка уведомления {NotificationId} не выполнена; её повторит задание повтора",
-                    ("NotificationId", pending.NotificationId)), e);
-            }
-        }
-    }
-
-    /// <summary>Наступившие повторы доставки пачкой, каждая попытка в своих транзакциях.</summary>
+    /// <summary>Первые попытки и повторы доставки пачкой, каждая попытка в своих транзакциях.</summary>
     public Task<DueRunReport> ProcessDueRetriesAsync(CancellationToken ct) =>
         dueBatch.RunAsync(
             SchedulerJobType.NotificationRetry,
-            (triggerId, notificationId, token) => DeliverAsync(notificationId, triggerId, beforeDue: false, token),
+            (triggerId, notificationId, token) => DeliverAsync(notificationId, triggerId, token),
             new DueFailureLog(
                 "push.retry-failed",
                 "Повтор доставки не выполнен; задание остаётся ожидающим и повторится позже"),
             ct);
 
-    /// <summary>
-    /// Одна попытка доставки по заданию повтора <paramref name="triggerId"/>. <paramref name="beforeDue"/> — первая
-    /// отправка по страховочному заданию, раньше его срока.
-    /// </summary>
+    /// <summary>Одна попытка доставки по заданию <paramref name="triggerId"/>.</summary>
     private async Task<DueItemOutcome> DeliverAsync(
         Guid notificationId,
         Guid triggerId,
-        bool beforeDue,
         CancellationToken ct)
     {
         var plan = (await runner.RunAsync<DeliveryPlan>("notifications.prepare-delivery", async (scope, token) =>
         {
             var trigger = await scheduler.GetByIdAsync(triggerId, token);
-            if (trigger is not { Status: SchedulerStatus.Pending } || (!beforeDue && !trigger.IsDue(scope.Now)))
+            if (trigger is null || !trigger.IsDue(scope.Now))
                 return ScenarioResult<DeliveryPlan>.Ok(DeliveryPlan.Done(DueItemOutcome.Skipped));
 
             var notification = await FindAsync(notificationId, token);
@@ -93,8 +60,19 @@ internal sealed class PushDelivery(
                 return ScenarioResult<DeliveryPlan>.Ok(DeliveryPlan.Done(DueItemOutcome.Handled));
             }
 
+            var expiresAt = GetPushExpiry(notification);
+            if (expiresAt <= scope.Now)
+            {
+                notification.MarkUndelivered();
+                trigger.MarkHandled();
+                return ScenarioResult<DeliveryPlan>.Ok(DeliveryPlan.Done(DueItemOutcome.Handled));
+            }
+
             var targets = await subscriptions.GetActiveByUserIdAsync(notification.UserId, token);
-            return ScenarioResult<DeliveryPlan>.Ok(DeliveryPlan.Send(ToPushMessage(notification), targets));
+            // Миллисекундная точность сохраняется в PostgreSQL, чтобы сравнить резерв в следующей транзакции.
+            var leaseUntil = DateTimeOffset.FromUnixTimeMilliseconds((scope.Now + DeliveryLease).ToUnixTimeMilliseconds());
+            trigger.ReserveNotificationDelivery(scope.Now, leaseUntil);
+            return ScenarioResult<DeliveryPlan>.Ok(DeliveryPlan.Send(ToPushMessage(notification, expiresAt), targets, leaseUntil));
         }, ct)).Data!;
 
         if (plan.Outcome is { } done)
@@ -102,7 +80,7 @@ internal sealed class PushDelivery(
 
         var summary = await SendAsync(plan.Message!, plan.Targets, ct);
         return (await runner.RunAsync<DueItemOutcome>("notifications.record-delivery", (scope, token) =>
-            RecordAttemptAsync(scope, notificationId, triggerId, summary, token), ct)).Data;
+            RecordAttemptAsync(scope, notificationId, triggerId, plan.LeaseUntil, summary, token), ct)).Data;
     }
 
     /// <summary>Отправляет push на каждую подписку вне транзакции; сбой канала — неудачная попытка на это устройство.</summary>
@@ -113,12 +91,22 @@ internal sealed class PushDelivery(
     {
         var delivered = new List<SentTarget>();
         var invalid = new List<SentTarget>();
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(DeliveryBudget);
         foreach (var target in targets)
         {
+            ct.ThrowIfCancellationRequested();
+            if (budget.IsCancellationRequested)
+                break;
+
             PushDeliveryResult result;
             try
             {
-                result = await push.SendAsync(target, message, ct);
+                result = await push.SendAsync(target, message, budget.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested && budget.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
@@ -146,15 +134,16 @@ internal sealed class PushDelivery(
         ScenarioScope scope,
         Guid notificationId,
         Guid triggerId,
+        DateTimeOffset leaseUntil,
         DeliverySummary summary,
         CancellationToken ct)
     {
+        var trigger = await scheduler.GetByIdAsync(triggerId, ct);
+        if (trigger is not { Status: SchedulerStatus.Pending } || trigger.DeliveryLeaseUntil != leaseUntil)
+            return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Skipped);
+
         var notification = await FindAsync(notificationId, ct);
         await RevokeInvalidAsync(notification.UserId, summary.Invalid, scope.Now, ct);
-
-        var trigger = await scheduler.GetByIdAsync(triggerId, ct);
-        if (trigger is not { Status: SchedulerStatus.Pending })
-            return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Skipped);
 
         if (notification.Status != NotificationStatus.Pending)
         {
@@ -243,28 +232,29 @@ internal sealed class PushDelivery(
         await notifications.GetByIdAsync(notificationId, ct)
         ?? throw new InvalidOperationException($"Уведомления {notificationId} нет в БД.");
 
-    /// <summary>Сообщение push; адрес экрана зависит от вида уведомления.</summary>
-    private static PushMessage ToPushMessage(Notification notification) =>
-        new(notification.Id, notification.Type, notification.Title, notification.Body, ScreenUrl(notification.Type));
+    private static DateTimeOffset? GetPushExpiry(Notification notification) =>
+        notification.PushExpiresAt ?? (notification.Type switch
+        {
+            NotificationType.BookingExtensionOffered => notification.CreatedAt.AddMinutes(10),
+            NotificationType.BookingReminder => notification.CreatedAt.AddMinutes(15),
+            _ => (DateTimeOffset?)null
+        });
 
-    private static string ScreenUrl(NotificationType type) => type switch
-    {
-        NotificationType.BookingExtensionOffered => "/extend",
-        NotificationType.MoveRequested => "/move-answer",
-        NotificationType.NightConfirmationRequested => "/night-check",
-        _ => "/notifications"
-    };
+    private static PushMessage ToPushMessage(Notification notification, DateTimeOffset? expiresAt) =>
+        new(notification.Id, notification.Type, notification.Title, notification.Body,
+            $"/notifications/{notification.Id:D}", expiresAt);
 
     /// <summary>
     /// Что делать с попыткой: <see cref="Outcome"/> задан — попытка закончена без отправки; иначе отправить
     /// <see cref="Message"/> на <see cref="Targets"/>.
     /// </summary>
-    private sealed record DeliveryPlan(DueItemOutcome? Outcome, PushMessage? Message, IReadOnlyList<PushSubscription> Targets)
+    private sealed record DeliveryPlan(
+        DueItemOutcome? Outcome, PushMessage? Message, IReadOnlyList<PushSubscription> Targets, DateTimeOffset LeaseUntil)
     {
-        public static DeliveryPlan Done(DueItemOutcome outcome) => new(outcome, null, []);
+        public static DeliveryPlan Done(DueItemOutcome outcome) => new(outcome, null, [], default);
 
-        public static DeliveryPlan Send(PushMessage message, IReadOnlyList<PushSubscription> targets) =>
-            new(null, message, targets);
+        public static DeliveryPlan Send(PushMessage message, IReadOnlyList<PushSubscription> targets, DateTimeOffset leaseUntil) =>
+            new(null, message, targets, leaseUntil);
     }
 
     /// <summary>Подписка, на которую ушёл push, и её ключ auth на момент отправки.</summary>

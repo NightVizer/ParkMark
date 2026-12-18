@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
 
@@ -22,7 +23,10 @@ public enum PushDeliveryResult
 /// <param name="Title">Тема.</param>
 /// <param name="Body">Текст.</param>
 /// <param name="Url">Адрес экрана, который открывает push.</param>
-public sealed record PushMessage(Guid NotificationId, NotificationType Type, string Title, string Body, string Url);
+/// <param name="ExpiresAt">Срок действия push для расчёта TTL у провайдера.</param>
+public sealed record PushMessage(
+    Guid NotificationId, NotificationType Type, string Title, string Body, string Url,
+    [property: JsonIgnore] DateTimeOffset? ExpiresAt = null);
 
 /// <summary>
 /// Отправка Web Push на одно устройство. Канал сам не повторяет: повтор доставки решает координация. Координация

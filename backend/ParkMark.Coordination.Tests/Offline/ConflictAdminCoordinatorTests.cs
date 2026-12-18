@@ -201,6 +201,7 @@ public sealed class ConflictAdminCoordinatorTests(PostgresDatabase database) : I
             await _host.NotificationsOfAsync(other.Id),
             notification => notification.Type == NotificationType.ConflictResolved);
         Assert.Equal(spotId, resolved.Spot?.SpotId);
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal(
             [NotificationType.ConflictDetected],
             _host.PushesTo(resolver.Id).Select(push => push.Message.Type));

@@ -28,7 +28,7 @@ public sealed class PushSubscriptionsController(
     /// <summary>Подписывает устройство на push; повтор с тем же адресом доставки не создаёт дубль.</summary>
     [HttpPut("subscription")]
     [EndpointSummary("Сохранить push-подписку")]
-    [EndpointDescription("Подписка устройства. Повтор с тем же endpoint не создаёт дубль.")]
+    [EndpointDescription("Подписка устройства. Нужен HTTPS-адрес разрешённого push-сервиса. Повтор с тем же endpoint не создаёт дубль.")]
     [Consumes("application/json")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Subscribe([FromBody] PushSubscribeRequest request, CancellationToken ct) =>

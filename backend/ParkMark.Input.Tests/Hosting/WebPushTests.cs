@@ -39,6 +39,7 @@ public sealed class WebPushTests(ContractApplication application) : IClassFixtur
         Assert.Equal(endpoint, handler.Endpoint);
         Assert.Equal("vapid", handler.AuthenticationScheme);
         Assert.Equal(["aes128gcm"], handler.ContentEncodings);
+        Assert.Equal("900", handler.Ttl);
     }
 
     [Theory]
@@ -88,6 +89,7 @@ public sealed class WebPushTests(ContractApplication application) : IClassFixtur
         public string? Endpoint { get; private set; }
         public string? AuthenticationScheme { get; private set; }
         public string[] ContentEncodings { get; private set; } = [];
+        public string? Ttl { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -95,6 +97,7 @@ public sealed class WebPushTests(ContractApplication application) : IClassFixtur
             Endpoint = request.RequestUri!.AbsoluteUri;
             AuthenticationScheme = request.Headers.Authorization?.Scheme;
             ContentEncodings = request.Content?.Headers.ContentEncoding.ToArray() ?? [];
+            Ttl = request.Headers.GetValues("TTL").Single();
             var response = new HttpResponseMessage(status);
             response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero);
             return Task.FromResult(response);

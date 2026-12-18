@@ -85,6 +85,7 @@ public sealed class NotificationDeduplicationTests(PostgresDatabase database) : 
 
         Assert.Equal(new DueRunReport(1, 0, 0), report);
         Assert.True((await host.GetCurrentBookingAsync(user.Id))!.ExtensionOffered);
+        await host.ProcessDueRetriesAsync();
         var notification = await host.SingleNotificationOfAsync(user.Id);
         Assert.Equal(NotificationType.BookingExtensionOffered, notification.Type);
         Assert.Equal(NotificationStatus.Sent, notification.Status);
@@ -105,6 +106,7 @@ public sealed class NotificationDeduplicationTests(PostgresDatabase database) : 
         host.SetTime(host.Time.GetUtcNow().AddMinutes(45));
 
         await host.ProcessDueDeadlinesAsync();
+        await host.ProcessDueRetriesAsync();
 
         Assert.Equal(NotificationType.BookingReminder, (await host.SingleNotificationOfAsync(user.Id)).Type);
         Assert.Single(host.Pushes.Pushes);

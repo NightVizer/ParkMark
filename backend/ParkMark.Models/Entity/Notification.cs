@@ -22,6 +22,8 @@ public class Notification
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    public DateTimeOffset? PushExpiresAt { get; private set; }
+
     public DateTimeOffset? SentAt { get; private set; }
 
     public DateTimeOffset? ReadAt { get; private set; }
@@ -37,7 +39,8 @@ public class Notification
         string dedupKey,
         DateTimeOffset createdAt,
         Guid? historyId = null,
-        string? reason = null)
+        string? reason = null,
+        DateTimeOffset? pushExpiresAt = null)
     {
         if (userId == Guid.Empty)
             throw new ArgumentException("Нужен идентификатор получателя.", nameof(userId));
@@ -57,6 +60,7 @@ public class Notification
         Title = title;
         Body = body;
         Reason = reason;
+        PushExpiresAt = pushExpiresAt?.ToUniversalTime();
         DedupKey = dedupKey;
         CreatedAt = createdAt;
     }

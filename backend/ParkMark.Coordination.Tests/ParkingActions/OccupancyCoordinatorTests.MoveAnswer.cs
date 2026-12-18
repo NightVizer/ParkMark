@@ -37,7 +37,8 @@ public sealed partial class OccupancyCoordinatorTests
         Assert.Equal(
             [NotificationType.SpotReleased, NotificationType.MoveRequested],
             (await _host.NotificationsOfAsync(occupant.Id)).Select(notification => notification.Type));
-        Assert.Equal(NotificationType.SpotReleased, _host.PushesTo(occupant.Id)[^1].Message.Type);
+        await _host.ProcessDueRetriesAsync();
+        Assert.Contains(_host.PushesTo(occupant.Id), push => push.Message.Type == NotificationType.SpotReleased);
         var released = (await _host.GetHistoryByInitiatorAsync(occupant.Id))[0];
         Assert.Equal(HistoryActionType.SpotReleased, released.ActionType);
         Assert.Equal(Start.AddMinutes(7), released.CreatedAt);

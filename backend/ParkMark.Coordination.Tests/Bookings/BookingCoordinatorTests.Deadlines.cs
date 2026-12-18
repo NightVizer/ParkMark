@@ -32,10 +32,13 @@ public sealed partial class BookingCoordinatorTests
         Assert.Equal(BookingStatus.ExtensionOffered, current!.Status);
         Assert.True(current.ExtensionOffered);
         Assert.Equal(ReplyWindowEnd, current.DeadlineAt);
+        Assert.Empty(_host.Pushes.Pushes);
+        await _host.ProcessDueRetriesAsync();
         var push = Assert.Single(_host.Pushes.Pushes);
         Assert.Equal(user.Id, push.UserId);
         Assert.Equal(endpoint, push.Endpoint);
         Assert.Equal(NotificationType.BookingExtensionOffered, push.Message.Type);
+        Assert.Equal(ReplyWindowEnd, push.Message.ExpiresAt);
         Assert.Contains("10:10", push.Message.Body, StringComparison.Ordinal);
         Assert.Equal([true], seenAtPush);
         var offered = (await _host.GetBookingHistoryAsync(booking.Id))[^1];
@@ -59,6 +62,7 @@ public sealed partial class BookingCoordinatorTests
         var booking = await _host.CreateAcceptedBookingAsync(user.Id);
         _host.SetTime(FirstDeadline);
         await _host.ProcessDueDeadlinesAsync();
+        await _host.ProcessDueRetriesAsync();
         _host.SetTime(ReplyWindowEnd);
 
         var report = await _host.ProcessDueDeadlinesAsync();
@@ -70,6 +74,7 @@ public sealed partial class BookingCoordinatorTests
         Assert.Equal(ReplyWindowEnd, expired.CreatedAt);
         Assert.Equal(BookingStatus.ExtensionOffered, expired.BookingDetails!.PreviousStatus);
         Assert.Equal(BookingStatus.Expired, expired.BookingDetails.NewStatus);
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal(
             [NotificationType.BookingExtensionOffered, NotificationType.BookingEnded],
             _host.PushesTo(user.Id).Select(push => push.Message.Type));
@@ -95,6 +100,7 @@ public sealed partial class BookingCoordinatorTests
         Assert.Equal(new DueRunReport(1, 0, 0), report);
         Assert.Null(await _host.GetCurrentBookingAsync(user.Id));
         Assert.Equal(HistoryActionType.BookingExpired, (await _host.GetBookingHistoryAsync(booking.Id))[^1].ActionType);
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal([NotificationType.BookingEnded], _host.PushesTo(user.Id).Select(push => push.Message.Type));
     }
 

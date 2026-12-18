@@ -10,6 +10,7 @@ using ParkMark.DataAccess;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.DataAccess.Transactions;
 using ParkMark.ExternalChannels.Map;
+using ParkMark.ExternalChannels.Notifications;
 using ParkMark.ExternalChannels.Push;
 using ParkMark.Models.Entity;
 using ParkMark.Utility.Logging;
@@ -53,6 +54,7 @@ public sealed class CoordinationTestHost : IAsyncDisposable
         services.AddLogging(logging => logging.ClearProviders().AddProvider(Log).SetMinimumLevel(LogLevel.Trace));
         services.AddSingleton<TimeProvider>(Time);
         services.AddSingleton<IMapUpdatePublisher>(MapUpdates);
+        services.AddSingleton<INotificationUpdatePublisher, NullNotificationUpdatePublisher>();
         services.AddSingleton<IWebPushSender>(Pushes);
         services.AddDataAccess((_, options) => options.UseNpgsql(connectionString));
         services.AddBusinessLogic();
@@ -65,6 +67,11 @@ public sealed class CoordinationTestHost : IAsyncDisposable
             ValidateScopes = true,
             ValidateOnBuild = true
         });
+    }
+
+    private sealed class NullNotificationUpdatePublisher : INotificationUpdatePublisher
+    {
+        public Task PublishAsync(Guid userId, Guid notificationId, CancellationToken ct) => Task.CompletedTask;
     }
 
     /// <summary>Парковка MVP, заданная в конфигурации координации.</summary>

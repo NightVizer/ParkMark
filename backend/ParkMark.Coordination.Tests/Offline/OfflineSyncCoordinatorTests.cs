@@ -177,6 +177,7 @@ public sealed class OfflineSyncCoordinatorTests(PostgresDatabase database) : IAs
             var notification = await _host.SingleNotificationOfAsync(admin.Id);
             Assert.Equal(NotificationType.ConflictDetected, notification.Type);
             Assert.Equal(spotId, notification.Spot?.SpotId);
+            await _host.ProcessDueRetriesAsync();
             Assert.Single(_host.PushesTo(admin.Id));
         }
 
@@ -251,6 +252,7 @@ public sealed class OfflineSyncCoordinatorTests(PostgresDatabase database) : IAs
         };
         var first = await _host.SubmitOfflineAsync(user.Id, queue);
         var historyAfterFirst = await _host.CountHistoryAsync();
+        await _host.ProcessDueRetriesAsync();
         var pushesAfterFirst = _host.Pushes.Pushes.Count;
         var mapUpdatesAfterFirst = _host.MapUpdates.Updates.Count;
         _host.SetTime(Start.AddMinutes(10));

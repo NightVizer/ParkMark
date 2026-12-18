@@ -1,24 +1,27 @@
 using System.Net;
 using System.Net.WebSockets;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using ParkMark.ExternalChannels.Map;
+using ParkMark.ExternalChannels.Notifications;
 using ParkMark.Input.Tests.Infrastructure;
+using static ParkMark.Input.Tests.Infrastructure.SignalRFrames;
 
 namespace ParkMark.Input.Tests.Hosting;
 
 public sealed class MapHubTests(ContractApplication application) : IClassFixture<ContractApplication>
 {
-    [Fact]
-    public async Task HubRequiresAccessTokenAndQueryTokenDoesNotAuthorizeRestApi()
+    [Theory]
+    [InlineData(ParkingMapHub.Route)]
+    [InlineData(NotificationsHub.Route)]
+    public async Task HubRequiresAccessTokenAndQueryTokenDoesNotAuthorizeRestApi(string route)
     {
         using var anonymous = application.CreateClient();
         using var authorized = application.CreateAuthorizedClient();
         var token = authorized.DefaultRequestHeaders.Authorization!.Parameter!;
 
-        using var denied = await anonymous.PostAsync("/hubs/map/negotiate?negotiateVersion=1", null);
-        using var accepted = await authorized.PostAsync("/hubs/map/negotiate?negotiateVersion=1", null);
+        using var denied = await anonymous.PostAsync($"{route}/negotiate?negotiateVersion=1", null);
+        using var accepted = await authorized.PostAsync($"{route}/negotiate?negotiateVersion=1", null);
         using var rest = await anonymous.GetAsync($"/api/v1/push/public-key?access_token={token}");
 
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
@@ -26,11 +29,13 @@ public sealed class MapHubTests(ContractApplication application) : IClassFixture
         Assert.Equal(HttpStatusCode.Unauthorized, rest.StatusCode);
     }
 
-    [Fact]
-    public async Task HubCorsAllowsSignalRHeadersForConfiguredClient()
+    [Theory]
+    [InlineData(ParkingMapHub.Route)]
+    [InlineData(NotificationsHub.Route)]
+    public async Task HubCorsAllowsSignalRHeadersForConfiguredClient(string route)
     {
         using var client = application.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Options, "/hubs/map/negotiate");
+        using var request = new HttpRequestMessage(HttpMethod.Options, $"{route}/negotiate");
         request.Headers.Add("Origin", TestSettings.ClientOrigin);
         request.Headers.Add("Access-Control-Request-Method", "POST");
         request.Headers.Add("Access-Control-Request-Headers", "authorization,x-signalr-user-agent");
@@ -88,29 +93,5 @@ public sealed class MapHubTests(ContractApplication application) : IClassFixture
         Assert.Equal(3, response.GetProperty("type").GetInt32());
         Assert.Equal("1", response.GetProperty("invocationId").GetString());
         Assert.False(response.TryGetProperty("error", out _), response.ToString());
-    }
-
-    private static Task SendFrameAsync(WebSocket socket, string json, CancellationToken ct) =>
-        socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(json + '\u001e')), WebSocketMessageType.Text, true, ct);
-
-    private static async Task<JsonElement> ReadFrameAsync(WebSocket socket, CancellationToken ct)
-    {
-        var buffer = new byte[4096];
-        using var frame = new MemoryStream();
-        while (true)
-        {
-            var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
-            Assert.Equal(WebSocketMessageType.Text, result.MessageType);
-            frame.Write(buffer, 0, result.Count);
-            if (!result.EndOfMessage)
-                continue;
-
-            var message = Encoding.UTF8.GetString(frame.ToArray());
-            Assert.EndsWith("\u001e", message);
-            using var document = JsonDocument.Parse(message[..^1]);
-            if (!document.RootElement.TryGetProperty("type", out var type) || type.GetInt32() != 6)
-                return document.RootElement.Clone();
-            frame.SetLength(0);
-        }
     }
 }

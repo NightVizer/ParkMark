@@ -25,6 +25,19 @@ HTTP-контракт публикует 40 операций. Входной с�
 
 **Обновление карты.** Подключитесь к SignalR по `/hubs/map` с текущим access-токеном через `accessTokenFactory`. После подключения вызовите `Subscribe(parkingId)`, где `parkingId` берётся из `GET /api/v1/parking/map`. Событие `MapUpdated` несёт `parkingId` и `spotIds`. Получив его, перечитайте карту через GET. При смене парковки вызовите `Unsubscribe(parkingId)`. После переподключения повторите подписку и перечитайте карту. Для отдельного адреса фронтенда задайте его origin в `Cors:AllowedOrigins`.
 
+**Уведомления в открытом приложении.** Подключитесь к `/hubs/notifications` через `accessTokenFactory`. Хаб определяет получателя по JWT и отправляет событие `NotificationsUpdated` с полем `notificationId` во все его активные подключения при создании уведомления и первой отметке прочтения. При получении события и после переподключения обновите список через `GET /api/v1/notifications` и счётчик через `GET /api/v1/notifications/unread-count`.
+
+Первую отправку push и повторы выполняет фоновый планировщик. Push открывает страницу `/notifications/{notificationId}`. Для предложения продления и напоминания срок хранения сообщения ограничен дедлайном брони.
+
+## PostgreSQL в Docker
+
+1. В каталоге `backend` скопируйте `.env.example` в `.env` и задайте пароль в `PARKMARK_DB_PASSWORD`. Запустите базу командой `docker compose up -d --wait`. По умолчанию она слушает `127.0.0.1:55433`, а данные хранятся в томе `parkmark_postgres_data`. Для подключения через pgAdmin используйте базу и имя пользователя `parkmark` и тот же пароль.
+2. Укажите API строку подключения `Host=127.0.0.1;Port=55433;Database=parkmark;Username=parkmark;Password=<пароль из .env>` в `ConnectionStrings:ParkMark` через user-secrets или переменную `ConnectionStrings__ParkMark`. Переменная `Coordination__ParkingId` должна содержать ID выбранной парковки.
+3. Примените миграции из `backend` командой `dotnet run --project ParkMark.Input -- --prepare-database`. Для пустой локальной базы можно выбрать GUID для `Coordination__ParkingId` и добавить аргумент `--seed-demo-parking`. Он создаст парковку с одним этажом и тремя местами, если парковки с этим ID ещё нет.
+4. Запустите API через `dotnet run --project ParkMark.Input` и проверьте `GET /api/v1/parking/map` с access-токеном.
+
+При выкладке новой версии сначала проверьте миграции на копии, затем сделайте резервную копию рабочей базы и выполните `--prepare-database` отдельным шагом перед запуском нового API. Этот режим применяет недостающие миграции и завершается. ZIP с SQL-дампом от 17 декабря можно обновить тем же способом после восстановления в отдельную базу.
+
 ## Настройки и тесты
 
 | Ключ | По умолчанию | Что задаёт |
@@ -45,4 +58,4 @@ HTTP-контракт публикует 40 операций. Входной с�
 dotnet test ParkMark.slnx
 ```
 
-В полном прогоне выполняются тесты бизнес-логики, координации и входного слоя. Тесты координации и HTTP-тесты входного слоя используют Docker и PostgreSQL 17 через Testcontainers. Схема тестовой БД создаётся миграциями [ParkMark.DataAccess](ParkMark.DataAccess/Migrations/).
+В полном прогоне выполняются тесты бизнес-логики, координации и входного слоя. Тесты координации и HTTP-тесты входного слоя используют Docker и PostgreSQL 18 через Testcontainers. Схема тестовой БД создаётся миграциями [ParkMark.DataAccess](ParkMark.DataAccess/Migrations/).

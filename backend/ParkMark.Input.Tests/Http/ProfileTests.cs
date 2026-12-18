@@ -64,6 +64,29 @@ public sealed class ProfileTests(PostgresDatabase database) : IAsyncLifetime
         await client.LoginAsync("EMP001", NewPassword);
     }
 
+    [Fact]
+    public async Task PasswordChangeWithReplacedRefreshKeepsPasswordAndCurrentSession()
+    {
+        using var client = App.CreateClient();
+        var old = await client.RegisterAsync("EMP001");
+        using var rotated = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = old.RefreshToken() });
+        var current = await rotated.ReadJsonAsync(HttpStatusCode.OK);
+        var accessToken = current["accessToken"]!.GetValue<string>();
+        var refreshToken = current["refreshToken"]!.GetValue<string>();
+
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, "/api/v1/me/password", accessToken, new
+        {
+            currentPassword = TestSessions.Password,
+            newPassword = NewPassword,
+            refreshToken = old.RefreshToken()
+        });
+
+        await ApiProblemAssert.ReadAsync(response, HttpStatusCode.Unauthorized, "invalid_refresh_token");
+        await client.LoginAsync("EMP001");
+        using var refresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken });
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+    }
+
     /// <summary>Неверный текущий пароль — <c>400 wrong_current_password</c>, пароль не меняется, сеансы живы.</summary>
     [Fact]
     public async Task WrongCurrentPasswordKeepsPasswordAndSessions()

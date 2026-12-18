@@ -59,6 +59,8 @@ internal sealed class ScheduledTriggerConfiguration : IEntityTypeConfiguration<S
         builder.Property(x => x.RetryAfter)
             .HasColumnName("retry_after");
 
+        builder.Property(x => x.DeliveryLeaseUntil).HasColumnName("delivery_lease_until");
+
         builder.Ignore(x => x.TargetId);
         builder.Property<Guid?>(BookingIdField).HasColumnName("booking_id");
         builder.Property<Guid?>(ParkingSpotIdField).HasColumnName("parking_spot_id");

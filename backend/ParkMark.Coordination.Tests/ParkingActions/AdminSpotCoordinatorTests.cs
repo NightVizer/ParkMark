@@ -217,6 +217,7 @@ public sealed partial class AdminSpotCoordinatorTests(PostgresDatabase database)
         Assert.Equal(NotificationType.SpotReleased, notification.Type);
         Assert.Equal(TestAdminActions.Reason, notification.Reason);
         Assert.Equal(spotId, notification.Spot?.SpotId);
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal(NotificationType.SpotReleased, Assert.Single(_host.PushesTo(occupant.Id)).Message.Type);
         var details = (await _host.GetHistoryEntryAsync(result.Data.HistoryId)).AdminDetails!;
         Assert.Equal(SpotStatus.Occupied, details.PreviousSpotStatus);

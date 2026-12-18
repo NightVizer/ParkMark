@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using ParkMark.Coordination.Bookings;
 using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Tests.Infrastructure;
 using ParkMark.ExternalChannels.Push;
@@ -124,8 +123,7 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
     }
 
     /// <summary>
-    /// Проверяет доставку «не реже одного раза» для первой отправки: запрос отменили сразу после фиксации, пока push
-    /// уходил, и итог первой попытки не записан. Уведомление не теряется: через 5 с его доставляет повтор.
+    /// Проверяет доставку после остановки фоновой отправки: без записанного итога резерв истекает и задание повторяется.
     /// </summary>
     [Fact]
     public async Task LostFirstAttemptIsRetried()
@@ -135,6 +133,8 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
         await _host.AddSpotAsync();
         await _host.CreateAcceptedBookingAsync(user.Id);
         _host.SetTime(_host.Time.GetUtcNow().AddHours(1));
+        await _host.ProcessDueDeadlinesAsync();
+        Assert.Empty(_host.Pushes.Pushes);
         using var request = new CancellationTokenSource();
         _host.Pushes.OnSend = async _ =>
         {
@@ -143,11 +143,12 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
         };
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            _host.CallAsync<IBookingCoordinator, DueRunReport>(bookings => bookings.ProcessDueDeadlinesAsync(request.Token)));
+            _host.CallAsync<INotificationCoordinator, DueRunReport>(notifications => notifications.ProcessDueRetriesAsync(request.Token)));
 
         Assert.True((await _host.GetCurrentBookingAsync(user.Id))!.ExtensionOffered);
         Assert.Equal(NotificationStatus.Pending, (await _host.SingleNotificationOfAsync(user.Id)).Status);
-        _host.SetTime(_host.Time.GetUtcNow() + RetryDelays[0]);
+        Assert.Equal(new DueRunReport(0, 0, 0), await _host.ProcessDueRetriesAsync());
+        _host.SetTime(_host.Time.GetUtcNow().AddMinutes(1));
         Assert.Equal(new DueRunReport(1, 0, 0), await _host.ProcessDueRetriesAsync());
         Assert.Equal(2, _host.Pushes.Pushes.Count);
         Assert.Equal(NotificationStatus.Sent, (await _host.SingleNotificationOfAsync(user.Id)).Status);
@@ -222,15 +223,14 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
     }
 
     /// <summary>
-    /// Проверяет, что push открывает нужный экран по виду уведомления: продление брони, ответ на вопрос администратора,
-    /// ночную проверку; остальные — список уведомлений.
+    /// Проверяет, что push открывает страницу конкретного уведомления.
     /// </summary>
     [Theory]
-    [InlineData(NotificationType.BookingExtensionOffered, "/extend")]
-    [InlineData(NotificationType.MoveRequested, "/move-answer")]
-    [InlineData(NotificationType.NightConfirmationRequested, "/night-check")]
-    [InlineData(NotificationType.SpotReleased, "/notifications")]
-    public async Task PushOpensScreenByNotificationType(NotificationType type, string url)
+    [InlineData(NotificationType.BookingExtensionOffered)]
+    [InlineData(NotificationType.MoveRequested)]
+    [InlineData(NotificationType.NightConfirmationRequested)]
+    [InlineData(NotificationType.SpotReleased)]
+    public async Task PushOpensNotificationDetail(NotificationType type)
     {
         var user = await _host.RegisterAsync("EMP001");
         await _host.AddPushSubscriptionAsync(user.Id);
@@ -241,7 +241,27 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
         var message = Assert.Single(_host.Pushes.Pushes).Message;
         Assert.Equal(notificationId, message.NotificationId);
         Assert.Equal(type, message.Type);
-        Assert.Equal(url, message.Url);
+        Assert.Equal($"/notifications/{notificationId:D}", message.Url);
+    }
+
+    [Fact]
+    public async Task ExtensionOfferPastItsDeadlineStaysInInboxWithoutPush()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.AddPushSubscriptionAsync(user.Id);
+        await _host.AddSpotAsync();
+        await _host.CreateAcceptedBookingAsync(user.Id);
+        _host.SetTime(_host.Time.GetUtcNow().AddHours(1));
+        await _host.ProcessDueDeadlinesAsync();
+        var deadline = (await _host.GetCurrentBookingAsync(user.Id))!.DeadlineAt!.Value;
+
+        _host.SetTime(deadline);
+        Assert.Equal(new DueRunReport(1, 0, 0), await _host.ProcessDueRetriesAsync());
+
+        Assert.Empty(_host.Pushes.Pushes);
+        var notification = await _host.SingleNotificationOfAsync(user.Id);
+        Assert.Equal(NotificationType.BookingExtensionOffered, notification.Type);
+        Assert.Equal(NotificationStatus.Undelivered, notification.Status);
     }
 
     /// <summary>
@@ -268,12 +288,10 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
     }
 
     /// <summary>
-    /// Проверяет, что устаревшая попытка доставки не регистрируется как неудача: пока одна попытка шла, тот же повтор
-    /// выполнила другая и записала свой исход. Вторая попытка пропускается, поэтому неудач до недоставленного всё так
-    /// же шесть, а push — на один больше.
+    /// Проверяет, что другой исполнитель не отправляет push по уже зарезервированному заданию.
     /// </summary>
     [Fact]
-    public async Task StaleDeliveryAttemptIsNotRegisteredAsFailure()
+    public async Task ConcurrentDeliverySkipsReservedTrigger()
     {
         var user = await _host.RegisterAsync("EMP001");
         await _host.AddPushSubscriptionAsync(user.Id);
@@ -287,18 +305,12 @@ public sealed class PushDeliveryTests(PostgresDatabase database) : IAsyncLifetim
             concurrent = await _host.ProcessDueRetriesAsync();
         };
 
-        var stale = await _host.ProcessDueRetriesAsync();
+        var firstWorker = await _host.ProcessDueRetriesAsync();
 
-        Assert.Equal(new DueRunReport(1, 0, 0), concurrent);
-        Assert.Equal(new DueRunReport(0, 1, 0), stale);
-        for (var i = 0; i < 10; i++)
-        {
-            _host.SetTime(_host.Time.GetUtcNow().AddMinutes(10));
-            await _host.ProcessDueRetriesAsync();
-        }
-
-        Assert.Equal(7, _host.Pushes.Pushes.Count);
-        Assert.Equal(NotificationStatus.Undelivered, (await _host.SingleNotificationOfAsync(user.Id)).Status);
+        Assert.Equal(new DueRunReport(0, 0, 0), concurrent);
+        Assert.Equal(new DueRunReport(1, 0, 0), firstWorker);
+        Assert.Equal(2, _host.Pushes.Pushes.Count);
+        Assert.Equal(NotificationStatus.Pending, (await _host.SingleNotificationOfAsync(user.Id)).Status);
     }
 
     /// <summary>

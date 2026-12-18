@@ -13,7 +13,7 @@ public sealed class PostgresDatabase : IAsyncLifetime
 {
     private const string TemplateDatabase = "parkmark_template";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18").Build();
 
     /// <summary>Поднимает контейнер и накатывает миграции слоя доступа к БД на шаблонную базу.</summary>
     public async Task InitializeAsync()

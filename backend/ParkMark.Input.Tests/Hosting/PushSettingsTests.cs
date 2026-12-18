@@ -47,4 +47,17 @@ public sealed class PushSettingsTests(ContractApplication application) : IClassF
         Assert.NotNull(error);
         Assert.Contains("Push:VapidPublicKey", ExceptionText.Flatten(error));
     }
+
+    [Fact]
+    public async Task ApplicationDoesNotStartWithMalformedSenderKeys()
+    {
+        await using var app = application.WithWebHostBuilder(builder => builder
+            .UseSetting("Push:VapidPrivateKey", "not-a-private-key")
+            .UseSetting("Push:VapidSubject", "mailto:push@example.test"));
+
+        var error = Record.Exception(() => app.CreateClient());
+
+        Assert.NotNull(error);
+        Assert.Contains("Push:VapidPrivateKey", ExceptionText.Flatten(error));
+    }
 }
