@@ -17,7 +17,7 @@ public sealed class OfflineSyncController(
     /// <summary>Принимает пакет офлайн-действий и возвращает исход каждого; пустой пакет — пустой список исходов.</summary>
     [HttpPost]
     [EndpointSummary("Отправить пакет офлайн-событий")]
-    [EndpointDescription("Исход определяется по каждому событию: принято, отклонено или конфликт. События передаются координации в порядке sequence. Повтор с тем же clientEventId возвращает первый результат.")]
+    [EndpointDescription("Исход определяется по каждому событию: принято, отклонено или конфликт. События применяются и results возвращаются в порядке sequence. Повтор с тем же clientEventId возвращает первый результат.")]
     [Consumes("application/json")]
     [ProducesResponseType<OfflineSyncResponse>(StatusCodes.Status200OK, "application/json")]
     public async Task<IActionResult> Submit([FromBody] OfflineSyncRequest request, CancellationToken ct) =>

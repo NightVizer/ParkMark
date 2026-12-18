@@ -110,26 +110,6 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(["open", "resolved"], schema.GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
     }
 
-    /// <summary>
-    /// Операции входа и сеанса подключены: ответа <c>501</c> нет; регистрация объявляет <c>409 login_taken</c>,
-    /// проверка ID — <c>429</c>; профиль требует access-токен, остальные — нет: выход работает и с истёкшим токеном.
-    /// </summary>
-    [Theory]
-    [InlineData("/api/v1/auth/register", "post", false)]
-    [InlineData("/api/v1/auth/login", "post", false)]
-    [InlineData("/api/v1/auth/refresh", "post", false)]
-    [InlineData("/api/v1/auth/logout", "post", false)]
-    [InlineData("/api/v1/me", "get", true)]
-    public async Task SessionOperationsAreConnected(string path, string method, bool secured)
-    {
-        using var client = application.CreateClient();
-        using var document = await GetOpenApiAsync(client);
-        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
-
-        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
-        Assert.Equal(secured, operation.TryGetProperty("security", out _));
-    }
-
     /// <summary>Коды, которые операции входа реально возвращают, объявлены в документе.</summary>
     [Theory]
     [InlineData("/api/v1/auth/register", "409", "login_taken")]
@@ -181,23 +161,6 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(["Disability", "ElectricVehicle"], EnumValues(schemas, properties.GetProperty("tags").GetProperty("items")));
     }
 
-    /// <summary>Операции профиля и поиска сотрудников подключены: ответа <c>501</c> нет, все требуют access-токен.</summary>
-    [Theory]
-    [InlineData("/api/v1/me/password", "put")]
-    [InlineData("/api/v1/me/login", "put")]
-    [InlineData("/api/v1/me/tags/{tag}", "put")]
-    [InlineData("/api/v1/me/tags/{tag}", "delete")]
-    [InlineData("/api/v1/admin/users/search", "post")]
-    public async Task ProfileAndUserSearchOperationsAreConnected(string path, string method)
-    {
-        using var client = application.CreateClient();
-        using var document = await GetOpenApiAsync(client);
-        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
-
-        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
-        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
-    }
-
     /// <summary>
     /// У меток объявлены <c>409 active_state</c> и <c>400 validation_failed</c>, а параметр <c>{tag}</c> — строковое
     /// перечисление меток.
@@ -233,23 +196,6 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(["Disability", "ElectricVehicle"], EnumValues(schemas, properties.GetProperty("tags").GetProperty("items")));
     }
 
-    /// <summary>Карта и действия над местом подключены: ответа <c>501</c> нет, все требуют access-токен.</summary>
-    [Theory]
-    [InlineData("/api/v1/parking/map", "get")]
-    [InlineData("/api/v1/spots/{spotId}/occupy", "post")]
-    [InlineData("/api/v1/spots/{spotId}/release", "post")]
-    [InlineData("/api/v1/spots/{spotId}/night-check", "post")]
-    [InlineData("/api/v1/spots/{spotId}/move-answer", "post")]
-    public async Task MapAndSpotOperationsAreConnected(string path, string method)
-    {
-        using var client = application.CreateClient();
-        using var document = await GetOpenApiAsync(client);
-        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
-
-        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
-        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
-    }
-
     /// <summary>
     /// Статус места на карте и в ссылке на место — строковое перечисление статусов места; результат «Занял»,
     /// «Освободить» и офлайн-события — строковое перечисление результатов синхронизации.
@@ -269,23 +215,6 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(results, EnumValues(schemas, schemas.GetProperty("OfflineEventResultDto").GetProperty("properties").GetProperty("result")));
     }
 
-    /// <summary>Операции брони подключены: ответа <c>501</c> нет, все требуют access-токен.</summary>
-    [Theory]
-    [InlineData("/api/v1/bookings", "post")]
-    [InlineData("/api/v1/bookings/current", "get")]
-    [InlineData("/api/v1/bookings/{bookingId}/extend", "post")]
-    [InlineData("/api/v1/bookings/{bookingId}/arrive", "post")]
-    [InlineData("/api/v1/bookings/{bookingId}", "delete")]
-    public async Task BookingOperationsAreConnected(string path, string method)
-    {
-        using var client = application.CreateClient();
-        using var document = await GetOpenApiAsync(client);
-        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
-
-        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
-        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
-    }
-
     /// <summary>Статус брони — строковое перечисление статусов брони (в ответах брони и в своей брони на карте).</summary>
     [Fact]
     public async Task BookingStatusIsStringEnum()
@@ -297,25 +226,6 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Equal(
             ["Active", "ExtensionOffered", "Assigned", "Completed", "Cancelled", "Expired"],
             EnumValues(schemas, schemas.GetProperty("BookingResponse").GetProperty("properties").GetProperty("status")));
-    }
-
-    /// <summary>Операции уведомлений и push-подписки подключены: ответа <c>501</c> нет, все требуют access-токен.</summary>
-    [Theory]
-    [InlineData("/api/v1/notifications", "get")]
-    [InlineData("/api/v1/notifications/unread-count", "get")]
-    [InlineData("/api/v1/notifications/{notificationId}", "get")]
-    [InlineData("/api/v1/notifications/{notificationId}/read", "post")]
-    [InlineData("/api/v1/push/public-key", "get")]
-    [InlineData("/api/v1/push/subscription", "put")]
-    [InlineData("/api/v1/push/subscription/revoke", "post")]
-    public async Task NotificationOperationsAreConnected(string path, string method)
-    {
-        using var client = application.CreateClient();
-        using var document = await GetOpenApiAsync(client);
-        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
-
-        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
-        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
     }
 
     /// <summary>Тип уведомления — строковое перечисление восьми типов уведомлений.</summary>
@@ -330,30 +240,6 @@ public sealed class SwaggerContractTests(ContractApplication application)
             ["BookingReminder", "BookingExtensionOffered", "BookingEnded", "NightConfirmationRequested",
                 "MoveRequested", "SpotReleased", "ConflictDetected", "ConflictResolved"],
             EnumValues(schemas, schemas.GetProperty("NotificationResponse").GetProperty("properties").GetProperty("type")));
-    }
-
-    /// <summary>
-    /// Действия администратора над местом, история и аналитика подключены: ответа <c>501</c> нет, все требуют
-    /// access-токен.
-    /// </summary>
-    [Theory]
-    [InlineData("/api/v1/admin/spots/{spotId}/close", "post")]
-    [InlineData("/api/v1/admin/spots/{spotId}/reopen", "post")]
-    [InlineData("/api/v1/admin/spots/{spotId}/release", "post")]
-    [InlineData("/api/v1/admin/spots/{spotId}/assign", "post")]
-    [InlineData("/api/v1/admin/parking/release-all", "post")]
-    [InlineData("/api/v1/admin/history/search", "post")]
-    [InlineData("/api/v1/admin/history/{historyId}", "get")]
-    [InlineData("/api/v1/admin/analytics/occupancy", "get")]
-    [InlineData("/api/v1/admin/analytics/requests", "get")]
-    public async Task AdminSpotHistoryAndAnalyticsOperationsAreConnected(string path, string method)
-    {
-        using var client = application.CreateClient();
-        using var document = await GetOpenApiAsync(client);
-        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
-
-        Assert.False(operation.GetProperty("responses").TryGetProperty("501", out _));
-        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
     }
 
     /// <summary>Тип действия, исход и вид записи истории — строковые перечисления.</summary>
@@ -372,20 +258,6 @@ public sealed class SwaggerContractTests(ContractApplication application)
             EnumValues(schemas, properties.GetProperty("actionType")));
         Assert.Equal(["Succeeded", "Rejected", "Conflict"], EnumValues(schemas, properties.GetProperty("status")));
         Assert.Equal(["Booking", "OccupancyEvent", "AdminAction"], EnumValues(schemas, properties.GetProperty("detailKind")));
-    }
-
-    /// <summary>Офлайн-пакет и разбор конфликтов требуют access-токен; отсутствие <c>501</c> проверяет <see cref="NoOperationIsAStub"/>.</summary>
-    [Theory]
-    [InlineData("/api/v1/offline-sync", "post")]
-    [InlineData("/api/v1/admin/conflicts", "get")]
-    [InlineData("/api/v1/admin/conflicts/{historyId}/resolve", "post")]
-    public async Task OfflineAndConflictOperationsRequireAccessToken(string path, string method)
-    {
-        using var client = application.CreateClient();
-        using var document = await GetOpenApiAsync(client);
-        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty(method);
-
-        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
     }
 
     /// <summary>«Занял» / «Освободить» офлайн-действия и конфликта — строковое перечисление «Занял» / «Освободить».</summary>
@@ -418,7 +290,8 @@ public sealed class SwaggerContractTests(ContractApplication application)
     }
 
     /// <summary>
-    /// Заглушек не осталось: ни одна операция не объявляет <c>501</c>, описание документа о заглушках не говорит.
+    /// Заглушек не осталось: ни одна из 40 операций не объявляет <c>501</c>, описание документа о заглушках не
+    /// говорит.
     /// </summary>
     [Fact]
     public async Task NoOperationIsAStub()
@@ -426,16 +299,46 @@ public sealed class SwaggerContractTests(ContractApplication application)
         using var client = application.CreateClient();
         using var document = await GetOpenApiAsync(client);
 
-        var stubs = document.RootElement.GetProperty("paths").EnumerateObject()
-            .SelectMany(path => path.Value.EnumerateObject()
-                .Where(operation => operation.Value.GetProperty("responses").TryGetProperty("501", out _))
-                .Select(operation => $"{operation.Name} {path.Name}"))
+        var operations = Operations(document);
+        Assert.Equal(40, operations.Length);
+        var stubs = operations
+            .Where(operation => operation.Value.GetProperty("responses").TryGetProperty("501", out _))
+            .Select(operation => operation.Name)
             .ToArray();
         Assert.Empty(stubs);
         var description = document.RootElement.GetProperty("info").GetProperty("description").GetString()!;
         Assert.DoesNotContain("заглуш", description, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("501", description);
     }
+
+    /// <summary>
+    /// Без access-токена доступны только вход и сеанс: проверка ID, регистрация, вход, обмен и выход (выход работает
+    /// и с истёкшим токеном). Остальные операции требуют токен.
+    /// </summary>
+    [Fact]
+    public async Task OnlySessionOperationsGoWithoutAccessToken()
+    {
+        using var client = application.CreateClient();
+        using var document = await GetOpenApiAsync(client);
+
+        var open = Operations(document)
+            .Where(operation => !operation.Value.TryGetProperty("security", out var security) ||
+                                !security[0].TryGetProperty("Bearer", out _))
+            .Select(operation => operation.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(
+            ["post /api/v1/auth/identify", "post /api/v1/auth/login", "post /api/v1/auth/logout",
+                "post /api/v1/auth/refresh", "post /api/v1/auth/register"],
+            open);
+    }
+
+    /// <summary>Все операции документа с именем «метод путь».</summary>
+    private static (string Name, JsonElement Value)[] Operations(JsonDocument document) =>
+        document.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject()
+                .Select(operation => ($"{operation.Name} {path.Name}", operation.Value)))
+            .ToArray();
 
     private static IEnumerable<string?> EnumValues(JsonElement schemas, JsonElement schema)
     {
