@@ -1,11 +1,12 @@
 using System.Text.RegularExpressions;
 
-namespace ParkMark.Input.Api.Diagnostics;
+namespace ParkMark.Utility.Logging;
 
 /// <summary>
 /// Текст исключения для журнала: значения, похожие на секреты (пароль, токен), заменены на <c>***</c>, длина не больше
-/// <see cref="MaxLength"/> символов, суррогатная пара на границе не разрезается. Стек не входит. Это узкое правило для
-/// <c>api.unhandled</c>; полная политика данных журнала отложена (<c>deferred/05</c>).
+/// <see cref="MaxLength"/> символов, суррогатная пара на границе не разрезается. Стек не входит. Применяется
+/// адаптером журнала к исключению любого события; полная политика данных журнала (разрешённые поля, маскирование
+/// свойств) отложена (<c>deferred/05</c>).
 /// </summary>
 internal static partial class ExceptionLogText
 {

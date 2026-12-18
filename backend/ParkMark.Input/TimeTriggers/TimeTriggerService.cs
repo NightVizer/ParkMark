@@ -86,9 +86,8 @@ internal sealed class TimeTriggerService(
                 LogSeverity.Error,
                 new LogEntry(
                     "time-trigger.failed",
-                    "Задание {Job} упало: {ExceptionType}",
-                    ("Job", job.Name),
-                    ("ExceptionType", error.GetType().FullName)),
+                    "Задание {Job} упало: {ExceptionType}: {ExceptionMessage}",
+                    ("Job", job.Name)),
                 error);
         }
     }

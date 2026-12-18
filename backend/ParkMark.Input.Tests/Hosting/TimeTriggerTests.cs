@@ -59,8 +59,9 @@ public sealed class TimeTriggerTests(ContractApplication application) : IClassFi
     }
 
     /// <summary>
-    /// Сбой одного задания журналируется с типом исключения и без его текста, остальные задания того же прохода
-    /// выполняются, а цикл продолжается: на следующем интервале упавшее задание вызывается снова.
+    /// Сбой одного задания журналируется с типом и текстом исключения, где пароль замаскирован, без стека; остальные
+    /// задания того же прохода выполняются, а цикл продолжается: на следующем интервале упавшее задание вызывается
+    /// снова.
     /// </summary>
     [Fact]
     public async Task FailingJobIsLoggedAndDoesNotStopOthers()
@@ -79,7 +80,9 @@ public sealed class TimeTriggerTests(ContractApplication application) : IClassFi
         Assert.Equal("booking-deadlines", failed.Property("Job"));
         Assert.Equal("time-trigger.booking-deadlines", failed.Property("Operation"));
         Assert.Equal(typeof(InvalidOperationException).FullName, failed.Property("ExceptionType"));
-        Assert.DoesNotContain(TriggerLoop.SecretDetail, failed.Everything);
+        Assert.Equal("строка подключения Host=db;Password=***", failed.Property("ExceptionMessage"));
+        Assert.DoesNotContain("hunter2", failed.Everything);
+        Assert.DoesNotContain(" at ", failed.Everything);
         await loop.Log.WaitForAsync(entry =>
             entry.Property("EventCode") == "time-trigger.completed" && entry.Property("Job") == "push-retries");
     }

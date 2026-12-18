@@ -6,8 +6,9 @@ namespace ParkMark.Input.Api.Diagnostics;
 
 /// <summary>
 /// Необработанное исключение → <c>500 internal_error</c> без стека и текста исключения. В журнал уходит событие
-/// <c>api.unhandled</c> с типом и текстом исключения: секреты в тексте замаскированы, текст обрезан до 500 символов
-/// (<see cref="ExceptionLogText"/>). Стек не выводится; полная политика данных журнала отложена (<c>deferred/05</c>).
+/// <c>api.unhandled</c> с типом и текстом исключения: их добавляет адаптер журнала Utility, секреты в тексте
+/// замаскированы, текст обрезан до 500 символов. Стек не выводится; полная политика данных журнала отложена
+/// (<c>deferred/05</c>).
 /// </summary>
 internal sealed class ApiExceptionHandler(IAppLogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
@@ -18,9 +19,7 @@ internal sealed class ApiExceptionHandler(IAppLogger<ApiExceptionHandler> logger
             LogSeverity.Error,
             new LogEntry(
                 "api.unhandled",
-                "Необработанное исключение {ExceptionType} в запросе: {ExceptionMessage}",
-                ("ExceptionType", exception.GetType().FullName),
-                ("ExceptionMessage", ExceptionLogText.Describe(exception))),
+                "Необработанное исключение {ExceptionType} в запросе: {ExceptionMessage}"),
             exception);
 
         if (httpContext.Response.HasStarted)

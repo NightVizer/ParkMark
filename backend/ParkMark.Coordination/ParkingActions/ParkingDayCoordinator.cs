@@ -13,7 +13,9 @@ namespace ParkMark.Coordination.ParkingActions;
 /// его нет; сбой планирования журналируется и пачку не прерывает. Затем обрабатывает наступившие задания полуночи
 /// парковки MVP по одному. Полночь — несколько транзакций, каждая под блокировкой парковки (ADR 0002): начало
 /// перечитывает задание и выбирает места для вопроса; каждое место проверяется своей транзакцией, и
-/// упавшее место журналируется, не откатывая остальные; конец помечает задание обработанным. Проверяется последняя
+/// упавшее место журналируется, не откатывая остальные; конец помечает задание обработанным. Полночь с упавшим местом
+/// не выполнена (ВР17): задание остаётся ожидающим и повторяется с задержкой, а повтор спрашивает только упавшие места.
+/// Если наступило другое задание полуночи, упавшие места повторяет оно, а это задание помечается обработанным. Проверяется последняя
 /// наступившая полночь, а следующее задание ставится на ближайшую полночь после текущего момента, поэтому после простоя
 /// выполняется одна пропущенная полночь — последняя.
 /// </summary>
@@ -65,9 +67,10 @@ internal sealed class ParkingDayCoordinator(
     }
 
     /// <summary>
-    /// Одна полночь: начало, проверка каждого выбранного места своей транзакцией и конец. Задание считается
-    /// выполненным, когда обработаны все места, кроме упавших. Повтор той же полуночи ничего не меняет у мест, уже
-    /// спрошенных: правило ночной проверки не спрашивает место второй раз за ту же полночь.
+    /// Одна полночь: начало, проверка каждого выбранного места своей транзакцией и конец. Если место упало, полночь
+    /// не выполнена: исключение отдаёт задание пачке, она журналирует его и откладывает повтор. Повтор той же полуночи
+    /// ничего не меняет у мест, уже спрошенных: правило ночной проверки не спрашивает место второй раз за ту же
+    /// полночь.
     /// </summary>
     private async Task<DueItemOutcome> ProcessMidnightAsync(Guid triggerId, CancellationToken ct)
     {
@@ -96,15 +99,28 @@ internal sealed class ParkingDayCoordinator(
         if (started.Data is not { } run)
             return DueItemOutcome.Skipped;
 
+        var failedSpots = 0;
         foreach (var spotId in run.SpotIds)
-            await CheckSpotAsync(spotId, run, ct);
+        {
+            if (!await CheckSpotAsync(spotId, run, ct))
+                failedSpots++;
+        }
 
-        await runner.RunAsync("parking-day.midnight-finish", async (_, token) =>
+        var finished = await runner.RunAsync<bool>("parking-day.midnight-finish", async (scope, token) =>
         {
             var trigger = await scheduler.GetByIdAsync(triggerId, token);
-            trigger?.MarkHandled();
-            return ScenarioResult.Ok();
+            if (trigger is null)
+                return ScenarioResult<bool>.Ok(true);
+            if (failedSpots > 0 && !await AnotherMidnightDueAsync(trigger, scope.Now, token))
+                return ScenarioResult<bool>.Ok(false);
+
+            trigger.MarkHandled();
+            return ScenarioResult<bool>.Ok(true);
         }, ct);
+        if (!finished.Data)
+            throw new InvalidOperationException(
+                $"Ночная проверка не выполнена для мест: {failedSpots}; полночь повторится для них.");
+
         return DueItemOutcome.Handled;
     }
 
@@ -127,8 +143,9 @@ internal sealed class ParkingDayCoordinator(
     /// <summary>
     /// Ночная проверка одного места своей транзакцией под блокировкой парковки: место перечитывается, решение
     /// принимается заново. Сбой журналируется событием <c>parking-day.midnight-spot-failed</c> и не мешает остальным.
+    /// Возвращает, проверено ли место.
     /// </summary>
-    private async Task CheckSpotAsync(Guid spotId, MidnightRun run, CancellationToken ct)
+    private async Task<bool> CheckSpotAsync(Guid spotId, MidnightRun run, CancellationToken ct)
     {
         try
         {
@@ -159,7 +176,24 @@ internal sealed class ParkingDayCoordinator(
                 "parking-day.midnight-spot-failed",
                 "Ночная проверка места {SpotId} не выполнена; остальные места проверяются",
                 ("SpotId", spotId)), e);
+            return false;
         }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Есть ли у парковки другое ожидающее задание полуночи, срок которого наступил: тогда места, упавшие у
+    /// <paramref name="trigger"/>, повторит оно, и задания полуночи при навсегда испорченном месте не копятся.
+    /// </summary>
+    private async Task<bool> AnotherMidnightDueAsync(ScheduledTrigger trigger, DateTimeOffset now, CancellationToken ct)
+    {
+        var triggers = await scheduler.GetByJobTypeAsync(SchedulerJobType.ParkingMidnight, ct);
+        return triggers.Any(other =>
+            other.Id != trigger.Id
+            && other.Status == SchedulerStatus.Pending
+            && other.TargetId == trigger.TargetId
+            && other.RunAt <= now);
     }
 
     /// <summary>
