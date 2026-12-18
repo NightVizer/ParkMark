@@ -7,7 +7,8 @@ namespace ParkMark.Coordination.Scenarios;
 
 /// <summary>
 /// Выполняет пишущий сценарий в одной транзакции: сразу после её открытия берёт блокировку парковки MVP (ADR-0002),
-/// поэтому пишущие сценарии одной парковки идут по очереди. Успех фиксируется, отказ откатывается, исключение
+/// поэтому пишущие сценарии одной парковки идут по очереди. Перед фиксацией в той же транзакции выполняются действия
+/// конца сценария (<see cref="ScenarioScope.BeforeCommit"/>). Успех фиксируется, отказ откатывается, исключение
 /// откатывает транзакцию и пробрасывается. Отказ, помеченный <see cref="ScenarioScope.KeepOnDenial"/>, фиксируется.
 /// Если БД отклонила фиксацию, сценарий выполняется заново на свежих данных. После фиксации действия сценария
 /// выполняются по порядку; сбой действия журналируется и результата не меняет.
@@ -52,6 +53,12 @@ internal sealed class ScenarioRunner(
             {
                 await parkings.LockAsync(options.Value.ParkingId, ct);
                 result = await body(scope, ct);
+                if (result.Outcome != ScenarioOutcome.Denied || scope.KeepsOnDenial)
+                {
+                    // По индексу: действие может зарегистрировать следующее.
+                    for (var i = 0; i < scope.BeforeCommitActions.Count; i++)
+                        await scope.BeforeCommitActions[i](ct);
+                }
             }
             catch
             {

@@ -34,7 +34,8 @@ public sealed class AdminConflictsController(
     [EndpointDescription("correction позволяет исправить состояние места в той же операции. При автоматическом разрешении resolvedBy отсутствует или имеет значение null.")]
     [Consumes("application/json")]
     [ProducesResponseType<ConflictResponse>(StatusCodes.Status200OK, "application/json")]
-    [ApiErrors(StatusCodes.Status404NotFound, "conflict_not_found", "user_not_found")]
+    [ApiErrors(StatusCodes.Status400BadRequest, "user_not_found")]
+    [ApiErrors(StatusCodes.Status404NotFound, "conflict_not_found")]
     [ApiErrors(StatusCodes.Status409Conflict, "conflict_already_resolved", "transition_not_allowed", "spot_not_allowed")]
     public async Task<IActionResult> Resolve(
         [FromRoute] Guid historyId,

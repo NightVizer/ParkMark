@@ -29,7 +29,7 @@ public sealed class AuthController(
     [EndpointDescription("ID должен быть в списке сотрудников, заданном в коде.")]
     [Consumes("application/json")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ApiErrors(StatusCodes.Status404NotFound, "employee_not_found")]
+    [ApiErrors(StatusCodes.Status400BadRequest, "employee_not_found")]
     [ApiErrors(StatusCodes.Status409Conflict, "employee_already_registered")]
     [ApiErrors(StatusCodes.Status429TooManyRequests, "too_many_requests")]
     public async Task<IActionResult> Identify([FromBody] IdentifyRequest request, CancellationToken ct) =>
@@ -43,7 +43,7 @@ public sealed class AuthController(
     [EndpointDescription("Пользователь сам вводит ФИО и пароль. В ответе профиль и пара токенов, login по умолчанию равен employeeId.")]
     [Consumes("application/json")]
     [ProducesResponseType<AuthResponse>(StatusCodes.Status201Created, "application/json")]
-    [ApiErrors(StatusCodes.Status404NotFound, "employee_not_found")]
+    [ApiErrors(StatusCodes.Status400BadRequest, "employee_not_found")]
     [ApiErrors(StatusCodes.Status409Conflict, "employee_already_registered", "login_taken")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct) =>
         await SignInAsync(
@@ -64,10 +64,14 @@ public sealed class AuthController(
         await SignInAsync(
             await accounts.LoginAsync(request.Login, request.Password, ct), StatusCodes.Status200OK, ct);
 
-    /// <summary>Обменивает refresh-токен на новую пару; обменянный токен больше не действует.</summary>
+    /// <summary>
+    /// Обменивает refresh-токен на новую пару; обменянный токен больше не действует. Лимит частоты считается по самому
+    /// refresh-токену, а не по IP; общий предел адреса не даёт перебирать случайные токены.
+    /// </summary>
     [ApiAccess(ApiAccessLevel.Anonymous)]
     [AllowAnonymous]
     [EnableRateLimiting(AuthRateLimit.Policy)]
+    [RateLimitByRefreshToken]
     [HttpPost("refresh")]
     [EndpointSummary("Обновить пару токенов")]
     [Consumes("application/json")]
@@ -77,15 +81,24 @@ public sealed class AuthController(
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request, CancellationToken ct) =>
         responder.Ok(await sessionTokens.RefreshAsync(request.RefreshToken, ct), pair => pair);
 
-    /// <summary>Завершает сеанс: отзывает refresh-токен и push-подписку устройства.</summary>
+    /// <summary>
+    /// Завершает сеанс: отзывает refresh-токен и push-подписку устройства. Access-токен не нужен: сотрудник
+    /// определяется по refresh-токену, поэтому выход работает и после простоя. Если access-токен передан и действует,
+    /// он должен принадлежать владельцу refresh-токена, иначе ничего не отзывается. Ответ всегда <c>204</c>. Лимит
+    /// частоты — по IP, как у прочих открытых операций.
+    /// </summary>
+    [ApiAccess(ApiAccessLevel.Anonymous)]
+    [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("logout")]
     [EndpointSummary("Завершить сессию")]
-    [EndpointDescription("Refresh-токен отзывается, push-подписка этого устройства отзывается в той же операции.")]
+    [EndpointDescription("Refresh-токен отзывается, push-подписка этого устройства отзывается в той же операции. Access-токен не обязателен: сотрудник определяется по refresh-токену, поэтому выход работает и с истёкшим access-токеном. Если access-токен передан и действует, он должен принадлежать тому же сотруднику, иначе ничего не отзывается. Ответ всегда 204, в том числе на неизвестный refresh-токен.")]
     [Consumes("application/json")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ApiErrors(StatusCodes.Status429TooManyRequests, "too_many_requests")]
     public async Task<IActionResult> Logout([FromBody] LogoutRequest request, CancellationToken ct)
     {
-        await sessionCoordinator.LogoutAsync(user.UserId, request.RefreshToken, request.PushEndpoint, ct);
+        await sessionCoordinator.LogoutAsync(user.OptionalUserId, request.RefreshToken, request.PushEndpoint, ct);
         return NoContent();
     }
 

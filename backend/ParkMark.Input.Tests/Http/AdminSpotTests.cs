@@ -107,8 +107,9 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
     }
 
     /// <summary>
-    /// Освободить без вопроса (<c>doNotAskOwner = true</c>) — <c>200</c>: место сразу свободно, вопроса владельцу нет.
-    /// Освободить свободное место — <c>409 transition_not_allowed</c>.
+    /// Освободить без вопроса (<c>doNotAskOwner = true</c>) — <c>200</c>: место сразу свободно, вопроса владельцу нет,
+    /// но владелец получил «Место освобождено», поэтому <c>ownerNotified = true</c>. Освободить свободное место —
+    /// <c>409 transition_not_allowed</c>.
     /// </summary>
     [Fact]
     public async Task ReleaseWithoutAskingFreesSpotAtOnce()
@@ -124,13 +125,13 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
         var result = await response.ReadJsonAsync(HttpStatusCode.OK);
         AssertSpot(result["spot"]!, _spot, "Free");
         Assert.Null(result["spot"]!["occupant"]);
-        Assert.False(result["ownerNotified"]!.GetValue<bool>());
+        Assert.True(result["ownerNotified"]!.GetValue<bool>());
         await ApiProblemAssert.ReadAsync(freeSpot, HttpStatusCode.Conflict, "transition_not_allowed");
     }
 
     /// <summary>
     /// Назначить место сотруднику — <c>200</c>: место занято им. Без <c>targetUserId</c> администратор назначает место
-    /// себе. Неизвестный получатель — <c>404 user_not_found</c>.
+    /// себе. Неизвестный получатель из тела — ошибка ввода <c>400 user_not_found</c>.
     /// </summary>
     [Fact]
     public async Task AssignGivesSpotToEmployeeOrToAdministratorHimself()
@@ -152,7 +153,7 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
         AssertSpot(self["spot"]!, _secondSpot, "Occupied");
         Assert.True(self["spot"]!["isMine"]!.GetValue<bool>());
         Assert.Equal(admin.UserId().ToString(), self["spot"]!["occupant"]!["userId"]!.GetValue<string>());
-        await ApiProblemAssert.ReadAsync(unknown, HttpStatusCode.NotFound, "user_not_found");
+        await ApiProblemAssert.ReadAsync(unknown, HttpStatusCode.BadRequest, "user_not_found");
     }
 
     /// <summary>

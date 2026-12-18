@@ -36,15 +36,18 @@ public sealed class IdentifyTests(PostgresDatabase database) : IAsyncLifetime
         Assert.Empty(await response.Content.ReadAsByteArrayAsync());
     }
 
-    /// <summary>ID нет в списке сотрудников — <c>404 employee_not_found</c> в формате ApiProblem.</summary>
+    /// <summary>
+    /// ID нет в списке сотрудников — ошибка ввода <c>400 employee_not_found</c> в формате ApiProblem: ID пришёл в
+    /// теле, а не в пути.
+    /// </summary>
     [Fact]
-    public async Task UnknownEmployeeGetsNotFoundProblem()
+    public async Task UnknownEmployeeIsBadRequestProblem()
     {
         using var client = App.CreateClient();
 
         using var response = await client.PostAsJsonAsync("/api/v1/auth/identify", new { employeeId = "NOBODY" });
 
-        var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.NotFound, "employee_not_found");
+        var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "employee_not_found");
         Assert.Null(problem.Errors);
         Assert.Null(problem.AlternativeAddress);
     }

@@ -10,6 +10,12 @@ public interface ICurrentUser
 
     /// <summary>Роль из токена. Источник истины по роли — координация: она сверяет роль с БД.</summary>
     UserRole Role { get; }
+
+    /// <summary>
+    /// ID пользователя, если в запросе действующий access-токен, иначе <see langword="null"/>. Для открытых операций,
+    /// где токен необязателен.
+    /// </summary>
+    Guid? OptionalUserId { get; }
 }
 
 /// <inheritdoc />
@@ -20,6 +26,10 @@ internal sealed class ClaimsCurrentUser(IHttpContextAccessor httpContext) : ICur
 
     /// <inheritdoc />
     public UserRole Role => Enum.Parse<UserRole>(Claim(SessionClaims.Role));
+
+    /// <inheritdoc />
+    public Guid? OptionalUserId =>
+        httpContext.HttpContext?.User.FindFirst(SessionClaims.UserId)?.Value is { } value ? Guid.Parse(value) : null;
 
     private string Claim(string type) =>
         httpContext.HttpContext?.User.FindFirst(type)?.Value

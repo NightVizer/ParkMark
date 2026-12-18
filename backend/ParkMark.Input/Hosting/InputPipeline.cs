@@ -1,5 +1,6 @@
 using ParkMark.ExternalChannels.Map;
 using ParkMark.Input.Api.Diagnostics;
+using ParkMark.Input.Security;
 
 namespace ParkMark.Input.Hosting;
 
@@ -7,21 +8,23 @@ namespace ParkMark.Input.Hosting;
 internal static class InputPipeline
 {
     /// <summary>
-    /// Выстраивает конвейер: выбор маршрута (чтобы журнал знал операцию), журнал запроса, обработчик исключений,
-    /// ошибки маршрута и тела не в JSON в формате ApiProblem, CORS, аутентификация, ограничение частоты (после
-    /// аутентификации, чтобы считать вошедших по пользователю), авторизация, документ OpenAPI с Swagger UI и
-    /// контроллеры.
+    /// Выстраивает конвейер: адрес клиента от доверенного прокси, выбор маршрута (чтобы журнал знал операцию), журнал
+    /// запроса, обработчик исключений, ошибки маршрута и тела не в JSON в формате ApiProblem, CORS, аутентификация,
+    /// чтение refresh-токена для ключа лимита, ограничение частоты (после аутентификации, чтобы считать вошедших по
+    /// пользователю), авторизация, документ OpenAPI с Swagger UI и контроллеры.
     /// </summary>
     public static WebApplication UseInput(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        app.UseForwardedHeaders();
         app.UseRouting();
         app.UseMiddleware<RequestLogContextMiddleware>();
         app.UseExceptionHandler();
         app.UseStatusCodePages(EmptyErrorResponse.WriteAsync);
         app.UseCors();
         app.UseAuthentication();
+        app.UseMiddleware<RefreshTokenRateKeyMiddleware>();
         app.UseRateLimiter();
         app.UseAuthorization();
 

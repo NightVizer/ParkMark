@@ -25,6 +25,7 @@ internal sealed class ParkingSpotConfiguration : IEntityTypeConfiguration<Parkin
         builder.Property(x => x.OccupiedAt).HasColumnName("occupied_at");
         builder.Property(x => x.QuestionedAt).HasColumnName("questioned_at");
         builder.Property(x => x.NightConfirmedAt).HasColumnName("night_confirmed_at");
+        builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.HasIndex(x => new { x.FloorId, x.Number }).IsUnique();
 
         // Страховка от гонок (ADR-0002): системный столбец PostgreSQL xmin как токен конкурентности. Новых столбцов

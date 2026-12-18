@@ -22,6 +22,7 @@ internal sealed class ScheduledTriggerConfiguration : IEntityTypeConfiguration<S
         var spotCheckId = jobTypeConverter.ConvertToProviderTyped(SchedulerJobType.SpotCheck);
         var parkingMidnightId = jobTypeConverter.ConvertToProviderTyped(SchedulerJobType.ParkingMidnight);
         var notificationRetryId = jobTypeConverter.ConvertToProviderTyped(SchedulerJobType.NotificationRetry);
+        var bookingReminderId = jobTypeConverter.ConvertToProviderTyped(SchedulerJobType.BookingReminder);
         var pendingId = statusConverter.ConvertToProviderTyped(SchedulerStatus.Pending);
 
         builder.ToTable("scheduler", table =>
@@ -32,6 +33,7 @@ internal sealed class ScheduledTriggerConfiguration : IEntityTypeConfiguration<S
                     OR (job_type_id = '{spotCheckId:D}'::uuid AND parking_spot_id IS NOT NULL)
                     OR (job_type_id = '{parkingMidnightId:D}'::uuid AND parking_id IS NOT NULL)
                     OR (job_type_id = '{notificationRetryId:D}'::uuid AND notification_id IS NOT NULL)
+                    OR (job_type_id = '{bookingReminderId:D}'::uuid AND booking_id IS NOT NULL)
                 )
                 """));
         builder.HasKey(x => x.Id);

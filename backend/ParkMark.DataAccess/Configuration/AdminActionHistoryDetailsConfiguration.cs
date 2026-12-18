@@ -34,6 +34,9 @@ internal sealed class AdminActionHistoryDetailsConfiguration : IEntityTypeConfig
             .IsRequired();
         builder.Property(x => x.Reason)
             .HasColumnName("reason");
+        builder.Property(x => x.ActionKind)
+            .HasColumnName("admin_action_kind_code")
+            .HasConversion(LookupMapping.AdminActionKindConverter);
 
         builder.HasOne<HistoryDetailKindLookup>()
             .WithMany()

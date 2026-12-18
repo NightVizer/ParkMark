@@ -42,7 +42,7 @@ internal sealed class HistoryAnonymizationRules : IHistoryRetentionRules
                 : null,
             adminDetails: entry.AdminDetails is { } admin
                 ? new AdminActionHistoryDetails(admin.HistoryId, admin.SpotId, admin.PreviousSpotStatus,
-                    admin.NewSpotStatus, affectedUserId: null, reason: null)
+                    admin.NewSpotStatus, affectedUserId: null, reason: null, admin.ActionKind)
                 : null));
     }
 }

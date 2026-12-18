@@ -90,7 +90,7 @@ public sealed class CoordinationTestHost : IAsyncDisposable
 
     /// <summary>
     /// Поднимает приложение на новой чистой базе и создаёт в ней парковку MVP. <paramref name="initialSpots"/> —
-    /// места этажа «0», созданные вместе с парковкой: только так сохраняются метки мест. <paramref name="settings"/> —
+    /// места этажа «0», созданные вместе с парковкой. <paramref name="settings"/> —
     /// дополнительные настройки конфигурации, например «Coordination:DueBatchSize».
     /// </summary>
     public static async Task<CoordinationTestHost> StartAsync(
@@ -128,12 +128,13 @@ public sealed class CoordinationTestHost : IAsyncDisposable
 
     /// <summary>
     /// Добавляет на парковку MVP новый этаж с одним местом. <paramref name="prepare"/> может перевести место в нужное
-    /// состояние до сохранения, например занять его.
+    /// состояние до сохранения, например занять его. <paramref name="createdAt"/> — время создания места; без него
+    /// место ведёт себя как место старых данных.
     /// </summary>
-    public async Task<Guid> AddSpotAsync(Action<ParkingSpot>? prepare = null)
+    public async Task<Guid> AddSpotAsync(Action<ParkingSpot>? prepare = null, DateTimeOffset? createdAt = null)
     {
         var floorNumber = Interlocked.Increment(ref _floorCount).ToString(CultureInfo.InvariantCulture);
-        var spot = new ParkingSpot($"{floorNumber}-1");
+        var spot = new ParkingSpot($"{floorNumber}-1", createdAt: createdAt);
         prepare?.Invoke(spot);
         await SeedAsync(async services =>
         {
@@ -168,6 +169,21 @@ public sealed class CoordinationTestHost : IAsyncDisposable
         await seed(scope.ServiceProvider);
         if (await unitOfWork.CommitAsync() != CommitResult.Succeeded)
             throw new InvalidOperationException("Не удалось сохранить данные теста.");
+    }
+
+    /// <summary>
+    /// Выполняет SQL прямо в базе теста, мимо модели: так тест кладёт данные, которые модель не даёт создать, например
+    /// испорченное место. Параметры — пары «имя — значение» для <c>@имя</c> в тексте.
+    /// </summary>
+    public async Task ExecuteSqlAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value);
+        if (await command.ExecuteNonQueryAsync() == 0)
+            throw new InvalidOperationException("SQL теста не изменил ни одной строки.");
     }
 
     /// <summary>Возвращает службу приложения уровня корня, например фабрику контекста журнала.</summary>

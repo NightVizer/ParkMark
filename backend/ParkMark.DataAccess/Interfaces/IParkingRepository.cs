@@ -4,7 +4,10 @@ namespace ParkMark.DataAccess.Interfaces;
 
 public interface IParkingRepository
 {
-    /// <summary>Добавляет парковку для сохранения при фиксации транзакции.</summary>
+    /// <summary>
+    /// Добавляет парковку для сохранения при фиксации транзакции. Метки мест сохраняет фиксация — так же, как у мест,
+    /// добавленных к уже сохранённой парковке.
+    /// </summary>
     Task AddAsync(Parking parking, CancellationToken ct = default);
 
     /// <summary>
@@ -13,6 +16,18 @@ public interface IParkingRepository
     /// ждёт её фиксации или отката.
     /// </summary>
     Task LockAsync(Guid parkingId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Загружает парковку без этажей и мест и без отслеживания: только её собственные поля (название, часовой пояс).
+    /// Испорченное место парковки такое чтение не ломает. Изменения такой парковки не сохраняются.
+    /// </summary>
+    Task<Parking?> GetWithoutSpotsAsync(Guid parkingId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Идентификаторы мест парковки, которые заняты или «под вопросом». Сами места не загружаются, поэтому место,
+    /// которое нельзя прочитать, остальным не мешает; место со статусом, которого нет в модели, в список не попадает.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> GetOccupiedSpotIdsAsync(Guid parkingId, CancellationToken ct = default);
 
     /// <summary>Загружает парковку со всеми её этажами и местами.</summary>
     Task<Parking?> GetByIdAsync(Guid parkingId, CancellationToken ct = default);

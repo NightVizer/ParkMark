@@ -24,12 +24,20 @@ internal sealed class ParkingSnapshotReader(
     /// </summary>
     public Task<ParkingSnapshot> ReadAsync(CancellationToken ct) => ReadCoreAsync(ct);
 
+    /// <summary>
+    /// Парковка MVP без этажей и мест, для сценариев, которым нужен только её часовой пояс, а место они читают сами:
+    /// испорченное место или бронь парковки такое чтение не ломают. Изменения этой парковки не сохраняются.
+    /// </summary>
+    public async Task<Parking> ReadParkingAsync(CancellationToken ct)
+    {
+        var parkingId = options.Value.ParkingId;
+        return await parkings.GetWithoutSpotsAsync(parkingId, ct) ?? throw MissingParking(parkingId);
+    }
+
     private async Task<ParkingSnapshot> ReadCoreAsync(CancellationToken ct)
     {
         var parkingId = options.Value.ParkingId;
-        var parking = await parkings.GetByIdAsync(parkingId, ct)
-            ?? throw new InvalidOperationException(
-                $"Парковки MVP {parkingId} нет в БД: проверьте настройку Coordination:ParkingId.");
+        var parking = await parkings.GetByIdAsync(parkingId, ct) ?? throw MissingParking(parkingId);
         var waiting = await bookings.GetWaitingByParkingIdAsync(parkingId, ct);
         var assigned = await bookings.GetAssignedByParkingIdAsync(parkingId, ct);
 
@@ -42,4 +50,7 @@ internal sealed class ParkingSnapshotReader(
 
         return new ParkingSnapshot(parking, [.. waiting, .. assigned], owners, calendar);
     }
+
+    private static InvalidOperationException MissingParking(Guid parkingId) =>
+        new($"Парковки MVP {parkingId} нет в БД: проверьте настройку Coordination:ParkingId.");
 }

@@ -57,6 +57,7 @@ internal sealed class OfflineActionRules(IManualSpotRules spots, OfflineConflict
         var evaluate = conflicts.CanRetry(conflict, today)
             && permitted
             && current is not null
+            && !conflicts.PrecedesCurrentOccupancy(conflict, current)
             && !conflicts.AwaitsOwnerAnswer(current, openQuestion);
 
         var spot = evaluate ? Evaluate(conflict.Action, actor, current!) : null;
@@ -66,12 +67,13 @@ internal sealed class OfflineActionRules(IManualSpotRules spots, OfflineConflict
     /// <inheritdoc />
     public OfflineActionDecision ResolveByAdmin(
         OfflineConflictFacts conflict,
+        Guid adminId,
         AppliedSpotCorrection? correction,
         string? reason)
     {
         ArgumentNullException.ThrowIfNull(conflict);
 
-        return conflicts.Resolve(conflict, correction, reason);
+        return conflicts.Resolve(conflict, adminId, correction, reason);
     }
 
     /// <summary>Проверяет действие правилами места по его виду — так же, как онлайн «Занял» и «Освободить».</summary>

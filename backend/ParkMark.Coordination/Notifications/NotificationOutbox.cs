@@ -13,7 +13,8 @@ namespace ParkMark.Coordination.Notifications;
 /// Исходящая очередь уведомлений: уведомления создаются в транзакции сценария по фактически применённому исходу, push
 /// по ним уходит после фиксации, один раз на сценарий. Вместе с уведомлением ставится страховочное задание повтора
 /// доставки: так уведомление не теряется, если итог первой отправки не записан. Единственный вызывающий правила
-/// уведомлений.
+/// уведомлений. Повтор события с тем же ключом дедупликации — сохранённого раньше или переданного этим же сценарием —
+/// второго уведомления не создаёт.
 /// </summary>
 internal interface INotificationOutbox
 {
@@ -31,9 +32,10 @@ internal interface INotificationOutbox
         CancellationToken ct);
 
     /// <summary>
-    /// Создаёт уведомления владельцам занятий по применённому решению администратора или ответу владельца: вопрос
-    /// администратора (нужен <paramref name="questionId"/>), сообщения об освобождении места. Уведомление связано с
-    /// местом и вопросом через запись истории <paramref name="historyId"/>.
+    /// Создаёт уведомления по применённому решению администратора или ответу владельца: владельцам занятий — вопрос
+    /// администратора (нужен <paramref name="questionId"/>) и сообщения об освобождении места, задавшему вопрос
+    /// администратору — ответ владельца, если он ещё администратор. Уведомление связано с местом и вопросом через
+    /// запись истории <paramref name="historyId"/>.
     /// </summary>
     Task AddForAdminCorrectionAsync(
         ScenarioScope scope,
@@ -57,9 +59,9 @@ internal interface INotificationOutbox
         CancellationToken ct);
 
     /// <summary>
-    /// Создаёт уведомления всем администраторам по применённому исходу офлайн-конфликта: регистрация конфликта или его
-    /// автоматическое разрешение; у решения администратора уведомлений нет. Уведомление связано с местом через запись
-    /// истории <paramref name="historyId"/>.
+    /// Создаёт уведомления администраторам по применённому исходу офлайн-конфликта: регистрация конфликта или его
+    /// автоматическое разрешение — всем, ручное разрешение — всем, кроме разрешившего. Уведомление связано с местом
+    /// через запись истории <paramref name="historyId"/>.
     /// </summary>
     Task AddForConflictAsync(
         ScenarioScope scope,
@@ -91,14 +93,22 @@ internal sealed class NotificationOutbox(
         AddAsync(scope, rules.ForBooking(booking, decision, parking, eventKey), historyId, ct);
 
     /// <inheritdoc />
-    public Task AddForAdminCorrectionAsync(
+    public async Task AddForAdminCorrectionAsync(
         ScenarioScope scope,
         AdminCorrectionDecision decision,
         Guid? questionId,
         string eventKey,
         Guid? historyId,
-        CancellationToken ct) =>
-        AddAsync(scope, rules.ForAdminCorrection(decision, questionId, eventKey), historyId, ct);
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+
+        // Администраторы нужны только ответу владельца: его получает задавший вопрос, если он ещё администратор.
+        IReadOnlySet<Guid> adminIds = decision.AdminReplyRecipientId is null
+            ? new HashSet<Guid>()
+            : await AdminIdsAsync(ct);
+        await AddAsync(scope, rules.ForAdminCorrection(decision, questionId, adminIds, eventKey), historyId, ct);
+    }
 
     /// <inheritdoc />
     public Task AddForNightCheckAsync(
@@ -120,10 +130,12 @@ internal sealed class NotificationOutbox(
     {
         ArgumentNullException.ThrowIfNull(decision);
 
-        var admins = await users.GetByRoleAsync(UserRole.Admin, ct);
-        var adminIds = admins.Select(admin => admin.Id).ToHashSet();
-        await AddAsync(scope, rules.ForConflict(decision, adminIds, eventKey), historyId, ct);
+        await AddAsync(scope, rules.ForConflict(decision, await AdminIdsAsync(ct), eventKey), historyId, ct);
     }
+
+    /// <summary>Действующие администраторы по роли из БД: разжалованных и удалённых среди них нет.</summary>
+    private async Task<IReadOnlySet<Guid>> AdminIdsAsync(CancellationToken ct) =>
+        (await users.GetByRoleAsync(UserRole.Admin, ct)).Select(admin => admin.Id).ToHashSet();
 
     private async Task AddAsync(
         ScenarioScope scope,
@@ -135,7 +147,9 @@ internal sealed class NotificationOutbox(
 
         foreach (var decision in decisions)
         {
-            if (await notifications.ExistsByDedupKeyAsync(decision.RecipientId, decision.DedupKey, ct))
+            // Повтор события в этом же сценарии виден только области сценария, сохранённое раньше — только БД.
+            if (!scope.MarkNotificationKey(decision.RecipientId, decision.DedupKey)
+                || await notifications.ExistsByDedupKeyAsync(decision.RecipientId, decision.DedupKey, ct))
                 continue;
 
             var notification = new Notification(

@@ -17,6 +17,9 @@ public sealed class OfflineActionRulesTests
 {
     private readonly IOfflineActionRules _rules = BusinessLogicServices.Get<IOfflineActionRules>();
 
+    /// <summary>Администратор, который разбирает конфликт.</summary>
+    private static readonly Guid AdminId = Guid.NewGuid();
+
     /// <summary>Сотрудник без действующей брони и занятого места.</summary>
     private static ActorState Idle(params UserTag[] tags) => new(TestUsers.Create(UserRole.Employee, tags), null, null);
 
@@ -276,6 +279,42 @@ public sealed class OfflineActionRulesTests
         Assert.Equal(SpotRuleOutcome.Release, decision.Spot?.Outcome);
     }
 
+    /// <summary>
+    /// Проверяет, что действие, сделанное на устройстве раньше начала текущего занятия места, само не разрешается:
+    /// офлайн-«Освободить», отмеченное до того, как сотрудник занял место, не снимает это более позднее занятие, и
+    /// конфликт остаётся администратору (Р9).
+    /// </summary>
+    [Fact]
+    public void ActionMadeBeforeCurrentOccupancyStaysOpen()
+    {
+        var actor = Idle();
+        var spot = TestSpots.OccupiedByAt(actor.User.Id, TestOffline.DeviceAt.AddMinutes(10));
+        var conflict = TestOffline.Conflict(actor.User.Id, spot.Spot.Id, OccupancyStatus.Release);
+
+        var decision = _rules.Recheck(conflict, actor, spot, openQuestion: null, permitted: true, TestOffline.Today);
+
+        Assert.Equal(OfflineRuleOutcome.KeepOpen, decision.Outcome);
+        Assert.Equal(conflict.ConflictHistoryId, decision.ConflictHistoryId);
+        Assert.Null(decision.Spot);
+    }
+
+    /// <summary>
+    /// Проверяет границу правила Р9: действие, сделанное на устройстве в момент начала занятия, раньше него не
+    /// сделано, поэтому конфликт разрешается сам, как раньше.
+    /// </summary>
+    [Fact]
+    public void ActionMadeAtStartOfCurrentOccupancyResolves()
+    {
+        var actor = Idle();
+        var spot = TestSpots.OccupiedByAt(actor.User.Id, TestOffline.DeviceAt);
+        var conflict = TestOffline.Conflict(actor.User.Id, spot.Spot.Id, OccupancyStatus.Release);
+
+        var decision = _rules.Recheck(conflict, actor, spot, openQuestion: null, permitted: true, TestOffline.Today);
+
+        Assert.Equal(OfflineRuleOutcome.ResolveAutomatically, decision.Outcome);
+        Assert.Equal(SpotRuleOutcome.Release, decision.Spot?.Outcome);
+    }
+
     /// <summary>Проверяет, что конфликт прошлого парковочного дня не оживает, даже если действие стало выполнимым.</summary>
     [Fact]
     public void PreviousDayConflictStaysOpenEvenIfFeasible()
@@ -436,11 +475,12 @@ public sealed class OfflineActionRulesTests
     {
         var conflict = TestOffline.Conflict(Guid.NewGuid(), Guid.NewGuid(), OccupancyStatus.Occupy);
 
-        var decision = _rules.ResolveByAdmin(conflict, correction: null, "Сотрудник уехал");
+        var decision = _rules.ResolveByAdmin(conflict, AdminId, correction: null, "Сотрудник уехал");
 
         Assert.Equal(OfflineRuleOutcome.ResolveByAdmin, decision.Outcome);
         Assert.Equal(conflict.ConflictHistoryId, decision.ConflictHistoryId);
         Assert.Equal("Сотрудник уехал", decision.Reason);
+        Assert.Equal(AdminId, decision.ResolvedBy);
         Assert.Null(decision.CorrectionHistoryId);
         Assert.Null(decision.Spot);
         Assert.Null(decision.FirstSyncResult);
@@ -455,7 +495,7 @@ public sealed class OfflineActionRulesTests
         var conflict = TestOffline.Conflict(Guid.NewGuid(), spotId, OccupancyStatus.Occupy);
         var correction = TestOffline.Correction(spotId);
 
-        var decision = _rules.ResolveByAdmin(conflict, correction, "Место освобождено");
+        var decision = _rules.ResolveByAdmin(conflict, AdminId, correction, "Место освобождено");
 
         Assert.Equal(OfflineRuleOutcome.ResolveByAdmin, decision.Outcome);
         Assert.Equal(correction.CorrectionHistoryId, decision.CorrectionHistoryId);
@@ -469,7 +509,7 @@ public sealed class OfflineActionRulesTests
         var conflict = TestOffline.Conflict(
             Guid.NewGuid(), Guid.NewGuid(), OccupancyStatus.Release, registeredDay: TestOffline.Today.AddDays(-3));
 
-        var decision = _rules.ResolveByAdmin(conflict, correction: null, "Разобрано");
+        var decision = _rules.ResolveByAdmin(conflict, AdminId, correction: null, "Разобрано");
 
         Assert.Equal(OfflineRuleOutcome.ResolveByAdmin, decision.Outcome);
     }
@@ -480,13 +520,14 @@ public sealed class OfflineActionRulesTests
     {
         var conflict = TestOffline.Conflict(Guid.NewGuid(), Guid.NewGuid(), OccupancyStatus.Occupy, isOpen: false);
 
-        var decision = _rules.ResolveByAdmin(conflict, correction: null, "Ещё раз");
+        var decision = _rules.ResolveByAdmin(conflict, AdminId, correction: null, "Ещё раз");
 
         Assert.Equal(OfflineRuleOutcome.Denied, decision.Outcome);
         Assert.Equal(OfflineRuleDenial.AlreadyResolved, decision.Denial);
         Assert.Equal(conflict.ConflictHistoryId, decision.ConflictHistoryId);
         Assert.Null(decision.FirstSyncResult);
         Assert.Null(decision.Reason);
+        Assert.Null(decision.ResolvedBy);
         Assert.Null(decision.CorrectionHistoryId);
     }
 
@@ -499,12 +540,21 @@ public sealed class OfflineActionRulesTests
     {
         var conflict = TestOffline.Conflict(Guid.NewGuid(), Guid.NewGuid(), OccupancyStatus.Occupy);
 
-        var decision = _rules.ResolveByAdmin(conflict, correction: null, reason);
+        var decision = _rules.ResolveByAdmin(conflict, AdminId, correction: null, reason);
 
         Assert.Equal(OfflineRuleOutcome.Denied, decision.Outcome);
         Assert.Equal(OfflineRuleDenial.MissingReason, decision.Denial);
         Assert.Null(decision.FirstSyncResult);
         Assert.Null(decision.Reason);
+    }
+
+    /// <summary>Проверяет, что решение без администратора — несогласованные факты.</summary>
+    [Fact]
+    public void ResolutionWithoutAdminThrows()
+    {
+        var conflict = TestOffline.Conflict(Guid.NewGuid(), Guid.NewGuid(), OccupancyStatus.Occupy);
+
+        Assert.Throws<ArgumentException>(() => _rules.ResolveByAdmin(conflict, Guid.Empty, correction: null, "Причина"));
     }
 
     /// <summary>Проверяет, что исправление другого места или другой парковки — несогласованные факты.</summary>
@@ -515,8 +565,8 @@ public sealed class OfflineActionRulesTests
         var conflict = TestOffline.Conflict(Guid.NewGuid(), spotId, OccupancyStatus.Occupy);
 
         Assert.Throws<ArgumentException>(
-            () => _rules.ResolveByAdmin(conflict, TestOffline.Correction(Guid.NewGuid()), "Причина"));
+            () => _rules.ResolveByAdmin(conflict, AdminId, TestOffline.Correction(Guid.NewGuid()), "Причина"));
         Assert.Throws<ArgumentException>(
-            () => _rules.ResolveByAdmin(conflict, TestOffline.Correction(spotId, Guid.NewGuid()), "Причина"));
+            () => _rules.ResolveByAdmin(conflict, AdminId, TestOffline.Correction(spotId, Guid.NewGuid()), "Причина"));
     }
 }

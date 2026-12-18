@@ -29,7 +29,7 @@ public sealed class ProfileController(
 
     /// <summary>
     /// Меняет пароль: текущий сеанс остаётся, прочие refresh-токены пользователя отзываются. В ответе новый
-    /// access-токен и прежний refresh-токен.
+    /// access-токен с ролью из БД, а не из токена запроса, и прежний refresh-токен.
     /// </summary>
     [HttpPut("password")]
     [EnableRateLimiting(AuthRateLimit.Policy)]
@@ -43,7 +43,7 @@ public sealed class ProfileController(
         responder.Ok(
             await accounts.ChangePasswordAsync(
                 user.UserId, request.CurrentPassword, request.NewPassword, request.RefreshToken, ct),
-            () => sessionTokens.ReissueAccess(user.UserId, user.Role, request.RefreshToken));
+            session => sessionTokens.ReissueAccess(session.UserId, session.Role, request.RefreshToken));
 
     /// <summary>Меняет логин текущего пользователя, подтверждённый текущим паролем.</summary>
     [HttpPut("login")]

@@ -23,6 +23,7 @@ public class UnitOfWork : IUnitOfWork
         // Одна область DI может выполнить несколько транзакций подряд; отслеживание сбрасывается, чтобы чтения новой
         // транзакции видели текущее состояние БД, а не сущности, прочитанные раньше.
         _parkMarkDbContext.ChangeTracker.Clear();
+        _parkMarkDbContext.SpotTagLinks.Reset();
         _transaction = await _parkMarkDbContext.Database.BeginTransactionAsync(cancellationToken);
     }
 
@@ -34,6 +35,7 @@ public class UnitOfWork : IUnitOfWork
         
         try
         {
+            _parkMarkDbContext.SpotTagLinks.StageChanges();
             await _parkMarkDbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
@@ -47,6 +49,7 @@ public class UnitOfWork : IUnitOfWork
         finally
         {
             _transaction = null;
+            _parkMarkDbContext.SpotTagLinks.Reset();
             if (!committed)
                 _parkMarkDbContext.ChangeTracker.Clear();
             await transaction.DisposeAsync();
@@ -67,6 +70,7 @@ public class UnitOfWork : IUnitOfWork
         {
             _transaction = null;
             _parkMarkDbContext.ChangeTracker.Clear();
+            _parkMarkDbContext.SpotTagLinks.Reset();
             await transaction.DisposeAsync();
         }
     }

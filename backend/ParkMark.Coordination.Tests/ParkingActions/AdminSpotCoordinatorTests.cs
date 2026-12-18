@@ -63,7 +63,7 @@ public sealed partial class AdminSpotCoordinatorTests(PostgresDatabase database)
 
     /// <summary>
     /// Проверяет, что занятое место закрывается без освобождения: занятие и его владелец остаются, владелец не
-    /// уведомлён, затронутым в истории указан он.
+    /// уведомлён — и в ответе тоже, затронутым в истории указан он.
     /// </summary>
     [Fact]
     public async Task ClosingOccupiedSpotKeepsOccupancy()
@@ -80,6 +80,7 @@ public sealed partial class AdminSpotCoordinatorTests(PostgresDatabase database)
         Assert.Equal(SpotStatus.Occupied, result.Data!.Spot.Status);
         Assert.False(result.Data.Spot.IsActive);
         Assert.Equal(occupant.Id, result.Data.Spot.Occupant?.UserId);
+        Assert.False(result.Data.OwnerNotified);
         var seen = await _host.GetSpotAsync(occupant.Id, spotId);
         Assert.True(seen.IsMine);
         Assert.False(seen.IsActive);
@@ -192,7 +193,8 @@ public sealed partial class AdminSpotCoordinatorTests(PostgresDatabase database)
 
     /// <summary>
     /// Проверяет освобождение без вопроса: занятие снято сразу, владелец получает уведомление «Место освобождено» с
-    /// причиной и ссылкой на место, push уходит; в истории затронут прежний владелец.
+    /// причиной и ссылкой на место, push уходит, и ответ говорит, что владелец уведомлён (ВР13); в истории затронут
+    /// прежний владелец.
     /// </summary>
     [Fact]
     public async Task ReleasingWithoutAskingFreesSpotAndNotifiesOwner()
@@ -209,7 +211,7 @@ public sealed partial class AdminSpotCoordinatorTests(PostgresDatabase database)
         Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
         Assert.Equal(SpotStatus.Free, result.Data!.Spot.Status);
         Assert.Null(result.Data.Spot.Occupant);
-        Assert.False(result.Data.OwnerNotified);
+        Assert.True(result.Data.OwnerNotified);
         Assert.False((await _host.GetSpotAsync(occupant.Id, spotId)).IsMine);
         var notification = await _host.SingleNotificationOfAsync(occupant.Id);
         Assert.Equal(NotificationType.SpotReleased, notification.Type);

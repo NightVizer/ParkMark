@@ -13,7 +13,8 @@ public interface ISessionCoordinator
 
     /// <summary>
     /// Обменивает действующий refresh-токен на <paramref name="newRefreshToken"/> и возвращает пользователя с ролью
-    /// из БД. Предъявление уже заменённого токена — признак кражи: отзываются все токены пользователя.
+    /// из БД. Предъявление токена, заменённого раньше окна терпимости (<c>Coordination:RefreshTokenReuseGrace</c>,
+    /// по умолчанию 30 секунд), — признак кражи: отзываются все токены пользователя. Повтор внутри окна просто отклоняется.
     /// </summary>
     Task<ScenarioResult<SessionUserView>> RotateRefreshTokenAsync(
         string refreshToken,
@@ -24,10 +25,14 @@ public interface ISessionCoordinator
     Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct);
 
     /// <summary>
-    /// Завершает сеанс: отзывает свой refresh-токен и, если передан <paramref name="pushEndpoint"/>, push-подписку
-    /// этого устройства. Чужие или неизвестные токен и подписка пропускаются.
+    /// Завершает сеанс: отзывает refresh-токен и, если передан <paramref name="pushEndpoint"/>, push-подписку этого
+    /// устройства. <paramref name="userId"/> — вошедший пользователь, если access-токен действует, иначе
+    /// <see langword="null"/>. Без вошедшего пользователя сеанс определяется по действующему refresh-токену; уже
+    /// отозванный или заменённый токен ничего не отзывает. С вошедшим пользователем отзываются его токен и его
+    /// подписка; чужой токен — ничего не отзывается, неизвестный — отзывается только подписка. Чужая подписка
+    /// пропускается.
     /// </summary>
-    Task LogoutAsync(Guid userId, string refreshToken, string? pushEndpoint, CancellationToken ct);
+    Task LogoutAsync(Guid? userId, string refreshToken, string? pushEndpoint, CancellationToken ct);
 
     /// <summary>Возвращает текущую роль пользователя или <see langword="null"/>, если пользователя нет.</summary>
     Task<UserRole?> GetCurrentRoleAsync(Guid userId, CancellationToken ct);

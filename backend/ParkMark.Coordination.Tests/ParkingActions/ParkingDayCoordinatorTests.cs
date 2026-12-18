@@ -246,14 +246,235 @@ public sealed class ParkingDayCoordinatorTests(PostgresDatabase database) : IAsy
         Assert.Equal(new DueRunReport(0, 0, 0), second);
         Assert.Equal(new DueRunReport(0, 0, 1), afterDelay);
         Assert.Equal(SpotStatus.Questioned, (await _host.GetSpotAsync(user.Id, spotId)).Status);
-        var failures = _host.Log.Entries
-            .Where(e => Equals(e.Properties.GetValueOrDefault("EventCode"), "parking-day.midnight-failed"))
-            .ToArray();
+        var failures = WithCode(_host, "parking-day.midnight-failed");
         Assert.Equal(2, failures.Length);
         Assert.All(failures, entry =>
         {
             Assert.Equal(LogLevel.Error, entry.Level);
             Assert.NotNull(entry.Properties.GetValueOrDefault("JobId"));
         });
+    }
+
+    /// <summary>
+    /// Проверяет, что каждое место проверяется в своей транзакции (Р1 п.2): испорченное место — занято без момента
+    /// занятия — пишется в журнал событием <c>parking-day.midnight-spot-failed</c> с причиной и не откатывает
+    /// остальные. Полночь с упавшим местом не считается выполненной (ВР17): задание остаётся ожидающим.
+    /// </summary>
+    [Fact]
+    public async Task BrokenSpotIsLoggedWithReasonAndOtherSpotsAreStillAsked()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var brokenOwner = await _host.RegisterAsync("EMP002");
+        var spotId = await _host.AddSpotAsync();
+        var brokenSpotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(user.Id, spotId);
+        await _host.OccupyAsync(brokenOwner.Id, brokenSpotId);
+        await BreakOccupancyAsync(brokenSpotId);
+        await _host.ProcessDueMidnightsAsync();
+        _host.SetTime(FirstMidnight);
+
+        var report = await _host.ProcessDueMidnightsAsync();
+
+        Assert.Equal(new DueRunReport(0, 0, 1), report);
+        Assert.Equal(SpotStatus.Questioned, (await _host.GetSpotAsync(user.Id, spotId)).Status);
+        Assert.Single(await _host.GetNightHistoryAsync(spotId));
+        Assert.Single(await _host.NotificationsOfAsync(user.Id));
+        Assert.Empty(await _host.GetNightHistoryAsync(brokenSpotId));
+        Assert.Empty(await _host.NotificationsOfAsync(brokenOwner.Id));
+        Assert.Single(WithCode(_host, "parking-day.midnight-failed"));
+        var failure = Assert.Single(WithCode(_host, "parking-day.midnight-spot-failed"));
+        Assert.Equal(LogLevel.Error, failure.Level);
+        Assert.Equal(brokenSpotId, failure.Properties.GetValueOrDefault("SpotId"));
+        Assert.NotNull(failure.Properties.GetValueOrDefault("JobId"));
+        Assert.Equal(typeof(InvalidOperationException).FullName, failure.Properties.GetValueOrDefault("ExceptionType"));
+        Assert.Contains("не занято", Assert.IsType<string>(failure.Properties.GetValueOrDefault("ExceptionMessage")));
+    }
+
+    /// <summary>
+    /// Проверяет, что место, упавшее из-за временного сбоя, получает ночной вопрос в тот же день (ВР17): повтор того же
+    /// задания полуночи спрашивает его, а места, уже спрошенные, второй раз не спрашивает.
+    /// </summary>
+    [Fact]
+    public async Task TransientSpotFailureIsRetriedTheSameDay()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var brokenOwner = await _host.RegisterAsync("EMP002");
+        var spotId = await _host.AddSpotAsync();
+        var brokenSpotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(user.Id, spotId);
+        await _host.OccupyAsync(brokenOwner.Id, brokenSpotId);
+        await BreakOccupancyAsync(brokenSpotId);
+        await _host.ProcessDueMidnightsAsync();
+        _host.SetTime(FirstMidnight);
+        var failed = await _host.ProcessDueMidnightsAsync();
+        await _host.ExecuteSqlAsync(
+            "UPDATE parking_spot SET occupied_at = @at WHERE id = @id",
+            ("at", CoordinationTestHost.StartTime),
+            ("id", brokenSpotId));
+        _host.SetTime(FirstMidnight.AddMinutes(1));
+
+        var retried = await _host.ProcessDueMidnightsAsync();
+        var again = await _host.ProcessDueMidnightsAsync();
+
+        Assert.Equal(new DueRunReport(0, 0, 1), failed);
+        Assert.Equal(new DueRunReport(1, 0, 0), retried);
+        Assert.Equal(new DueRunReport(0, 0, 0), again);
+        Assert.Equal(SpotStatus.Questioned, (await _host.GetSpotAsync(brokenOwner.Id, brokenSpotId)).Status);
+        Assert.Single(await _host.GetNightHistoryAsync(brokenSpotId));
+        Assert.Single(await _host.NotificationsOfAsync(brokenOwner.Id));
+        Assert.Single(await _host.GetNightHistoryAsync(spotId));
+        Assert.Single(await _host.NotificationsOfAsync(user.Id));
+    }
+
+    /// <summary>
+    /// Проверяет, что навсегда испорченное место не копит задания полуночи (ВР17): повтор того же задания не спрашивает
+    /// второй раз места, уже спрошенные; в следующую полночь прошлое задание выполняется вместе с новым и помечается
+    /// обработанным, а повторяется только задание последней полуночи.
+    /// </summary>
+    [Fact]
+    public async Task PermanentlyBrokenSpotLeavesOnlyLatestMidnightRetrying()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        var brokenOwner = await _host.RegisterAsync("EMP002");
+        var spotId = await _host.AddSpotAsync();
+        var brokenSpotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(user.Id, spotId);
+        await _host.OccupyAsync(brokenOwner.Id, brokenSpotId);
+        await BreakOccupancyAsync(brokenSpotId);
+        await _host.ProcessDueMidnightsAsync();
+        _host.SetTime(FirstMidnight);
+        await _host.ProcessDueMidnightsAsync();
+        _host.SetTime(FirstMidnight.AddMinutes(1));
+
+        var repeated = await _host.ProcessDueMidnightsAsync();
+        var historyAfterRepeat = (await _host.GetNightHistoryAsync(spotId)).Count;
+        _host.SetTime(SecondMidnight);
+        var next = await _host.ProcessDueMidnightsAsync();
+
+        Assert.Equal(new DueRunReport(0, 0, 1), repeated);
+        Assert.Equal(1, historyAfterRepeat);
+        Assert.Equal(new DueRunReport(1, 0, 1), next);
+        Assert.Equal(2, (await _host.GetNightHistoryAsync(spotId)).Count);
+        Assert.Equal(2, (await _host.NotificationsOfAsync(user.Id)).Count);
+        Assert.Equal(4, WithCode(_host, "parking-day.midnight-spot-failed").Length);
+        Assert.Equal(
+            [SecondMidnight, SecondMidnight.AddDays(1)],
+            (await PendingMidnightsAsync(_host)).Select(trigger => trigger.RunAt).Order());
+    }
+
+    /// <summary>
+    /// Проверяет, что задание полуночи парковки MVP, которое падает при каждом запуске (сбой чтения задания), не
+    /// останавливает ночную проверку: следующая полночь всё равно запланирована и выполняется, а упавшее задание
+    /// остаётся ожидающим и журналируется.
+    /// </summary>
+    [Fact]
+    public async Task MidnightThatKeepsFailingDoesNotStopNextMidnight()
+    {
+        FailingSchedulerReads.BrokenTriggers broken = null!;
+        await using var host = await CoordinationTestHost.StartAsync(
+            database, services => broken = FailingSchedulerReads.Install(services));
+        var user = await host.RegisterAsync("EMP001");
+        var spotId = await host.AddSpotAsync();
+        await host.ProcessDueMidnightsAsync();
+        broken.Add(Assert.Single(await PendingMidnightsAsync(host)).Id);
+        host.SetTime(FirstMidnight);
+        await host.OccupyAsync(user.Id, spotId);
+
+        var failed = await host.ProcessDueMidnightsAsync();
+        host.SetTime(SecondMidnight);
+        var next = await host.ProcessDueMidnightsAsync();
+
+        Assert.Equal(new DueRunReport(0, 0, 1), failed);
+        Assert.Equal(new DueRunReport(1, 0, 1), next);
+        Assert.Equal(SpotStatus.Questioned, (await host.GetSpotAsync(user.Id, spotId)).Status);
+        Assert.Single(await host.GetNightHistoryAsync(spotId));
+        Assert.Equal(2, WithCode(host, "parking-day.midnight-failed").Length);
+        var pending = await PendingMidnightsAsync(host);
+        Assert.Equal(
+            [FirstMidnight, SecondMidnight.AddDays(1)],
+            pending.Select(trigger => trigger.RunAt).Order());
+    }
+
+    /// <summary>
+    /// Проверяет, что сбой планирования полуночи (парковки MVP из настройки нет в базе) пишется своим событием
+    /// <c>parking-day.midnight-schedule-failed</c>, а не выходит исключением, и наступившие задания пачки всё равно
+    /// обрабатываются: каждое падает и журналируется само.
+    /// </summary>
+    [Fact]
+    public async Task SchedulingFailureIsLoggedAndDueMidnightsStillRun()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(
+            database,
+            settings: new Dictionary<string, string?> { ["Coordination:ParkingId"] = Guid.NewGuid().ToString() });
+        await host.AddMidnightTriggerAsync(FirstMidnight);
+        host.SetTime(FirstMidnight);
+
+        var report = await host.ProcessDueMidnightsAsync();
+
+        Assert.Equal(new DueRunReport(0, 0, 1), report);
+        var scheduling = Assert.Single(WithCode(host, "parking-day.midnight-schedule-failed"));
+        Assert.Equal(LogLevel.Error, scheduling.Level);
+        Assert.Equal(
+            typeof(InvalidOperationException).FullName, scheduling.Properties.GetValueOrDefault("ExceptionType"));
+        Assert.Contains(
+            "Coordination:ParkingId",
+            Assert.IsType<string>(scheduling.Properties.GetValueOrDefault("ExceptionMessage")));
+        Assert.Single(WithCode(host, "parking-day.midnight-failed"));
+    }
+
+    /// <summary>
+    /// Проверяет, что место, которое нельзя прочитать (статус, которого нет в модели), не останавливает ночную проверку
+    /// (ВР17 п.2): полночь ставится и выполняется, остальные места получают ночной вопрос, ничего не падает. Такое место
+    /// ломает чтение всей парковки, поэтому ночная проверка читает только парковку без мест и каждое место отдельно.
+    /// </summary>
+    [Fact]
+    public async Task UnreadableSpotDoesNotStopNightCheck()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.AddPushSubscriptionAsync(user.Id);
+        var spotId = await _host.AddSpotAsync();
+        var unreadableSpotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(user.Id, spotId);
+        var unknownStatusId = Guid.NewGuid();
+        await _host.ExecuteSqlAsync(
+            "INSERT INTO spot_state_status (id, name) VALUES (@id, 'Неизвестный')", ("id", unknownStatusId));
+        await _host.ExecuteSqlAsync(
+            "UPDATE parking_spot SET spot_state_status = @status WHERE id = @id",
+            ("status", unknownStatusId),
+            ("id", unreadableSpotId));
+
+        var beforeMidnight = await _host.ProcessDueMidnightsAsync();
+        _host.SetTime(FirstMidnight);
+        var atMidnight = await _host.ProcessDueMidnightsAsync();
+
+        Assert.Equal(new DueRunReport(0, 0, 0), beforeMidnight);
+        Assert.Equal(new DueRunReport(1, 0, 0), atMidnight);
+        await using (var scope = _host.CreateScope())
+        {
+            var parkings = scope.ServiceProvider.GetRequiredService<IParkingRepository>();
+            Assert.Equal(SpotStatus.Questioned, (await parkings.GetParkingSpotByIdAsync(spotId))!.Status);
+        }
+
+        Assert.Single(await _host.GetNightHistoryAsync(spotId));
+        // Список уведомлений читает всю парковку ради ссылок на места, поэтому вопрос проверяется по доставленному push.
+        Assert.Equal(NotificationType.NightConfirmationRequested, Assert.Single(_host.PushesTo(user.Id)).Message.Type);
+        Assert.Empty(WithCode(_host, "parking-day.midnight-schedule-failed"));
+        Assert.Empty(WithCode(_host, "parking-day.midnight-failed"));
+        Assert.Empty(WithCode(_host, "parking-day.midnight-spot-failed"));
+    }
+
+    /// <summary>Портит занятие места мимо модели: место занято, но момента занятия нет.</summary>
+    private Task BreakOccupancyAsync(Guid spotId) =>
+        _host.ExecuteSqlAsync("UPDATE parking_spot SET occupied_at = NULL WHERE id = @id", ("id", spotId));
+
+    private static RecordedLogEntry[] WithCode(CoordinationTestHost host, string code) =>
+        host.Log.Entries.Where(e => Equals(e.Properties.GetValueOrDefault("EventCode"), code)).ToArray();
+
+    private static async Task<IReadOnlyList<ScheduledTrigger>> PendingMidnightsAsync(CoordinationTestHost host)
+    {
+        await using var scope = host.CreateScope();
+        var triggers = await scope.ServiceProvider.GetRequiredService<ISchedulerRepository>()
+            .GetByJobTypeAsync(SchedulerJobType.ParkingMidnight);
+        return triggers.Where(trigger => trigger.Status == SchedulerStatus.Pending).ToArray();
     }
 }

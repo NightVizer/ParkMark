@@ -95,6 +95,28 @@ public static class TestHistoryActions
     }
 
     /// <summary>
+    /// Кладёт запись о действии администратора над местом парковки MVP без вида действия — как у записей, сделанных до
+    /// появления вида действия в истории, — через публичный репозиторий. Возвращает запись.
+    /// </summary>
+    public static async Task<Guid> AddAdminRecordWithoutKindAsync(
+        this CoordinationTestHost host,
+        Guid spotId,
+        DateTimeOffset at,
+        SpotStatus previous,
+        SpotStatus next)
+    {
+        var historyId = Guid.NewGuid();
+        await host.SeedAsync(services => services.GetRequiredService<IHistoryRepository>().AddAsync(new HistoryEntry(
+            historyId,
+            host.ParkingId,
+            HistoryActionType.AdminCorrection,
+            HistoryStatus.Succeeded,
+            at,
+            adminDetails: new AdminActionHistoryDetails(historyId, spotId, previous, next))));
+        return historyId;
+    }
+
+    /// <summary>
     /// Кладёт <paramref name="count"/> записей о действиях администратора над местом одной транзакцией через публичный
     /// репозиторий, по секунде друг от друга начиная с текущего времени теста: столько записей сценариями долго
     /// создавать, а проверяется только размер страницы. Возвращает записи в порядке времени.

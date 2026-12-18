@@ -62,7 +62,7 @@ public sealed class TraceIdTests(PostgresDatabase database) : IAsyncLifetime
 
         using var response = await client.SendAsync(request);
 
-        var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.NotFound, "employee_not_found");
+        var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "employee_not_found");
         Assert.Equal(IncomingTraceId, problem.TraceId);
     }
 
@@ -99,6 +99,6 @@ public sealed class TraceIdTests(PostgresDatabase database) : IAsyncLifetime
         var entry = await App.Log.WaitForAsync(e =>
             e.Property("EventCode") == "api.request" && e.Property("TraceId") == IncomingTraceId);
         Assert.Equal("POST /api/v1/auth/identify", entry.Property("Operation"));
-        Assert.Equal("404", entry.Property("Status"));
+        Assert.Equal("400", entry.Property("Status"));
     }
 }

@@ -29,10 +29,11 @@ internal sealed class NotificationRules(
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<NotificationDecision> ForAdminCorrection(AdminCorrectionDecision change, Guid? questionId, string eventKey)
+    public IReadOnlyList<NotificationDecision> ForAdminCorrection(
+        AdminCorrectionDecision change, Guid? questionId, IReadOnlySet<Guid> adminIds, string eventKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(eventKey);
-        return occupancyRules.BuildAdmin(change, questionId, eventKey);
+        return occupancyRules.BuildAdmin(change, questionId, adminIds, eventKey);
     }
 
     /// <inheritdoc />

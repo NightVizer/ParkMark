@@ -16,14 +16,21 @@ public class AdminActionHistoryDetails
 
     public string? Reason { get; private set; }
 
-    /// <summary>Создаёт детали истории административного действия со статусами места до и после него.</summary>
+    /// <summary>
+    /// Вид действия администратора над местом. У записей, сделанных до появления вида действия, —
+    /// <see langword="null"/>.
+    /// </summary>
+    public AdminActionKind? ActionKind { get; private set; }
+
+    /// <summary>Создаёт детали истории административного действия со статусами места до и после него и видом действия.</summary>
     public AdminActionHistoryDetails(
         Guid historyId,
         Guid spotId,
         SpotStatus previousSpotStatus,
         SpotStatus newSpotStatus,
         Guid? affectedUserId = null,
-        string? reason = null)
+        string? reason = null,
+        AdminActionKind? actionKind = null)
     {
         if (historyId == Guid.Empty)
             throw new ArgumentException("Нужен идентификатор записи истории.", nameof(historyId));
@@ -35,6 +42,8 @@ public class AdminActionHistoryDetails
             throw new ArgumentOutOfRangeException(nameof(previousSpotStatus));
         if (!Enum.IsDefined(newSpotStatus))
             throw new ArgumentOutOfRangeException(nameof(newSpotStatus));
+        if (actionKind is { } kind && !Enum.IsDefined(kind))
+            throw new ArgumentOutOfRangeException(nameof(actionKind));
 
         HistoryId = historyId;
         DetailKind = HistoryDetailKind.AdminAction;
@@ -43,6 +52,7 @@ public class AdminActionHistoryDetails
         NewSpotStatus = newSpotStatus;
         AffectedUserId = affectedUserId;
         Reason = reason;
+        ActionKind = actionKind;
     }
 
     /// <summary>Проверяет, относятся ли детали к записи истории с указанным идентификатором.</summary>

@@ -13,7 +13,10 @@ namespace ParkMark.BusinessLogic.Bookings;
 /// полуночи); продление — один раз, на <c>min(ответ + 1 ч, полночь)</c>. Границы правые открытые. В полночь парковки
 /// ожидающая бронь истекает. <c>dueAt</c> — актуальный срок текущей стадии ожидания: срок первого часа, конец окна
 /// ответа или срок продления. Перед командой (прибытие, продление, отмена) на том же снимке сначала применяется переход
-/// по сроку: если бронь к этому моменту истекла, решение — <see cref="BookingRuleOutcome.Expire"/>.
+/// по сроку: если бронь к этому моменту истекла, решение — <see cref="BookingRuleOutcome.Expire"/>; наступившее
+/// предложение продления считается сделанным, поэтому продление в окне ответа проходит, даже если обработчик срока
+/// предложение ещё не сохранил (окно ответа отсчитывается от срока первого часа). Такое предложение решение команды
+/// отмечает <see cref="BookingDecision.SavesDueOffer"/>.
 /// Если отмена или истечение сняли скрытое закрепление, координация перераспределяет брони с поводом
 /// <c>HoldReleased</c>.
 /// </remarks>
@@ -33,7 +36,9 @@ public interface IBookingRules
     /// </summary>
     BookingDecision Arrive(User user, Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now);
 
-    /// <summary>Продлевает бронь, которой предложено продление, пока окно ответа открыто.</summary>
+    /// <summary>
+    /// Продлевает бронь, которой предложено продление, пока окно ответа открыто.
+    /// </summary>
     BookingDecision Extend(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now);
 
     /// <summary>
@@ -48,4 +53,11 @@ public interface IBookingRules
     /// «без изменений».
     /// </summary>
     BookingDecision OnDeadline(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now);
+
+    /// <summary>
+    /// Пришло время напоминания о сроке <paramref name="dueAt"/> (текущий срок стадии): ждущей брони (не предложено
+    /// продление, не приехал, не окончилась) напоминает, если до срока не больше 15 минут и он ещё не наступил, и
+    /// говорит, предложат ли в срок продление. Иначе — «без изменений». Бронь не меняется.
+    /// </summary>
+    BookingDecision OnReminder(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now);
 }

@@ -59,7 +59,7 @@ public sealed class InputTestApplication : WebApplicationFactory<Program>
     /// <summary>
     /// Поднимает приложение на новой чистой базе с парковкой MVP. <paramref name="configure"/> подменяет службы
     /// приложения после его собственных регистраций. <paramref name="floors"/> — этажи парковки с местами, которые
-    /// сохраняются вместе с ней: только так сохраняются метки мест (см. <see cref="AddFloorAsync"/>).
+    /// сохраняются вместе с ней.
     /// <paramref name="settings"/> — настройки приложения поверх общих тестовых, например включённый «Запуск по времени».
     /// </summary>
     public static async Task<InputTestApplication> StartAsync(
@@ -105,17 +105,9 @@ public sealed class InputTestApplication : WebApplicationFactory<Program>
             throw new InvalidOperationException("Не удалось сохранить данные теста.");
     }
 
-    /// <summary>
-    /// Добавляет на уже сохранённую парковку MVP этаж с местами без меток и возвращает ID этажа. Метки мест доступ к
-    /// БД сохраняет только при создании парковки, поэтому места с метками передаются в <see cref="StartAsync"/>.
-    /// </summary>
+    /// <summary>Добавляет на уже сохранённую парковку MVP этаж с местами и их метками и возвращает ID этажа.</summary>
     public async Task<Guid> AddFloorAsync(string number, params ParkingSpot[] spots)
     {
-        if (spots.Any(spot => spot.SpotTags.Count > 0))
-            throw new ArgumentException(
-                "Метки мест, добавленных после создания парковки, не сохраняются: передайте этаж в StartAsync.",
-                nameof(spots));
-
         var floor = new Floor(ParkingId, number, spots);
         await SeedAsync(async services =>
         {

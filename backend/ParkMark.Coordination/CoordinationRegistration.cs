@@ -17,7 +17,8 @@ namespace ParkMark.Coordination;
 public static class CoordinationRegistration
 {
     /// <summary>
-    /// Регистрирует настройки из секции «Coordination», координаторы и их общие службы; повторный вызов не дублирует
+    /// Регистрирует настройки из секции «Coordination» (неверное окно терпимости refresh-токена не даёт приложению
+    /// стартовать), координаторы и их общие службы; повторный вызов не дублирует
     /// регистрации. Требует уже зарегистрированных бизнес-логики, доступа к БД, журнала Utility, сигнала карты
     /// (<c>IMapUpdatePublisher</c>), отправки push (<c>IWebPushSender</c>) и <see cref="TimeProvider"/>.
     /// </summary>
@@ -32,6 +33,12 @@ public static class CoordinationRegistration
             new ConfigureFromConfigurationOptions<CoordinationOptions>(section)));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<CoordinationOptions>>(
             new ConfigurationChangeTokenSource<CoordinationOptions>(section)));
+        // ValidateOnStart при каждом вызове добавляет регистрацию: проверка ставится один раз, вместе с проверяющим.
+        if (!services.Any(descriptor => descriptor.ImplementationType == typeof(CoordinationOptionsValidator)))
+        {
+            services.AddSingleton<IValidateOptions<CoordinationOptions>, CoordinationOptionsValidator>();
+            services.AddOptions<CoordinationOptions>().ValidateOnStart();
+        }
         services.TryAddScoped<ScenarioRunner>();
         services.TryAddScoped<ParkingSnapshotReader>();
         services.TryAddScoped<DueTriggerBatch>();

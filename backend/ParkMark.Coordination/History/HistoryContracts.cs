@@ -66,7 +66,17 @@ public sealed record HistoryDetailsView(
     bool Anonymized);
 
 /// <summary>Окно отчёта [From, To) и интервал отчёта в минутах (по умолчанию 60; для отчёта по запросам не нужен).</summary>
-public sealed record AnalyticsRange(DateTimeOffset From, DateTimeOffset To, int? BucketMinutes = null);
+public sealed record AnalyticsRange(DateTimeOffset From, DateTimeOffset To, int? BucketMinutes = null)
+{
+    /// <summary>
+    /// Наибольшее число интервалов в окне отчёта о загрузке. Больше — <c>validation_failed</c> с полем
+    /// <see cref="BucketField"/> до чтения истории: срезы строятся в памяти на каждый интервал и этаж.
+    /// </summary>
+    public const int MaxBuckets = 10_000;
+
+    /// <summary>Параметр запроса с интервалом отчёта — имя в контракте.</summary>
+    public const string BucketField = "bucketMinutes";
+}
 
 /// <summary>Отчёт о загрузке по этажам.</summary>
 public sealed record OccupancyAnalyticsView(IReadOnlyList<FloorLoadView> Floors);

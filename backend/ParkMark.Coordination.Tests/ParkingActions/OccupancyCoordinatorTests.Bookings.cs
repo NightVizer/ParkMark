@@ -14,6 +14,9 @@ public sealed partial class OccupancyCoordinatorTests
     /// <summary>Срок первого часа брони, созданной в начале теста.</summary>
     private static readonly DateTimeOffset FirstDeadline = Start.AddHours(1);
 
+    /// <summary>Конец окна ответа брони, созданной в начале теста: срок первого часа плюс 10 минут.</summary>
+    private static readonly DateTimeOffset ReplyWindowEnd = FirstDeadline.AddMinutes(10);
+
     /// <summary>
     /// Проверяет, что «Занял» при своей брони отменяет её без уведомления: в истории BookingCancelled от имени
     /// сотрудника, срок отменённой брони уже ничего не обрабатывает, место занято им.

@@ -17,7 +17,8 @@ public interface IConflictAdminCoordinator
     /// <summary>
     /// Закрывает открытый конфликт решением администратора, без исправления места или с ним. Исправление пишется
     /// отдельной записью истории, решение ссылается на неё; «Назначить» отдаёт место автору конфликта; исправление не
-    /// разрешает этот же конфликт автоматически. Пустая причина — <see cref="CoordinationErrorCodes.ValidationFailed"/>;
+    /// разрешает этот же конфликт автоматически. Остальные администраторы получают уведомление «Офлайн-конфликт
+    /// разрешён», разрешивший — нет. Пустая причина — <see cref="CoordinationErrorCodes.ValidationFailed"/>;
     /// конфликта нет — <see cref="CoordinationErrorCodes.ConflictNotFound"/>; уже разрешён —
     /// <see cref="CoordinationErrorCodes.ConflictAlreadyResolved"/>; исправление недопустимо —
     /// <see cref="CoordinationErrorCodes.TransitionNotAllowed"/> или <see cref="CoordinationErrorCodes.SpotNotAllowed"/>.

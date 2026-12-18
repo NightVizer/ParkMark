@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
 using ParkMark.Coordination;
+using Microsoft.AspNetCore.Mvc;
 using ParkMark.Coordination.Accounts;
+using ParkMark.Input.Api.OpenApi;
+using ParkMark.Input.Api.Results;
 using ParkMark.Input.Tests.Infrastructure;
 
 namespace ParkMark.Input.Tests.Http;
@@ -10,19 +13,22 @@ namespace ParkMark.Input.Tests.Http;
 /// <summary>Каталог «код → HTTP-статус»: каждый код отказа координации доходит до клиента со своим статусом.</summary>
 public sealed class ErrorCatalogTests(ContractApplication application) : IClassFixture<ContractApplication>
 {
-    /// <summary>Ожидаемый статус каждого кода отказа координации, как его обещает контракт.</summary>
+    /// <summary>
+    /// Ожидаемый статус каждого кода отказа координации, как его обещает контракт. <c>404</c> — только объект, ID
+    /// которого стоит в пути запроса; не найденное значение из тела или query — <c>400</c>.
+    /// </summary>
     public static TheoryData<string, HttpStatusCode> CoordinationCodes { get; } = new()
     {
         { CoordinationErrorCodes.ValidationFailed, HttpStatusCode.BadRequest },
         { CoordinationErrorCodes.WrongCurrentPassword, HttpStatusCode.BadRequest },
+        { CoordinationErrorCodes.EmployeeNotFound, HttpStatusCode.BadRequest },
+        { CoordinationErrorCodes.UserNotFound, HttpStatusCode.BadRequest },
         { CoordinationErrorCodes.Unauthenticated, HttpStatusCode.Unauthorized },
         { CoordinationErrorCodes.InvalidCredentials, HttpStatusCode.Unauthorized },
         { CoordinationErrorCodes.InvalidRefreshToken, HttpStatusCode.Unauthorized },
         { CoordinationErrorCodes.Forbidden, HttpStatusCode.Forbidden },
-        { CoordinationErrorCodes.EmployeeNotFound, HttpStatusCode.NotFound },
         { CoordinationErrorCodes.BookingNotFound, HttpStatusCode.NotFound },
         { CoordinationErrorCodes.SpotNotFound, HttpStatusCode.NotFound },
-        { CoordinationErrorCodes.UserNotFound, HttpStatusCode.NotFound },
         { CoordinationErrorCodes.ConflictNotFound, HttpStatusCode.NotFound },
         { CoordinationErrorCodes.NotificationNotFound, HttpStatusCode.NotFound },
         { CoordinationErrorCodes.HistoryNotFound, HttpStatusCode.NotFound },
@@ -58,6 +64,29 @@ public sealed class ErrorCatalogTests(ContractApplication application) : IClassF
 
         Assert.Equal(declared, covered);
     }
+
+    /// <summary>
+    /// Статическая проверка: каждый код, объявленный у операции в <c>[ApiErrors]</c>, есть в каталоге и объявлен под тем
+    /// статусом, который каталог отдаёт на самом деле. Документ OpenAPI не расходится с ответами.
+    /// </summary>
+    [Fact]
+    public void DeclaredOperationErrorsMatchTheCatalog()
+    {
+        var mismatches = DeclaredErrors()
+            .Where(declared => !ApiErrorCatalog.TryGet(declared.Code, out var entry) || entry.Status != declared.Status)
+            .Select(declared => $"{declared.Operation}: {declared.Status} {declared.Code}")
+            .ToArray();
+
+        Assert.Empty(mismatches);
+    }
+
+    private static IEnumerable<(string Operation, int Status, string Code)> DeclaredErrors() =>
+        typeof(ApiErrorCatalog).Assembly.GetTypes()
+            .Where(type => typeof(ControllerBase).IsAssignableFrom(type))
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .SelectMany(method => method.GetCustomAttributes<ApiErrorsAttribute>()
+                .SelectMany(errors => errors.Codes.Select(code =>
+                    ($"{method.DeclaringType!.Name}.{method.Name}", errors.StatusCode, code))));
 
     /// <summary>Отказ сценария с кодом приходит клиенту ApiProblem со статусом из каталога и тем же кодом.</summary>
     [Theory]

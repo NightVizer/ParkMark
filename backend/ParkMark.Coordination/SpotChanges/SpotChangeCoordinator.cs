@@ -26,9 +26,10 @@ internal interface ISpotChangeCoordinator
     /// <summary>
     /// Применяет решение правил о «Занял» или «Освободить» по сохранённой отметке <paramref name="occupancyEvent"/>:
     /// меняет место, пишет историю SpotOccupied или SpotReleased и регистрирует сигнал карты. Последствия для броней
-    /// по порядку: освобождение завершает назначенную бронь места; «Занял» отменяет свою бронь сотрудника; брони
-    /// перераспределяются (отмена «Мест нет» при вместимости 0, замена вытесненного закрепления, а при освобождении —
-    /// продвижение очереди); снятые отменой закрепления получает очередь.
+    /// по порядку: освобождение завершает назначенную бронь места; «Занял» отменяет свою бронь сотрудника; наступившие
+    /// сроки ожидающих броней применяются (истечение, предложение продления); брони перераспределяются (отмена «Мест нет»
+    /// при вместимости 0, замена вытесненного закрепления, а при освобождении — продвижение очереди); закрепления, снятые
+    /// отменой или истечением, получает очередь.
     /// </summary>
     Task<SpotChangeResult> ApplyManualAsync(
         ScenarioScope scope,
@@ -40,9 +41,9 @@ internal interface ISpotChangeCoordinator
 
     /// <summary>
     /// «Я приехал»: занимает место, уже назначенное брони <paramref name="booking"/>, и пишет SpotOccupied. Последствия —
-    /// как у ручного занятия без вытесненных (отмена «Мест нет» броней, у владельцев которых вместимость стала 0),
-    /// затем собственное закрепление на другом месте <paramref name="previousHeldSpotId"/> и закрепления, снятые
-    /// отменой, получает очередь.
+    /// как у ручного занятия без вытесненных (наступившие сроки ожидающих броней, отмена «Мест нет» броней, у владельцев
+    /// которых вместимость стала 0), затем собственное закрепление на другом месте <paramref name="previousHeldSpotId"/>
+    /// и закрепления, снятые отменой или истечением, получает очередь.
     /// </summary>
     Task<SpotChangeResult> ApplyArrivalAsync(
         ScenarioScope scope,
@@ -83,11 +84,22 @@ internal interface ISpotChangeCoordinator
         CancellationToken ct);
 
     /// <summary>
-    /// Применяет решение ночной проверки или ответа на ночной вопрос. Вопрос в полночь помечает место «под вопросом»
-    /// временем полуночи, пишет NightQuestioned без инициатора и задаёт владельцу ночной вопрос. «Ещё здесь» продлевает
-    /// занятие на следующий день и пишет NightConfirmed от имени владельца без уведомления. «Уехал» освобождает место
-    /// (SpotReleased от имени владельца, итог ответа ему), завершает назначенную бронь места и перераспределяет брони.
-    /// Сигнал карты — если статус места изменился.
+    /// Применяет вопрос ночной проверки к месту: помечает его «под вопросом» временем полуночи, пишет NightQuestioned
+    /// без инициатора и задаёт владельцу ночной вопрос; сигнал карты — если статус места изменился. Нужно только само
+    /// место: брони и другие места не читаются, поэтому испорченные данные остальной парковки вопросу не мешают.
+    /// </summary>
+    Task<SpotChangeResult> AskNightAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ParkingSpot spot,
+        NightOccupancyDecision decision,
+        CancellationToken ct);
+
+    /// <summary>
+    /// Применяет решение ответа на ночной вопрос. «Ещё здесь» продлевает занятие на следующий день и пишет
+    /// NightConfirmed от имени владельца без уведомления. «Уехал» освобождает место (SpotReleased от имени владельца,
+    /// итог ответа ему), завершает назначенную бронь места и перераспределяет брони. Сигнал карты — если статус места
+    /// изменился. Вопрос в полночь — <see cref="AskNightAsync"/>.
     /// </summary>
     Task<SpotChangeResult> ApplyNightAsync(
         ScenarioScope scope,
@@ -98,9 +110,17 @@ internal interface ISpotChangeCoordinator
     /// <summary>
     /// Отмена или истечение брони сняли её скрытое закрепление: освободившееся место получает первая подходящая бронь
     /// виртуальной очереди. Закрепление скрыто, поэтому статус брони не меняется, в историю это не пишется, а карта не
-    /// меняется.
+    /// меняется. Сначала применяются наступившие сроки ожидающих броней (Р7): бронь с прошедшим сроком истекает, а не
+    /// получает место.
     /// </summary>
-    void ReleaseHold(ScenarioScope scope, ParkingSnapshot snapshot);
+    Task ReleaseHoldAsync(ScenarioScope scope, ParkingSnapshot snapshot, CancellationToken ct);
+
+    /// <summary>
+    /// Перед командой, которая выбирает место («Я приехал», создание брони), применяет наступившие сроки ожидающих
+    /// броней, кроме брони команды <paramref name="exceptBookingId"/>, а места, освобождённые истечением, отдаёт
+    /// виртуальной очереди (Р13): решение видит то же, что при вовремя выполненном задании срока.
+    /// </summary>
+    Task ApplyDueDeadlinesAsync(ScenarioScope scope, ParkingSnapshot snapshot, Guid? exceptBookingId, CancellationToken ct);
 }
 
 /// <summary>Набор последствий одного изменения мест.</summary>
@@ -267,7 +287,7 @@ internal sealed class SpotChangeCoordinator(
         var holdReleased = previousHeldSpotId is { } heldSpotId && heldSpotId != spot.Id;
         holdReleased |= await RebalanceAsync(scope, snapshot, NoneDisplaced, RebalanceTrigger.ManualOccupy, ct);
         if (holdReleased)
-            ReleaseHold(scope, snapshot);
+            await ReleaseHoldAsync(scope, snapshot, ct);
         await RecheckConflictsAsync(scope, snapshot, [spot], ct);
         await questions.CloseStaleAsync(spot, scope.Now, ct);
 
@@ -304,14 +324,18 @@ internal sealed class SpotChangeCoordinator(
 
         var affected = owner;
         var displaced = NoneDisplaced;
+        // Вид действия — для истории: освобождение без вопроса даёт исход Release, с вопросом — AskOwner выше.
+        AdminActionKind action;
         switch (decision.Outcome)
         {
             case AdminCorrectionOutcome.Close:
                 spot.SetActive(false);
                 displaced = decision.DisplacedBookingIds.ToHashSet();
+                action = AdminActionKind.Close;
                 break;
             case AdminCorrectionOutcome.Reopen:
                 spot.SetActive(true);
+                action = AdminActionKind.Reopen;
                 break;
             case AdminCorrectionOutcome.Assign:
                 var recipient = assignee is not null && assignee.Id == decision.AssigneeId
@@ -320,9 +344,11 @@ internal sealed class SpotChangeCoordinator(
                 spot.Occupy(recipient.Id, scope.Now, recipient.Tags);
                 affected = recipient.Id;
                 displaced = decision.DisplacedBookingIds.ToHashSet();
+                action = AdminActionKind.Assign;
                 break;
             case AdminCorrectionOutcome.Release:
                 spot.Release(SingleOwner(decision), scope.Now);
+                action = AdminActionKind.ReleaseWithoutAsking;
                 break;
             default:
                 throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у действия администратора.");
@@ -331,7 +357,7 @@ internal sealed class SpotChangeCoordinator(
         var historyId = await history.RecordAdminAsync(
             scope,
             snapshot.Parking.Id,
-            new AdminHistoryEvent(spot, previous, affected, reason, admin.Id, eventKey),
+            new AdminHistoryEvent(spot, previous, affected, reason, admin.Id, eventKey, action),
             ct);
         await notifications.AddForAdminCorrectionAsync(scope, decision, questionId: null, eventKey, historyId, ct);
         PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
@@ -366,8 +392,11 @@ internal sealed class SpotChangeCoordinator(
         switch (decision.Outcome)
         {
             case AdminCorrectionOutcome.OwnerDeclined:
-                // «Нет»: занятие сохраняется, вида действия для истории нет; уведомление администратору отложено.
+                // «Нет»: занятие сохраняется, вида действия для истории нет. Ответ администратору ссылается на запись
+                // вопроса: по ней уведомление показывает место.
                 question.Close(scope.Now, answer: false);
+                await notifications.AddForAdminCorrectionAsync(
+                    scope, decision, questionId: null, EventKeys.AdminReply(question.Id), question.HistoryId, ct);
                 return new SpotChangeResult(null, []);
             case AdminCorrectionOutcome.Release:
                 break;
@@ -396,6 +425,38 @@ internal sealed class SpotChangeCoordinator(
     }
 
     /// <inheritdoc />
+    public async Task<SpotChangeResult> AskNightAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ParkingSpot spot,
+        NightOccupancyDecision decision,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(spot);
+        ArgumentNullException.ThrowIfNull(decision);
+        if (decision.Outcome != NightOccupancyOutcome.MarkAndAsk || decision.SpotId != spot.Id)
+            throw new InvalidOperationException($"Решение {decision.Outcome} не задаёт ночной вопрос месту {spot.Id}.");
+
+        var occupancyVersion = spot.OccupiedAt
+            ?? throw new InvalidOperationException($"Место {spot.Id} не занято: ночной проверки нет.");
+        var questionId = OccupancyQuestionStore.NightQuestionId(spot.Id, occupancyVersion);
+        var previous = spot.Status;
+        spot.MarkQuestioned(decision.QuestionAt
+            ?? throw new InvalidOperationException("У ночного вопроса нет момента вопроса."));
+        var askKey = EventKeys.Night(spot.Id, decision.ParkingDay, occupancyVersion);
+        var historyId = await history.RecordNightAsync(
+            scope, parkingId, HistoryActionType.NightQuestioned, spot, previous, null, askKey, ct);
+        await notifications.AddForNightCheckAsync(scope, decision, questionId, askKey, historyId, ct);
+
+        if (spot.Status == previous)
+            return new SpotChangeResult(historyId, []);
+
+        PublishAfterCommit(scope, parkingId, spot.Id);
+        return new SpotChangeResult(historyId, [spot.Id]);
+    }
+
+    /// <inheritdoc />
     public async Task<SpotChangeResult> ApplyNightAsync(
         ScenarioScope scope,
         ParkingSnapshot snapshot,
@@ -419,14 +480,6 @@ internal sealed class SpotChangeCoordinator(
         Guid? historyId;
         switch (decision.Outcome)
         {
-            case NightOccupancyOutcome.MarkAndAsk:
-                spot.MarkQuestioned(decision.QuestionAt
-                    ?? throw new InvalidOperationException("У ночного вопроса нет момента вопроса."));
-                var askKey = EventKeys.Night(spot.Id, decision.ParkingDay, occupancyVersion);
-                historyId = await history.RecordNightAsync(
-                    scope, snapshot.Parking.Id, HistoryActionType.NightQuestioned, spot, previous, null, askKey, ct);
-                await notifications.AddForNightCheckAsync(scope, decision, questionId, askKey, historyId, ct);
-                break;
             case NightOccupancyOutcome.Confirm:
                 spot.ConfirmNight(scope.Now, snapshot.Parking);
                 historyId = await history.RecordNightAsync(
@@ -439,7 +492,7 @@ internal sealed class SpotChangeCoordinator(
                 await notifications.AddForNightCheckAsync(scope, decision, questionId: null, replyKey, historyId, ct);
                 break;
             default:
-                throw new InvalidOperationException($"Решение {decision.Outcome} не меняет место ночью.");
+                throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у ответа на ночной вопрос.");
         }
 
         if (spot.Status == previous)
@@ -477,7 +530,8 @@ internal sealed class SpotChangeCoordinator(
         var historyId = await history.RecordAdminAsync(
             scope,
             snapshot.Parking.Id,
-            new AdminHistoryEvent(spot, spot.Status, owner, decision.Reason!, admin.Id, eventKey),
+            new AdminHistoryEvent(
+                spot, spot.Status, owner, decision.Reason!, admin.Id, eventKey, AdminActionKind.Release),
             ct) ?? throw new InvalidOperationException("Вопрос владельцу нельзя задать без записи истории.");
         var question = await questions.OpenAdminAsync(scope, snapshot.Parking, spot, admin.Id, historyId, ct);
         await notifications.AddForAdminCorrectionAsync(scope, decision, question.Id, eventKey, historyId, ct);
@@ -506,7 +560,8 @@ internal sealed class SpotChangeCoordinator(
             var historyId = await history.RecordAdminAsync(
                 scope,
                 snapshot.Parking.Id,
-                new AdminHistoryEvent(spot, previous, ownerId, reason, admin.Id, eventKey),
+                new AdminHistoryEvent(
+                    spot, previous, ownerId, reason, admin.Id, eventKey, AdminActionKind.ReleaseWithoutAsking),
                 ct);
             // Уведомление каждого владельца связано с записью о его месте, поэтому правила спрашиваются по одному месту.
             var ownSpotRelease = AdminCorrectionDecision.ReleaseAll([spotId], reason, [ownerId], []);
@@ -530,8 +585,9 @@ internal sealed class SpotChangeCoordinator(
 
     /// <summary>
     /// Последствия изменения мест по порядку: назначенные брони освобождённых мест завершаются от имени инициатора;
-    /// отменяется бронь действующего лица («Занял») или получателя назначения; брони перераспределяются по поводу;
-    /// закрепления, снятые отменой, получает очередь; открытые конфликты мест перепроверяются; вопросы администратора о
+    /// отменяется бронь действующего лица («Занял») или получателя назначения; применяются наступившие сроки ожидающих
+    /// броней и брони перераспределяются по поводу; закрепления, снятые отменой или истечением, получает очередь;
+    /// открытые конфликты мест перепроверяются; вопросы администратора о
     /// сменившемся занятии закрываются.
     /// </summary>
     private async Task ApplyConsequencesAsync(ScenarioScope scope, ParkingSnapshot snapshot, SpotChangeSet change, CancellationToken ct)
@@ -543,7 +599,7 @@ internal sealed class SpotChangeCoordinator(
             && await CancelOwnBookingAsync(scope, snapshot, cancelledId, change.InitiatorId, ct);
         holdReleased |= await RebalanceAsync(scope, snapshot, change.Displaced, change.Trigger, ct);
         if (holdReleased)
-            ReleaseHold(scope, snapshot);
+            await ReleaseHoldAsync(scope, snapshot, ct);
         await RecheckConflictsAsync(scope, snapshot, change.Spots, ct);
         foreach (var spot in change.Spots)
             await questions.CloseStaleAsync(spot, scope.Now, ct);
@@ -558,11 +614,13 @@ internal sealed class SpotChangeCoordinator(
         snapshot.FindSpot(spotId) ?? throw new InvalidOperationException($"Места {spotId} нет в снимке парковки.");
 
     /// <inheritdoc />
-    public void ReleaseHold(ScenarioScope scope, ParkingSnapshot snapshot)
+    public async Task ReleaseHoldAsync(ScenarioScope scope, ParkingSnapshot snapshot, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(snapshot);
 
+        // Истечение здесь само снимает закрепления: план ниже раздаёт и их.
+        await lifecycle.ApplyDueDeadlinesAsync(scope, snapshot, ct);
         var plan = spotChangeRules.Rebalance(
             snapshot.BookingState(scope.Now), NoneDisplaced, RebalanceTrigger.HoldReleased, scope.Now);
         foreach (var decision in plan)
@@ -572,6 +630,20 @@ internal sealed class SpotChangeCoordinator(
 
             BookingOf(snapshot, decision).HoldSpot(decision.SpotId!.Value);
         }
+    }
+
+    /// <inheritdoc />
+    public async Task ApplyDueDeadlinesAsync(
+        ScenarioScope scope,
+        ParkingSnapshot snapshot,
+        Guid? exceptBookingId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        if (await lifecycle.ApplyDueDeadlinesAsync(scope, snapshot, ct, exceptBookingId))
+            await ReleaseHoldAsync(scope, snapshot, ct);
     }
 
     /// <summary>Освобождено место назначенной брони: бронь завершается — это не отмена.</summary>
@@ -618,8 +690,10 @@ internal sealed class SpotChangeCoordinator(
     /// <summary>
     /// Применяет план перераспределения по поводу <paramref name="trigger"/>: новое закрепление, уход в виртуальную
     /// очередь без смены статуса, отмена «Мест нет» с уведомлением. Статус перенесённой брони не меняется и в историю
-    /// не пишется. Вытесненная бронь прошедшего дня, ещё не истекшая, только теряет закрепление. Возвращает
-    /// <see langword="true"/>, если отмена сняла скрытое закрепление.
+    /// не пишется. Сначала применяются наступившие сроки ожидающих броней (Р7): бронь с прошедшим сроком, в том числе
+    /// вчерашняя после полуночи, истекает и в план не попадает. Вытесненная бронь прошедшего дня, которая всё же не
+    /// истекла (её срок пропущен, потому что у неё нет задания срока), только теряет закрепление. Возвращает
+    /// <see langword="true"/>, если истечение или отмена сняли скрытое закрепление.
     /// </summary>
     private async Task<bool> RebalanceAsync(
         ScenarioScope scope,
@@ -628,19 +702,21 @@ internal sealed class SpotChangeCoordinator(
         RebalanceTrigger trigger,
         CancellationToken ct)
     {
+        var holdReleased = await lifecycle.ApplyDueDeadlinesAsync(scope, snapshot, ct);
         var state = snapshot.BookingState(scope.Now);
         var displacedToday = new HashSet<Guid>();
         foreach (var bookingId in displaced)
         {
+            var booking = BookingIn(snapshot, bookingId);
             if (state.Waiting.Any(waiting => waiting.Booking.Id == bookingId))
                 displacedToday.Add(bookingId);
-            else
-                // Бронь прошедшего дня ждёт истечения по своему сроку: место ей уже не нужно, закрепление просто снимается.
-                BookingIn(snapshot, bookingId).ReleaseHold();
+            else if (booking.IsPendingArrival)
+                // Бронь прошедшего дня без задания срока: место ей уже не нужно, закрепление просто снимается. Истёкшая
+                // бронь закрепление уже сняла.
+                booking.ReleaseHold();
         }
 
         var plan = spotChangeRules.Rebalance(state, displacedToday, trigger, scope.Now);
-        var holdReleased = false;
         foreach (var decision in plan)
         {
             var booking = BookingOf(snapshot, decision);

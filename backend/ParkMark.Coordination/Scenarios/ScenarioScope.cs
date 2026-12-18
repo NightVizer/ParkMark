@@ -8,10 +8,13 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
 {
     private readonly List<Guid> _changedSpotIds = [];
     private readonly List<PendingDelivery> _deliveries = [];
+    private readonly List<Func<CancellationToken, Task>> _beforeCommit = [];
     private readonly List<Func<CancellationToken, Task>> _afterCommit = [];
     private readonly HashSet<string> _afterCommitKeys = new(StringComparer.Ordinal);
     private readonly HashSet<Guid> _suppressedConflicts = [];
     private readonly HashSet<Guid> _recheckedSpots = [];
+    private readonly HashSet<(Guid RecipientId, string DedupKey)> _notificationKeys = [];
+    private bool _dueDeadlinesApplied;
 
     /// <summary>Код операции сценария.</summary>
     public string Operation { get; } = operation;
@@ -36,6 +39,11 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     /// фиксации уходит push.
     /// </summary>
     public IReadOnlyList<PendingDelivery> Deliveries => _deliveries;
+
+    /// <summary>
+    /// Действия в конце сценария, в его транзакции, перед фиксацией, в порядке регистрации; при откате не выполняются.
+    /// </summary>
+    public IReadOnlyList<Func<CancellationToken, Task>> BeforeCommitActions => _beforeCommit;
 
     /// <summary>Действия после успешной фиксации в порядке регистрации.</summary>
     public IReadOnlyList<Func<CancellationToken, Task>> AfterCommitActions => _afterCommit;
@@ -68,9 +76,39 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
     /// </summary>
     public bool MarkRechecked(Guid spotId) => _recheckedSpots.Add(spotId);
 
+    /// <summary>
+    /// Отмечает ключ дедупликации уведомления получателю добавленным в этом сценарии. <see langword="false"/> — такое
+    /// уведомление сценарий уже добавил: проверка по БД его ещё не видит, а повтор нарушил бы уникальность ключа при
+    /// фиксации (Р4).
+    /// </summary>
+    public bool MarkNotificationKey(Guid recipientId, string dedupKey) =>
+        _notificationKeys.Add((recipientId, dedupKey));
+
+    /// <summary>
+    /// Отмечает, что наступившие сроки ожидающих броней применены в этом сценарии. <see langword="false"/> — уже
+    /// применены: время сценария одно, поэтому новых наступивших сроков после первого прохода нет.
+    /// </summary>
+    public bool MarkDueDeadlinesApplied()
+    {
+        if (_dueDeadlinesApplied)
+            return false;
+        _dueDeadlinesApplied = true;
+        return true;
+    }
+
     /// <summary>Отмечает уведомление созданным в этом сценарии вместе с его страховочным заданием повтора.</summary>
     public void AddNotification(Guid notificationId, Guid guardTriggerId) =>
         _deliveries.Add(new PendingDelivery(notificationId, guardTriggerId));
+
+    /// <summary>
+    /// Регистрирует действие на конец сценария, в его транзакции перед фиксацией: оно видит итог всех решений
+    /// сценария. Действие, зарегистрированное во время этого шага, тоже выполнится.
+    /// </summary>
+    public void BeforeCommit(Func<CancellationToken, Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        _beforeCommit.Add(action);
+    }
 
     /// <summary>Регистрирует действие, которое выполнится только после успешной фиксации.</summary>
     public void AfterCommit(Func<CancellationToken, Task> action)

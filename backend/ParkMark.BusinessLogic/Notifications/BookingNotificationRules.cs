@@ -6,9 +6,9 @@ using ParkMark.Models.Entity;
 namespace ParkMark.BusinessLogic.Notifications;
 
 /// <summary>
-/// Сообщения владельцу брони: предложение продления со сроком ответа в местном времени парковки и окончание брони —
-/// истечение и отмена с причиной «Мест нет» с альтернативным адресом. Исходы, которые сотрудник вызвал сам, и серверные
-/// исходы перераспределения уведомлений не дают.
+/// Сообщения владельцу брони: напоминание о сроке, предложение продления со сроком ответа в местном времени парковки
+/// и окончание брони — истечение и отмена с причиной «Мест нет» с альтернативным адресом. Исходы, которые сотрудник
+/// вызвал сам, и серверные исходы перераспределения уведомлений не дают.
 /// </summary>
 internal sealed class BookingNotificationRules
 {
@@ -28,6 +28,7 @@ internal sealed class BookingNotificationRules
 
         return change.Outcome switch
         {
+            BookingRuleOutcome.Remind => [Reminder(Owner(booking), change, parking, eventKey)],
             BookingRuleOutcome.OfferExtension => [ExtensionOffered(Owner(booking), change, parking, eventKey)],
             BookingRuleOutcome.Cancel when change.EndReason == BookingEndReason.NoSpots =>
                 [CancelledForNoSpots(Owner(booking), parking, eventKey)],
@@ -36,13 +37,28 @@ internal sealed class BookingNotificationRules
         };
     }
 
+    private static NotificationDecision Reminder(
+        Guid ownerId, BookingDecision change, Models.Entity.Parking parking, string eventKey)
+    {
+        var dueAt = change.NextCheckAt
+            ?? throw new ArgumentException("У напоминания нет срока брони.", nameof(change));
+
+        return NotificationDecision.Create(
+            eventKey,
+            ownerId,
+            NotificationType.BookingReminder,
+            $"Бронь ждёт вас до {LocalTime(dueAt, parking)}",
+            change.ExtensionOfferFollows
+                ? "Если не успеваете, в это время можно будет один раз продлить бронь на час."
+                : "Потом бронь истечёт.");
+    }
+
     private static NotificationDecision ExtensionOffered(
         Guid ownerId, BookingDecision change, Models.Entity.Parking parking, string eventKey)
     {
         var replyBy = change.NextCheckAt
             ?? throw new ArgumentException("У предложения продления нет срока ответа.", nameof(change));
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(parking.TimeZoneId);
-        var localReplyBy = TimeZoneInfo.ConvertTime(replyBy, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+        var localReplyBy = LocalTime(replyBy, parking);
 
         return NotificationDecision.Create(
             eventKey,
@@ -68,6 +84,13 @@ internal sealed class BookingNotificationRules
             NotificationType.BookingEnded,
             "Бронь истекла",
             "Срок брони истёк, место за вами больше не закреплено.");
+
+    /// <summary>Момент в местном времени парковки, «ЧЧ:ММ».</summary>
+    private static string LocalTime(DateTimeOffset at, Models.Entity.Parking parking)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(parking.TimeZoneId);
+        return TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+    }
 
     private static Guid Owner(Booking booking) =>
         booking.UserId ?? throw new ArgumentException("У брони нет владельца.", nameof(booking));

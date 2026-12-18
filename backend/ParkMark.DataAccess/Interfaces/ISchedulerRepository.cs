@@ -33,6 +33,17 @@ public interface ISchedulerRepository
     /// </summary>
     Task ReplaceBookingDeadlineAsync(ScheduledTrigger previous, ScheduledTrigger next, CancellationToken ct = default);
 
-    /// <summary>Находит ожидающее задание проверки срока указанной брони или возвращает <see langword="null"/>, если его нет.</summary>
+    /// <summary>
+    /// Находит ожидающее задание проверки срока указанной брони или возвращает <see langword="null"/>, если его нет.
+    /// Видит и изменения текущей транзакции, ещё не сохранённые: новое задание после
+    /// <see cref="ReplaceBookingDeadlineAsync"/> или <see cref="AddAsync"/> находится, а задание, которое модель уже
+    /// закрыла, — нет.
+    /// </summary>
     Task<ScheduledTrigger?> GetPendingBookingDeadlineAsync(Guid bookingId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Находит ожидающее задание напоминания о брони или возвращает <see langword="null"/>, если его нет. Как
+    /// <see cref="GetPendingBookingDeadlineAsync"/>, видит и задание, добавленное в текущей транзакции.
+    /// </summary>
+    Task<ScheduledTrigger?> GetPendingBookingReminderAsync(Guid bookingId, CancellationToken ct = default);
 }

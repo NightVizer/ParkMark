@@ -184,6 +184,35 @@ public sealed class ValidationTests(ContractApplication application) : IClassFix
         }
     }
 
+    /// <summary>
+    /// Новый пароль из одних пробелов отклоняется по полю <c>newPassword</c> до координации; введённые значения в
+    /// ответ не попадают.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(" \\t\\n ")]
+    public async Task BlankNewPasswordIsRejectedBeforeCoordination(string newPassword)
+    {
+        var (app, fake) = application.WithFake<IAccountCoordinator>((_, _) => throw new InvalidOperationException());
+        await using (app)
+        {
+            using var client = app.CreateAuthorizedClient();
+            using var content = new StringContent(
+                $$"""{"currentPassword":"{{SecretValue}}","newPassword":"{{newPassword}}","refreshToken":"token"}""",
+                Encoding.UTF8,
+                "application/json");
+
+            using var response = await client.PutAsync("/api/v1/me/password", content);
+
+            var text = await response.Content.ReadAsStringAsync();
+            var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "validation_failed");
+            Assert.Equal(["newPassword"], problem.Errors!.Keys);
+            Assert.DoesNotContain(SecretValue, text);
+            Assert.Empty(fake.Calls);
+        }
+    }
+
     private static async Task<HttpResponseMessage> PostJsonAsync(HttpClient client, string path, string body)
     {
         using var content = new StringContent(body, Encoding.UTF8, "application/json");

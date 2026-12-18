@@ -6,7 +6,12 @@ namespace ParkMark.DataAccess;
 
 public class ParkMarkDbContext : DbContext
 {
-    public ParkMarkDbContext(DbContextOptions<ParkMarkDbContext> options) : base(options) { }
+    public ParkMarkDbContext(DbContextOptions<ParkMarkDbContext> options) : base(options) =>
+        SpotTagLinks = new SpotTagLinks(this);
+
+    /// <summary>Метки мест, прочитанные в текущей транзакции, и запись их правок (ВР11).</summary>
+    internal SpotTagLinks SpotTagLinks { get; }
+
     public DbSet<AdminActionHistoryDetails> AdminActionHistoryDetails => Set<AdminActionHistoryDetails>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<BookingHistoryDetails> BookingHistoryDetails => Set<BookingHistoryDetails>();

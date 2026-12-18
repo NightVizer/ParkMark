@@ -15,7 +15,8 @@ namespace ParkMark.BusinessLogic.Notifications;
 public interface INotificationRules
 {
     /// <summary>
-    /// Сообщения владельцу брони: предложение продления со сроком ответа в местном времени парковки, окончание брони
+    /// Сообщения владельцу брони: напоминание о сроке ожидания (<see cref="BookingRuleOutcome.Remind"/>) и предложение
+    /// продления со сроком в местном времени парковки, окончание брони
     /// при истечении и при отмене с причиной «Мест нет» (с альтернативным адресом парковки). Исходы, которые сотрудник
     /// вызвал сам (создание, прибытие, продление, своя отмена, завершение), и серверные исходы перераспределения
     /// уведомлений не дают. Решение о другой брони и бронь другой парковки — <see cref="ArgumentException"/>.
@@ -40,17 +41,22 @@ public interface INotificationRules
     /// <summary>
     /// Вопрос администратора владельцу (<see cref="AdminCorrectionOutcome.AskOwner"/>) со ссылкой на вопрос и сообщения
     /// об освобождении места: владельцу при <see cref="AdminCorrectionOutcome.Release"/> (в том числе после ответа
-    /// «уберу») и каждому, чьё занятие снято, при <see cref="AdminCorrectionOutcome.ReleaseAll"/>. Уведомление
-    /// администратору об ответе владельца отложено: в моделях нет такого вида. Вопрос без идентификатора вопроса —
+    /// «уберу») и каждому, чьё занятие снято, при <see cref="AdminCorrectionOutcome.ReleaseAll"/>. Ответ владельца
+    /// («уберу» и <see cref="AdminCorrectionOutcome.OwnerDeclined"/>) получает задавший вопрос администратор
+    /// (<see cref="AdminCorrectionDecision.AdminReplyRecipientId"/>), если он среди <paramref name="adminIds"/>:
+    /// разжалованный и удалённый об ответе не узнают. Вопрос без идентификатора вопроса —
     /// <see cref="ArgumentException"/>.
     /// </summary>
     /// <param name="change">Фактически применённое решение о действии администратора или об ответе владельца.</param>
     /// <param name="questionId">Вопрос владельцу; обязателен для <see cref="AdminCorrectionOutcome.AskOwner"/>.</param>
+    /// <param name="adminIds">Действующие администраторы; нужны только для ответа владельца.</param>
     /// <param name="eventKey">Ключ события, по которому применён исход.</param>
-    IReadOnlyList<NotificationDecision> ForAdminCorrection(AdminCorrectionDecision change, Guid? questionId, string eventKey);
+    IReadOnlyList<NotificationDecision> ForAdminCorrection(
+        AdminCorrectionDecision change, Guid? questionId, IReadOnlySet<Guid> adminIds, string eventKey);
 
     /// <summary>
-    /// Сообщение каждому администратору об открытии офлайн-конфликта и о его автоматическом разрешении. Остальные исходы
+    /// Сообщение каждому администратору об открытии офлайн-конфликта и о его автоматическом разрешении; о ручном
+    /// разрешении — каждому, кроме разрешившего (<see cref="OfflineActionDecision.ResolvedBy"/>). Остальные исходы
     /// уведомлений не дают. Организация в системе одна, поэтому получатели — все действующие администраторы.
     /// </summary>
     /// <param name="change">Фактически применённое решение об офлайн-действии или конфликте.</param>

@@ -90,7 +90,7 @@ internal sealed class AccountCoordinator(
     }
 
     /// <inheritdoc />
-    public Task<ScenarioResult> ChangePasswordAsync(
+    public Task<ScenarioResult<SessionUserView>> ChangePasswordAsync(
         Guid userId,
         string currentPassword,
         string newPassword,
@@ -100,10 +100,10 @@ internal sealed class AccountCoordinator(
         {
             var user = await users.GetByIdAsync(userId, token);
             if (user is null)
-                return ScenarioResult.Fail(CoordinationErrorCodes.Unauthenticated);
+                return ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.Unauthenticated);
 
             if (!user.VerifyPassword(currentPassword))
-                return ScenarioResult.Fail(CoordinationErrorCodes.WrongCurrentPassword);
+                return ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.WrongCurrentPassword);
 
             try
             {
@@ -111,14 +111,14 @@ internal sealed class AccountCoordinator(
             }
             catch (ArgumentException)
             {
-                return ScenarioResult.Fail(CoordinationErrorCodes.ValidationFailed);
+                return ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.ValidationFailed);
             }
 
             // Остаётся только токен текущего сеанса. Неизвестный или чужой токен не совпадёт ни с одним токеном
             // пользователя, и тогда отзываются все.
             var kept = await refreshTokens.FindAsync(keepRefreshToken, token);
             await refreshTokens.RevokeActiveAsync(user.Id, kept?.Id, scope.Now, token);
-            return ScenarioResult.Ok();
+            return ScenarioResult<SessionUserView>.Ok(new SessionUserView(user.Id, user.Role));
         }, ct);
 
     /// <inheritdoc />

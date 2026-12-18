@@ -34,9 +34,10 @@ internal sealed class BookingRules(
             return BookingDecision.Denied(null, rejection);
 
         var firstDeadline = lifetime.FirstDeadline(now, state.MidnightUtc);
+        var reminderAt = lifetime.ReminderAt(now, firstDeadline);
         return hasCandidate
-            ? BookingDecision.CreateHeld(selection.SpotId!.Value, firstDeadline)
-            : BookingDecision.CreateVirtual(firstDeadline);
+            ? BookingDecision.CreateHeld(selection.SpotId!.Value, firstDeadline, reminderAt)
+            : BookingDecision.CreateVirtual(firstDeadline, reminderAt);
     }
 
     /// <inheritdoc />
@@ -51,13 +52,15 @@ internal sealed class BookingRules(
             return BookingDecision.AlreadyAssigned(booking.Id, assignedSpotId);
         if (!booking.IsPendingArrival)
             return BookingDecision.Denied(booking.Id, BookingRejection.InvalidState);
-        if (ExpiresFirst(booking, state, dueAt, now) is { } expired)
+        var due = DueFirst(booking, state, dueAt, now);
+        if (due.Expired is { } expired)
             return expired;
 
         var selection = spots.PickSpot(user, state.Spots, booking.Id);
-        return selection.Outcome == SpotSelectionOutcome.Selected
+        var decision = selection.Outcome == SpotSelectionOutcome.Selected
             ? BookingDecision.Assign(booking.Id, selection.SpotId!.Value)
             : BookingDecision.Cancel(booking.Id, BookingEndReason.NoSpots);
+        return due.OfferDue ? decision.SavingDueOffer() : decision;
     }
 
     /// <inheritdoc />
@@ -67,10 +70,15 @@ internal sealed class BookingRules(
 
         if (!booking.IsPendingArrival)
             return BookingDecision.Denied(booking.Id, BookingRejection.InvalidState);
-        if (ExpiresFirst(booking, state, dueAt, now) is { } expired)
+        var due = DueFirst(booking, state, dueAt, now);
+        if (due.Expired is { } expired)
             return expired;
+        // Наступившее предложение продления применяется перед командой так же, как истечение (Р2): окно ответа уже
+        // открыто от срока первого часа, даже если обработчик срока предложение ещё не сохранил.
+        if (due.OfferDue)
+            return Extended(booking, state, now).SavingDueOffer();
         if (booking.Status == BookingStatus.ExtensionOffered)
-            return BookingDecision.Extend(booking.Id, lifetime.ExtendedDeadline(now, state.MidnightUtc));
+            return Extended(booking, state, now);
 
         return BookingDecision.Denied(booking.Id,
             booking.WasExtended ? BookingRejection.ExtensionAlreadyUsed : BookingRejection.ExtensionNotOffered);
@@ -84,8 +92,12 @@ internal sealed class BookingRules(
         if (!booking.IsPendingArrival)
             return BookingDecision.NoChange(booking.Id);
 
-        return ExpiresFirst(booking, state, dueAt, now)
-            ?? BookingDecision.Cancel(booking.Id, BookingEndReason.UserRequested);
+        var due = DueFirst(booking, state, dueAt, now);
+        if (due.Expired is { } expired)
+            return expired;
+
+        var cancel = BookingDecision.Cancel(booking.Id, BookingEndReason.UserRequested);
+        return due.OfferDue ? cancel.SavingDueOffer() : cancel;
     }
 
     /// <inheritdoc />
@@ -99,14 +111,39 @@ internal sealed class BookingRules(
         return lifetime.DueTransition(booking, dueAt, state.MidnightUtc, now) ?? BookingDecision.NoChange(booking.Id);
     }
 
+    /// <inheritdoc />
+    public BookingDecision OnReminder(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now)
+    {
+        EnsureSameParking(booking, state);
+
+        // Ждёт только бронь без предложения продления: предложенной о сроке уже сообщило само предложение.
+        if (booking.Status != BookingStatus.Active || !lifetime.IsReminderDue(dueAt, now))
+            return BookingDecision.NoChange(booking.Id);
+
+        var extensionOfferFollows = !booking.WasExtended && dueAt < state.MidnightUtc;
+        return BookingDecision.Remind(booking.Id, dueAt, extensionOfferFollows);
+    }
+
+    /// <summary>Продление от момента ответа <paramref name="now"/> с напоминанием о сроке продления.</summary>
+    private BookingDecision Extended(Booking booking, BookingSnapshot state, DateTimeOffset now)
+    {
+        var deadline = lifetime.ExtendedDeadline(now, state.MidnightUtc);
+        return BookingDecision.Extend(booking.Id, deadline, lifetime.ReminderAt(now, deadline));
+    }
+
     /// <summary>
-    /// Переход по сроку перед командой: истечение, если бронь к этому моменту истекла, иначе <c>null</c> — команда
-    /// выполняется. Наступившее предложение продления команде не мешает.
+    /// Переход по сроку перед командой («сначала наступивший срок»): истечение, если бронь к этому моменту истекла, —
+    /// тогда решение команды и есть истечение; иначе — наступило ли предложение продления, которое ещё не сохранено.
+    /// Такое предложение считается сделанным: команда выполняется, а решение просит его сохранить.
     /// </summary>
-    private BookingDecision? ExpiresFirst(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now) =>
-        lifetime.DueTransition(booking, dueAt, state.MidnightUtc, now) is { Outcome: BookingRuleOutcome.Expire } expired
-            ? expired
-            : null;
+    private (BookingDecision? Expired, bool OfferDue) DueFirst(
+        Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now) =>
+        lifetime.DueTransition(booking, dueAt, state.MidnightUtc, now) switch
+        {
+            { Outcome: BookingRuleOutcome.Expire } expired => (expired, false),
+            { Outcome: BookingRuleOutcome.OfferExtension } => (null, true),
+            _ => (null, false)
+        };
 
     private static void EnsureSameParking(Booking booking, BookingSnapshot state)
     {

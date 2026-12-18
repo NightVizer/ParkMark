@@ -11,8 +11,9 @@ namespace ParkMark.Coordination.Notifications;
 /// <summary>
 /// Доставка push по уведомлениям и её повторы. Одна попытка: уведомление и подписки получателя читаются в своём
 /// сценарии, push уходит вне транзакции на все активные подписки, итог записывается в своём сценарии. Доставка хотя бы
-/// на одно устройство — уведомление отправлено; ни одной (в том числе без подписок) — неудача и повтор по правилам
-/// повтора доставки, после шестой — недоставленное. Подписка, которую канал назвал недействительной, отзывается.
+/// на одно устройство, которое к записи итога всё ещё принадлежит получателю с тем же ключом auth, — уведомление
+/// отправлено; ни одной (в том числе без подписок) — неудача и повтор по правилам повтора доставки, после шестой —
+/// недоставленное. Подписка, которую канал назвал недействительной, отзывается.
 /// Каждая попытка идёт по заданию повтора; первая — по страховочному заданию, которое ставится вместе с уведомлением,
 /// раньше его срока. Попытка по уже выполненному заданию устарела и неудачей не считается. Доставка «не реже одного
 /// раза»: если итог попытки не записан, задание остаётся ожидающим и даёт повторный push.
@@ -110,7 +111,7 @@ internal sealed class PushDelivery(
         IReadOnlyList<PushSubscription> targets,
         CancellationToken ct)
     {
-        var delivered = 0;
+        var delivered = new List<SentTarget>();
         var invalid = new List<SentTarget>();
         foreach (var target in targets)
         {
@@ -129,7 +130,7 @@ internal sealed class PushDelivery(
             }
 
             if (result == PushDeliveryResult.Delivered)
-                delivered++;
+                delivered.Add(new SentTarget(target.Id, target.Auth));
             else if (result == PushDeliveryResult.SubscriptionInvalid)
                 invalid.Add(new SentTarget(target.Id, target.Auth));
         }
@@ -161,7 +162,7 @@ internal sealed class PushDelivery(
             return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Skipped);
         }
 
-        if (summary.Delivered > 0)
+        if (await AnyDeliveryCountsAsync(notification.UserId, summary.Delivered, ct))
         {
             notification.MarkSent(scope.Now);
         }
@@ -190,6 +191,25 @@ internal sealed class PushDelivery(
     }
 
     /// <summary>
+    /// Push засчитывается доставленным только на подписку, которая и сейчас принадлежит получателю с тем же ключом auth.
+    /// Подписка, за время отправки перешедшая к другому пользователю или получившая новые ключи, push со старыми ключами
+    /// не расшифрует: такая попытка — неудача, и её повторит обычный повтор доставки (Р6 п.2).
+    /// </summary>
+    private async Task<bool> AnyDeliveryCountsAsync(
+        Guid recipientId,
+        IReadOnlyList<SentTarget> delivered,
+        CancellationToken ct)
+    {
+        foreach (var target in delivered)
+        {
+            if (await FindUnchangedAsync(recipientId, target, ct) is not null)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Отзывает подписки, которые канал назвал недействительными. Подписку, которая за время отправки перешла к другому
     /// пользователю или получила новые ключи, не трогает.
     /// </summary>
@@ -201,13 +221,22 @@ internal sealed class PushDelivery(
     {
         foreach (var target in invalid)
         {
-            var subscription = await subscriptions.GetByIdAsync(target.SubscriptionId, ct);
-            if (subscription is not null
-                && subscription.UserId == recipientId
-                && subscription.Auth == target.Auth
-                && subscription.RevokedAt is null)
+            var subscription = await FindUnchangedAsync(recipientId, target, ct);
+            if (subscription is { RevokedAt: null })
                 subscription.Revoke(at);
         }
+    }
+
+    /// <summary>
+    /// Подписка, на которую ушёл push, если она и сейчас принадлежит получателю с тем же ключом auth; иначе
+    /// <see langword="null"/>.
+    /// </summary>
+    private async Task<PushSubscription?> FindUnchangedAsync(Guid recipientId, SentTarget target, CancellationToken ct)
+    {
+        var subscription = await subscriptions.GetByIdAsync(target.SubscriptionId, ct);
+        return subscription is not null && subscription.UserId == recipientId && subscription.Auth == target.Auth
+            ? subscription
+            : null;
     }
 
     private async Task<Notification> FindAsync(Guid notificationId, CancellationToken ct) =>
@@ -241,6 +270,6 @@ internal sealed class PushDelivery(
     /// <summary>Подписка, на которую ушёл push, и её ключ auth на момент отправки.</summary>
     private sealed record SentTarget(Guid SubscriptionId, string? Auth);
 
-    /// <summary>Итог отправки: сколько устройств приняли push и какие подписки канал назвал недействительными.</summary>
-    private sealed record DeliverySummary(int Delivered, IReadOnlyList<SentTarget> Invalid);
+    /// <summary>Итог отправки: какие подписки приняли push и какие канал назвал недействительными.</summary>
+    private sealed record DeliverySummary(IReadOnlyList<SentTarget> Delivered, IReadOnlyList<SentTarget> Invalid);
 }

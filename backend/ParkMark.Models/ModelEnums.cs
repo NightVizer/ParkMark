@@ -59,7 +59,12 @@ public enum NotificationType
     MoveRequested,
     SpotReleased,
     ConflictDetected,
-    ConflictResolved
+    ConflictResolved,
+
+    /// <summary>
+    /// Ответ владельца занятия на вопрос администратора «уберёте машину?» — администратору, задавшему вопрос.
+    /// </summary>
+    MoveAnswered
 }
 
 public enum NotificationStatus
@@ -120,7 +125,10 @@ public enum SchedulerJobType
     BookingDeadline,
     SpotCheck,
     ParkingMidnight,
-    NotificationRetry
+    NotificationRetry,
+
+    /// <summary>Напоминание владельцу ждущей брони за 15 минут до срока; цель — бронь.</summary>
+    BookingReminder
 }
 
 public enum SpotTag
@@ -129,11 +137,21 @@ public enum SpotTag
     ElectricVehicleCharging
 }
 
+/// <summary>Вид действия администратора над местом.</summary>
 public enum AdminActionKind
 {
+    /// <summary>Закрыть место.</summary>
     Close,
+
+    /// <summary>Открыть закрытое место.</summary>
     Reopen,
+
+    /// <summary>Освободить занятое место с вопросом владельцу: место не меняется, пока владелец не ответит.</summary>
     Release,
+
+    /// <summary>Освободить занятое место без вопроса владельцу, в том числе в «Освободить все».</summary>
     ReleaseWithoutAsking,
+
+    /// <summary>Назначить место сотруднику или себе.</summary>
     Assign
 }

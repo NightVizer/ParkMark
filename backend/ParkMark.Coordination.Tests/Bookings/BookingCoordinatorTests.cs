@@ -191,8 +191,8 @@ public sealed partial class BookingCoordinatorTests(PostgresDatabase database) :
     }
 
     /// <summary>
-    /// Проверяет, что у новой брони ровно одно ожидающее задание срока на срок первого часа: до срока обрабатывать
-    /// нечего, в срок обрабатывается одно задание.
+    /// Проверяет, что у новой брони ровно одно ожидающее задание срока на срок первого часа: до срока проход
+    /// обрабатывает только напоминание о нём, в срок — одно задание срока.
     /// </summary>
     [Fact]
     public async Task NewBookingHasExactlyOneDeadlineAtFirstHour()
@@ -206,8 +206,14 @@ public sealed partial class BookingCoordinatorTests(PostgresDatabase database) :
         _host.SetTime(FirstDeadline);
         var due = await _host.ProcessDueDeadlinesAsync();
 
-        Assert.Equal(new DueRunReport(0, 0, 0), early);
+        // До срока проход обрабатывает только напоминание о нём, срок — один раз и в свой момент.
+        Assert.Equal(new DueRunReport(1, 0, 0), early);
         Assert.Equal(new DueRunReport(1, 0, 0), due);
+        Assert.Equal(
+            [NotificationType.BookingReminder, NotificationType.BookingExtensionOffered],
+            (await _host.NotificationsOfAsync(user.Id))
+                .OrderBy(notification => notification.CreatedAt)
+                .Select(notification => notification.Type));
     }
 
     /// <summary>Проверяет, что срок первого часа не уходит дальше полуночи парковки.</summary>

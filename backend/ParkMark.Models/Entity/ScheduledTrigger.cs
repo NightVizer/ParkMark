@@ -33,6 +33,7 @@ public class ScheduledTrigger
         SchedulerJobType.SpotCheck => _parkingSpotId,
         SchedulerJobType.ParkingMidnight => _parkingId,
         SchedulerJobType.NotificationRetry => _notificationId,
+        SchedulerJobType.BookingReminder => _bookingId,
         _ => null
     }) ?? throw new InvalidOperationException("Для задания не задана цель.");
 
@@ -49,6 +50,7 @@ public class ScheduledTrigger
         switch (jobType)
         {
             case SchedulerJobType.BookingDeadline:
+            case SchedulerJobType.BookingReminder:
                 _bookingId = targetId;
                 break;
             case SchedulerJobType.SpotCheck:
@@ -93,6 +95,10 @@ public class ScheduledTrigger
     /// <summary>Создаёт задание для обработки срока брони.</summary>
     public static ScheduledTrigger ForBookingDeadline(Guid bookingId, DateTimeOffset runAt) =>
         new(SchedulerJobType.BookingDeadline, bookingId, runAt);
+
+    /// <summary>Создаёт задание напоминания владельцу брони о сроке.</summary>
+    public static ScheduledTrigger ForBookingReminder(Guid bookingId, DateTimeOffset runAt) =>
+        new(SchedulerJobType.BookingReminder, bookingId, runAt);
 
     /// <summary>Создаёт задание для проверки парковочного места.</summary>
     public static ScheduledTrigger ForSpotCheck(Guid spotId, DateTimeOffset runAt) =>
