@@ -24,6 +24,9 @@ public class ScheduledTrigger
     /// </summary>
     public DateTimeOffset? RetryAfter { get; private set; }
 
+    /// <summary>До какого момента первая попытка или повтор push закреплены за одним исполнителем.</summary>
+    public DateTimeOffset? DeliveryLeaseUntil { get; private set; }
+
     /// <summary>Наибольшая задержка повтора после ошибки.</summary>
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromHours(1);
 
@@ -72,7 +75,18 @@ public class ScheduledTrigger
 
     /// <summary>Проверяет, наступил ли срок запуска ожидающего задания.</summary>
     public bool IsDue(DateTimeOffset now) =>
-        Status == SchedulerStatus.Pending && RunAt <= now && (RetryAfter is null || RetryAfter <= now);
+        Status == SchedulerStatus.Pending && RunAt <= now
+        && (RetryAfter is null || RetryAfter <= now)
+        && (DeliveryLeaseUntil is null || DeliveryLeaseUntil <= now);
+
+    /// <summary>Резервирует наступившее задание push до <paramref name="until"/> под блокировкой сценария.</summary>
+    public void ReserveNotificationDelivery(DateTimeOffset now, DateTimeOffset until)
+    {
+        if (JobType != SchedulerJobType.NotificationRetry || !IsDue(now) || until <= now)
+            throw new InvalidOperationException("Резервировать можно только наступившее задание доставки push.");
+
+        DeliveryLeaseUntil = until.ToUniversalTime();
+    }
 
     /// <summary>
     /// Записывает ошибку выполнения ожидающего задания: следующая попытка — не раньше чем через минуту после первой

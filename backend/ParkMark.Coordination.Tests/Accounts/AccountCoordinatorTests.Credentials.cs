@@ -33,8 +33,9 @@ public sealed partial class AccountCoordinatorTests
     public async Task ChangingPasswordReturnsUserWithRoleFromDatabase(string employeeId, UserRole role)
     {
         var user = await _host.RegisterAsync(employeeId);
+        await _host.StoreRefreshTokenAsync(user.Id, "current-token");
 
-        var result = await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "no-such-token");
+        var result = await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "current-token");
 
         Assert.Equal(new SessionUserView(user.Id, role), result.Data);
     }
@@ -73,35 +74,34 @@ public sealed partial class AccountCoordinatorTests
         Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("current-token", "current-token-2")).Outcome);
     }
 
-    /// <summary>Проверяет, что при неизвестном сохраняемом токене отзываются все токены пользователя.</summary>
+    /// <summary>Проверяет, что неизвестный refresh-токен отклоняется без отзыва действующих сеансов.</summary>
     [Fact]
-    public async Task ChangingPasswordWithUnknownKeptTokenRevokesAllTokens()
+    public async Task ChangingPasswordWithUnknownKeptTokenKeepsSessions()
     {
         var user = await _host.RegisterAsync("EMP001");
         await _host.StoreRefreshTokenAsync(user.Id, "laptop-token");
         await _host.StoreRefreshTokenAsync(user.Id, "phone-token");
 
-        await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "no-such-token");
+        var result = await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "no-such-token");
 
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("laptop-token", "x-1")).Error?.Code);
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("phone-token", "x-2")).Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, result.Error?.Code);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("laptop-token", "x-1")).Outcome);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("phone-token", "x-2")).Outcome);
     }
 
-    /// <summary>
-    /// Проверяет, что при чужом сохраняемом токене отзываются все токены пользователя, а чужой токен остаётся
-    /// действующим.
-    /// </summary>
+    /// <summary>Проверяет, что чужой refresh-токен отклоняется, а оба сеанса остаются действующими.</summary>
     [Fact]
-    public async Task ChangingPasswordWithForeignKeptTokenRevokesAllOwnTokensOnly()
+    public async Task ChangingPasswordWithForeignKeptTokenKeepsBothSessions()
     {
         var user = await _host.RegisterAsync("EMP001");
         var other = await _host.RegisterAsync("EMP002");
         await _host.StoreRefreshTokenAsync(user.Id, "own-token");
         await _host.StoreRefreshTokenAsync(other.Id, "other-token");
 
-        await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "other-token");
+        var result = await ChangePasswordAsync(user.Id, TestAccounts.Password, NewPassword, "other-token");
 
-        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, (await _host.RotateRefreshTokenAsync("own-token", "x-1")).Error?.Code);
+        Assert.Equal(CoordinationErrorCodes.InvalidRefreshToken, result.Error?.Code);
+        Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("own-token", "x-1")).Outcome);
         Assert.Equal(ScenarioOutcome.Succeeded, (await _host.RotateRefreshTokenAsync("other-token", "other-token-2")).Outcome);
     }
 
@@ -110,8 +110,9 @@ public sealed partial class AccountCoordinatorTests
     public async Task ChangingPasswordToBlankIsRefusedAsValidationFailed()
     {
         var user = await _host.RegisterAsync("EMP001");
+        await _host.StoreRefreshTokenAsync(user.Id, "current-token");
 
-        var result = await ChangePasswordAsync(user.Id, TestAccounts.Password, "   ", "no-such-token");
+        var result = await ChangePasswordAsync(user.Id, TestAccounts.Password, "   ", "current-token");
 
         Assert.Equal(CoordinationErrorCodes.ValidationFailed, result.Error?.Code);
     }

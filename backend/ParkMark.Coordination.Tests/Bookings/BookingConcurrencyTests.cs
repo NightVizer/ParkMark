@@ -98,6 +98,7 @@ public sealed class BookingConcurrencyTests(PostgresDatabase database) : IAsyncL
         var endings = (await _host.GetBookingHistoryAsync(booking.Id))
             .Where(entry => entry.ActionType is HistoryActionType.BookingCancelled or HistoryActionType.BookingExpired);
         Assert.Single(endings);
+        await _host.ProcessDueRetriesAsync();
         Assert.Single(_host.PushesTo(user.Id), push => push.Message.Type == NotificationType.BookingEnded);
     }
 

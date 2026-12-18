@@ -1,0 +1,21 @@
+name: parkmark
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: parkmark
+      POSTGRES_USER: parkmark
+      POSTGRES_PASSWORD: "${PARKMARK_DB_PASSWORD:?Set PARKMARK_DB_PASSWORD in backend/.env}"
+    ports:
+      - "127.0.0.1:${PARKMARK_DB_PORT:-55433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "parkmark", "-d", "parkmark"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres_data:

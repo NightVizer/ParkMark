@@ -43,6 +43,8 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         builder.Property(x => x.CreatedAt)
             .HasColumnName("created_at")
             .IsRequired();
+
+        builder.Property(x => x.PushExpiresAt).HasColumnName("push_expires_at");
         builder.Property(x => x.SentAt)
             .HasColumnName("sent_at");
         builder.Property(x => x.ReadAt)

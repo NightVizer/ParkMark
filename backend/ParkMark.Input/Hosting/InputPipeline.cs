@@ -1,4 +1,5 @@
 using ParkMark.ExternalChannels.Map;
+using ParkMark.ExternalChannels.Notifications;
 using ParkMark.Input.Api.Diagnostics;
 using ParkMark.Input.Security;
 
@@ -38,7 +39,9 @@ internal static class InputPipeline
         // Политика по умолчанию — вошедший пользователь; открытые операции помечены [AllowAnonymous].
         app.MapControllers().RequireAuthorization();
         app.MapHub<ParkingMapHub>(ParkingMapHub.Route, options => options.CloseOnAuthenticationExpiration = true)
-            .RequireCors(ApiSecurityRegistration.MapHubCorsPolicy);
+            .RequireCors(ApiSecurityRegistration.SignalRCorsPolicy);
+        app.MapHub<NotificationsHub>(NotificationsHub.Route, options => options.CloseOnAuthenticationExpiration = true)
+            .RequireCors(ApiSecurityRegistration.SignalRCorsPolicy);
         return app;
     }
 }

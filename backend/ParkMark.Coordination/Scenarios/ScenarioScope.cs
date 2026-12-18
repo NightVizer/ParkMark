@@ -7,7 +7,6 @@ namespace ParkMark.Coordination.Scenarios;
 internal sealed class ScenarioScope(string operation, DateTimeOffset now)
 {
     private readonly List<Guid> _changedSpotIds = [];
-    private readonly List<PendingDelivery> _deliveries = [];
     private readonly List<Func<CancellationToken, Task>> _beforeCommit = [];
     private readonly List<Func<CancellationToken, Task>> _afterCommit = [];
     private readonly HashSet<string> _afterCommitKeys = new(StringComparer.Ordinal);
@@ -33,12 +32,6 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
 
     /// <summary>Места, изменённые сценарием, в порядке изменения; их получает сигнал «карта изменилась».</summary>
     public IReadOnlyCollection<Guid> ChangedSpotIds => _changedSpotIds;
-
-    /// <summary>
-    /// Уведомления, созданные сценарием, в порядке создания, с их страховочными заданиями повтора; по ним после
-    /// фиксации уходит push.
-    /// </summary>
-    public IReadOnlyList<PendingDelivery> Deliveries => _deliveries;
 
     /// <summary>
     /// Действия в конце сценария, в его транзакции, перед фиксацией, в порядке регистрации; при откате не выполняются.
@@ -96,10 +89,6 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
         return true;
     }
 
-    /// <summary>Отмечает уведомление созданным в этом сценарии вместе с его страховочным заданием повтора.</summary>
-    public void AddNotification(Guid notificationId, Guid guardTriggerId) =>
-        _deliveries.Add(new PendingDelivery(notificationId, guardTriggerId));
-
     /// <summary>
     /// Регистрирует действие на конец сценария, в его транзакции перед фиксацией: оно видит итог всех решений
     /// сценария. Действие, зарегистрированное во время этого шага, тоже выполнится.
@@ -128,9 +117,3 @@ internal sealed class ScenarioScope(string operation, DateTimeOffset now)
             AfterCommit(action);
     }
 }
-
-/// <summary>
-/// Новое уведомление и его страховочное задание повтора доставки: первая отправка идёт по этому заданию, а если её итог
-/// не записан, задание сработает само.
-/// </summary>
-internal sealed record PendingDelivery(Guid NotificationId, Guid GuardTriggerId);

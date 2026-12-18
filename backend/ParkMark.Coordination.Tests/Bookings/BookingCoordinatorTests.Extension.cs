@@ -152,6 +152,7 @@ public sealed partial class BookingCoordinatorTests
         Assert.Equal(
             [HistoryActionType.BookingCreated, HistoryActionType.BookingExpired],
             (await _host.GetBookingHistoryAsync(booking.Id)).Select(entry => entry.ActionType));
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal([NotificationType.BookingEnded], _host.PushesTo(user.Id).Select(push => push.Message.Type));
         Assert.Equal(new DueRunReport(0, 0, 0), await _host.ProcessDueDeadlinesAsync());
     }
@@ -193,6 +194,7 @@ public sealed partial class BookingCoordinatorTests
         Assert.Equal(
             [HistoryActionType.BookingCreated, HistoryActionType.BookingExtensionOffered, HistoryActionType.BookingExpired],
             (await _host.GetBookingHistoryAsync(booking.Id)).Select(entry => entry.ActionType));
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal(
             [NotificationType.BookingExtensionOffered, NotificationType.BookingEnded],
             _host.PushesTo(user.Id).Select(push => push.Message.Type));
@@ -220,6 +222,7 @@ public sealed partial class BookingCoordinatorTests
         var booking = await _host.CreateAcceptedBookingAsync(userId);
         _host.SetTime(FirstDeadline);
         await _host.ProcessDueDeadlinesAsync();
+        await _host.ProcessDueRetriesAsync();
         return booking;
     }
 }

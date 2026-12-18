@@ -182,6 +182,7 @@ public sealed partial class OccupancyCoordinatorTests
         var notification = await _host.SingleNotificationOfAsync(holder.Id);
         Assert.Equal(NotificationType.BookingEnded, notification.Type);
         Assert.Equal("Мест нет", notification.Reason);
+        await _host.ProcessDueRetriesAsync();
         Assert.Single(_host.PushesTo(holder.Id));
         _host.SetTime(FirstDeadline);
         Assert.Equal(new DueRunReport(0, 0, 0), await _host.ProcessDueDeadlinesAsync());

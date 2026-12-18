@@ -3,6 +3,7 @@ using ParkMark.BusinessLogic.Access;
 using ParkMark.Coordination.Accounts;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.ExternalChannels.Map;
+using ParkMark.ExternalChannels.Notifications;
 using ParkMark.ExternalChannels.Push;
 using ParkMark.Input.Tests.Infrastructure;
 using ParkMark.Utility.Logging;
@@ -29,5 +30,6 @@ public sealed class CompositionTests(ContractApplication application) : IClassFi
         services.GetRequiredService<IAccountCoordinator>();
         services.GetRequiredService<IWebPushSender>();
         services.GetRequiredService<IMapUpdatePublisher>();
+        services.GetRequiredService<INotificationUpdatePublisher>();
     }
 }

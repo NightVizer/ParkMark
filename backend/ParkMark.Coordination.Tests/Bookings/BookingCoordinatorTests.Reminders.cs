@@ -40,7 +40,10 @@ public sealed partial class BookingCoordinatorTests
         Assert.Contains("продлить", reminder.Body, StringComparison.Ordinal);
         Assert.Equal(FirstReminder, reminder.CreatedAt);
         Assert.Equal(booking.Id, reminder.BookingId);
-        Assert.Equal(NotificationType.BookingReminder, Assert.Single(_host.PushesTo(user.Id)).Message.Type);
+        await _host.ProcessDueRetriesAsync();
+        var push = Assert.Single(_host.PushesTo(user.Id)).Message;
+        Assert.Equal(NotificationType.BookingReminder, push.Type);
+        Assert.Equal(FirstDeadline, push.ExpiresAt);
         var current = await _host.GetCurrentBookingAsync(user.Id);
         Assert.Equal(BookingStatus.Active, current!.Status);
         Assert.Equal(FirstDeadline, current.DeadlineAt);

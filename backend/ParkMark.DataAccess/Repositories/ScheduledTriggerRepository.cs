@@ -45,7 +45,8 @@ public class ScheduledTriggerRepository : ISchedulerRepository
 
         var due = _parkMarkDbContext.ScheduledTriggers
             .Where(x => x.JobType == jobType && x.Status == SchedulerStatus.Pending
-                && x.RunAt <= nowUTC && (x.RetryAfter == null || x.RetryAfter <= nowUTC))
+                && x.RunAt <= nowUTC && (x.RetryAfter == null || x.RetryAfter <= nowUTC)
+                && (x.DeliveryLeaseUntil == null || x.DeliveryLeaseUntil <= nowUTC))
             .OrderBy(x => x.RetryAfter ?? x.RunAt)
             .ThenBy(x => x.RunAt);
         return await (limit is { } max ? due.Take(max) : due).ToListAsync(ct);

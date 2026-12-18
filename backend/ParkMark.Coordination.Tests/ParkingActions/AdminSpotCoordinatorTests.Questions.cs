@@ -34,9 +34,10 @@ public sealed partial class AdminSpotCoordinatorTests
         Assert.Equal(NotificationType.MoveRequested, notification.Type);
         Assert.Equal(TestAdminActions.Reason, notification.Reason);
         Assert.Equal(spotId, notification.Spot?.SpotId);
+        await _host.ProcessDueRetriesAsync();
         var push = Assert.Single(_host.PushesTo(occupant.Id));
         Assert.Equal(NotificationType.MoveRequested, push.Message.Type);
-        Assert.Equal("/move-answer", push.Message.Url);
+        Assert.Equal($"/notifications/{notification.Id:D}", push.Message.Url);
         var details = (await _host.GetHistoryEntryAsync(result.Data.HistoryId)).AdminDetails!;
         Assert.Equal(occupant.Id, details.AffectedUserId);
         Assert.Equal(SpotStatus.Occupied, details.PreviousSpotStatus);
@@ -92,6 +93,7 @@ public sealed partial class AdminSpotCoordinatorTests
         Assert.True(repeat.Data!.OwnerNotified);
         Assert.Equal(first.Data!.HistoryId, repeat.Data.HistoryId);
         Assert.Single(await _host.NotificationsOfAsync(occupant.Id));
+        await _host.ProcessDueRetriesAsync();
         Assert.Single(_host.PushesTo(occupant.Id));
         Assert.Single(await _host.GetAdminHistoryAsync());
     }

@@ -842,7 +842,7 @@ namespace ParkMark.DataAccess.Migrations
 
                     b.HasIndex(new[] { "UserId" }, "ux_booking_active_user_id")
                         .IsUnique()
-                        .HasFilter("user_id IS NOT NULL\nAND booking_status IN ('47b02d9b-ecae-4eff-9b94-1ef21669c1cc'::uuid, '75f6dba1-8599-455d-8d7f-eb4b84012cdb'::uuid)");
+                        .HasFilter("user_id IS NOT NULL\r\nAND booking_status IN ('47b02d9b-ecae-4eff-9b94-1ef21669c1cc'::uuid, '75f6dba1-8599-455d-8d7f-eb4b84012cdb'::uuid)");
 
                     b.ToTable("booking", (string)null);
                 });
@@ -983,6 +983,10 @@ namespace ParkMark.DataAccess.Migrations
                     b.Property<Guid?>("HistoryId")
                         .HasColumnType("uuid")
                         .HasColumnName("history_id");
+
+                    b.Property<DateTimeOffset?>("PushExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("push_expires_at");
 
                     b.Property<DateTimeOffset?>("ReadAt")
                         .HasColumnType("timestamp with time zone")
@@ -1328,6 +1332,10 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("DeliveryLeaseUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivery_lease_until");
+
                     b.Property<int>("FailedAttempts")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -1375,7 +1383,7 @@ namespace ParkMark.DataAccess.Migrations
                     b.HasIndex("_bookingId")
                         .IsUnique()
                         .HasDatabaseName("ux_scheduler_pending_booking_deadline")
-                        .HasFilter("booking_id IS NOT NULL\nAND job_type_id = '0fb38c68-2966-4dae-b7e9-3ab4024aced9'::uuid\nAND status = '50a4916a-2f44-44bb-b622-ab85b5695ae6'::uuid");
+                        .HasFilter("booking_id IS NOT NULL\r\nAND job_type_id = '0fb38c68-2966-4dae-b7e9-3ab4024aced9'::uuid\r\nAND status = '50a4916a-2f44-44bb-b622-ab85b5695ae6'::uuid");
 
                     b.HasIndex("_notificationId");
 
@@ -1385,7 +1393,7 @@ namespace ParkMark.DataAccess.Migrations
 
                     b.ToTable("scheduler", null, t =>
                         {
-                            t.HasCheckConstraint("ck_scheduler_target_matches_job_type", "num_nonnulls(booking_id, parking_spot_id, parking_id, notification_id) = 1\nAND (\n    (job_type_id = '0fb38c68-2966-4dae-b7e9-3ab4024aced9'::uuid AND booking_id IS NOT NULL)\n    OR (job_type_id = '35c5f597-c2d9-41f0-8ef7-431594fce3ef'::uuid AND parking_spot_id IS NOT NULL)\n    OR (job_type_id = '2da3db4a-62ad-4404-863c-874e904a3e96'::uuid AND parking_id IS NOT NULL)\n    OR (job_type_id = '8fdebae1-c80d-4184-a2b9-df76a376614a'::uuid AND notification_id IS NOT NULL)\n    OR (job_type_id = '57d0b2c4-2fab-4899-ab3d-aaa0188b29f7'::uuid AND booking_id IS NOT NULL)\n)");
+                            t.HasCheckConstraint("ck_scheduler_target_matches_job_type", "num_nonnulls(booking_id, parking_spot_id, parking_id, notification_id) = 1\r\nAND (\r\n    (job_type_id = '0fb38c68-2966-4dae-b7e9-3ab4024aced9'::uuid AND booking_id IS NOT NULL)\r\n    OR (job_type_id = '35c5f597-c2d9-41f0-8ef7-431594fce3ef'::uuid AND parking_spot_id IS NOT NULL)\r\n    OR (job_type_id = '2da3db4a-62ad-4404-863c-874e904a3e96'::uuid AND parking_id IS NOT NULL)\r\n    OR (job_type_id = '8fdebae1-c80d-4184-a2b9-df76a376614a'::uuid AND notification_id IS NOT NULL)\r\n    OR (job_type_id = '57d0b2c4-2fab-4899-ab3d-aaa0188b29f7'::uuid AND booking_id IS NOT NULL)\r\n)");
                         });
                 });
 

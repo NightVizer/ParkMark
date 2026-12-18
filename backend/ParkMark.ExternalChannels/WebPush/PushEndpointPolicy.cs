@@ -1,6 +1,6 @@
 namespace ParkMark.ExternalChannels.WebPush;
 
-internal static class PushEndpointPolicy
+public static class PushEndpointPolicy
 {
     private static readonly string[] BrowserHosts =
     [

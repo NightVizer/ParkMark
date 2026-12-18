@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess;
 using ParkMark.DataAccess.Interfaces;
+using ParkMark.ExternalChannels.Notifications;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.Coordination.Notifications;
@@ -16,6 +17,7 @@ internal sealed class NotificationCoordinator(
     INotificationRepository notifications,
     PushSubscriptionStore subscriptions,
     PushDelivery delivery,
+    INotificationUpdatePublisher updates,
     IHistoryRepository history,
     IBookingRepository bookings,
     IParkingRepository parkings,
@@ -75,7 +77,11 @@ internal sealed class NotificationCoordinator(
             if (notification is null || notification.UserId != userId)
                 return ScenarioResult.Fail(CoordinationErrorCodes.NotificationNotFound);
 
+            if (notification.IsRead())
+                return ScenarioResult.Ok();
+
             notification.MarkRead(scope.Now);
+            scope.AfterCommit(afterCommit => updates.PublishAsync(userId, notificationId, afterCommit));
             return ScenarioResult.Ok();
         }, ct);
 

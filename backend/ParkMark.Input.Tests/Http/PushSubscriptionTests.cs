@@ -1,4 +1,9 @@
 using System.Net;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.WebUtilities;
+using ParkMark.Coordination;
+using ParkMark.Coordination.Notifications;
+using ParkMark.DataAccess.Interfaces;
 using ParkMark.ExternalChannels.Push;
 using ParkMark.Input.Tests.Infrastructure;
 using ParkMark.Models.Entity;
@@ -12,9 +17,40 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
 {
     private const string SubscriptionPath = "/api/v1/push/subscription";
     private const string RevokePath = "/api/v1/push/subscription/revoke";
-    private const string Endpoint = "https://push.example.test/device-1";
+    private const string Endpoint = "https://fcm.googleapis.com/fcm/send/device-1";
 
-    private static readonly object Subscription = new { endpoint = Endpoint, p256dh = "device-key", auth = "device-auth" };
+    private static readonly string DeviceKey = CreateDeviceKey();
+    private static readonly string DeviceAuth = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(16));
+    private static readonly object Subscription = new { endpoint = Endpoint, p256dh = DeviceKey, auth = DeviceAuth };
+
+    [Fact]
+    public async Task UnsupportedEndpointIsRejectedBeforeSavingSubscription()
+    {
+        await StartAsync();
+        using var client = App.CreateClient();
+        var auth = await client.RegisterAsync("EMP001");
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, SubscriptionPath, auth.AccessToken(),
+            new { endpoint = "https://push.example.test/device", p256dh = DeviceKey, auth = DeviceAuth });
+
+        var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "validation_failed");
+        Assert.Contains("endpoint", problem.Errors!.Keys);
+        var active = await App.CallAsync<IPushSubscriptionRepository, IReadOnlyList<PushSubscription>>(
+            repository => repository.GetActiveByUserIdAsync(auth.UserId()));
+        Assert.Empty(active);
+    }
+
+    [Fact]
+    public async Task InvalidEncryptionKeysAreReportedByField()
+    {
+        await StartAsync();
+        using var client = App.CreateClient();
+        var auth = await client.RegisterAsync("EMP001");
+        using var response = await client.SendWithTokenAsync(HttpMethod.Put, SubscriptionPath, auth.AccessToken(),
+            new { endpoint = Endpoint, p256dh = "invalid-key", auth = "invalid-auth-secret" });
+
+        var problem = await ApiProblemAssert.ReadAsync(response, HttpStatusCode.BadRequest, "validation_failed");
+        Assert.Equal(["auth", "p256dh"], problem.Errors!.Keys.Order().ToArray());
+    }
 
     private InputTestApplication? _app;
 
@@ -49,11 +85,13 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
         Assert.Empty(await response.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NoContent, repeated.StatusCode);
         token = await OfferExtensionAsync(client, "EMP001", token);
+        Assert.Empty(App.Pushes.Pushes);
+        await DeliverDuePushesAsync();
         var push = Assert.Single(App.Pushes.Pushes);
         Assert.Equal(auth.UserId(), push.UserId);
         Assert.Equal(Endpoint, push.Endpoint);
-        Assert.Equal("device-key", push.P256dh);
-        Assert.Equal("device-auth", push.Auth);
+        Assert.Equal(DeviceKey, push.P256dh);
+        Assert.Equal(DeviceAuth, push.Auth);
         var listed = await SingleNotificationIdAsync(client, token);
         Assert.Equal(listed, push.Message.NotificationId);
     }
@@ -73,6 +111,7 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Empty(await response.Content.ReadAsStringAsync());
         token = await OfferExtensionAsync(client, "EMP001", token);
+        await DeliverDuePushesAsync();
         Assert.Empty(App.Pushes.Pushes);
         await SingleNotificationIdAsync(client, token);
     }
@@ -131,6 +170,7 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
             Assert.Equal(HttpStatusCode.NoContent, subscribed.StatusCode);
 
         token = await OfferExtensionAsync(client, "EMP001", token);
+        await DeliverDuePushesAsync();
 
         var id = await SingleNotificationIdAsync(client, token);
         Assert.Equal(id, Assert.Single(App.Pushes.Pushes).Message.NotificationId);
@@ -149,4 +189,15 @@ public sealed class PushSubscriptionTests(PostgresDatabase database) : IAsyncLif
 
     private static async Task<Guid> SingleNotificationIdAsync(HttpClient client, string token) =>
         Guid.Parse((await client.SingleNotificationAsync(token))["id"]!.GetValue<string>());
+
+    private Task<DueRunReport> DeliverDuePushesAsync() =>
+        App.CallAsync<INotificationCoordinator, DueRunReport>(
+            notifications => notifications.ProcessDueRetriesAsync(CancellationToken.None));
+
+    private static string CreateDeviceKey()
+    {
+        using var keys = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var point = keys.ExportParameters(false).Q;
+        return WebEncoders.Base64UrlEncode([4, .. point.X!, .. point.Y!]);
+    }
 }

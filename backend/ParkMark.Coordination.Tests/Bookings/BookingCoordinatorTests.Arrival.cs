@@ -188,6 +188,7 @@ public sealed partial class BookingCoordinatorTests
         var notification = await _host.SingleNotificationOfAsync(user.Id);
         Assert.Equal(NotificationType.BookingEnded, notification.Type);
         Assert.Equal("Мест нет", notification.Reason);
+        await _host.ProcessDueRetriesAsync();
         Assert.Single(_host.PushesTo(user.Id));
         Assert.False((await _host.GetCurrentBookingAsync(holder.Id))!.IsVirtual);
     }
@@ -305,6 +306,7 @@ public sealed partial class BookingCoordinatorTests
         Assert.Equal(HistoryActionType.BookingCancelled, cancelled.ActionType);
         Assert.Null(cancelled.InitiatorUserId);
         Assert.Equal("Мест нет", (await _host.SingleNotificationOfAsync(waiting.Id)).Reason);
+        await _host.ProcessDueRetriesAsync();
         Assert.Single(_host.PushesTo(waiting.Id));
     }
 }

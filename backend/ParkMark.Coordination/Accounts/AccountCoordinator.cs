@@ -105,6 +105,10 @@ internal sealed class AccountCoordinator(
             if (!user.VerifyPassword(currentPassword))
                 return ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.WrongCurrentPassword);
 
+            var kept = await refreshTokens.FindAsync(keepRefreshToken, token);
+            if (kept is not { RevokedAt: null } || kept.UserId != user.Id)
+                return ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.InvalidRefreshToken);
+
             try
             {
                 user.ChangePassword(newPassword);
@@ -114,10 +118,7 @@ internal sealed class AccountCoordinator(
                 return ScenarioResult<SessionUserView>.Fail(CoordinationErrorCodes.ValidationFailed);
             }
 
-            // Остаётся только токен текущего сеанса. Неизвестный или чужой токен не совпадёт ни с одним токеном
-            // пользователя, и тогда отзываются все.
-            var kept = await refreshTokens.FindAsync(keepRefreshToken, token);
-            await refreshTokens.RevokeActiveAsync(user.Id, kept?.Id, scope.Now, token);
+            await refreshTokens.RevokeActiveAsync(user.Id, kept.Id, scope.Now, token);
             return ScenarioResult<SessionUserView>.Ok(new SessionUserView(user.Id, user.Role));
         }, ct);
 

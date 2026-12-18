@@ -64,6 +64,7 @@ public sealed class ConflictRecheckTests(PostgresDatabase database) : IAsyncLife
         Assert.Empty(await _host.AllConflictsAsync(admin.Id, ConflictState.Open));
         var notifications = await _host.NotificationsOfAsync(admin.Id);
         Assert.Contains(notifications, notification => notification.Type == NotificationType.ConflictResolved);
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal(2, _host.PushesTo(admin.Id).Count);
         Assert.Contains(spotId, _host.MapUpdates.Updates[^1].SpotIds);
     }

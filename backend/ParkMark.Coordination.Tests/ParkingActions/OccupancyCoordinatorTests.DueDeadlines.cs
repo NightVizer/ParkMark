@@ -131,6 +131,7 @@ public sealed partial class OccupancyCoordinatorTests
         Assert.Equal(
             [HistoryActionType.BookingCreated, HistoryActionType.BookingExtensionOffered],
             (await _host.GetBookingHistoryAsync(booking.Id)).Select(entry => entry.ActionType));
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal(
             [NotificationType.BookingExtensionOffered],
             _host.PushesTo(waiting.Id).Select(push => push.Message.Type));
@@ -163,6 +164,7 @@ public sealed partial class OccupancyCoordinatorTests
             [HistoryActionType.BookingCreated, HistoryActionType.BookingExtensionOffered, HistoryActionType.BookingCancelled],
             (await _host.GetBookingHistoryAsync(booking.Id)).Select(entry => entry.ActionType));
         Assert.Equal(NotificationType.BookingEnded, (await _host.SingleNotificationOfAsync(queued.Id)).Type);
+        await _host.ProcessDueRetriesAsync();
         Assert.Equal(
             [NotificationType.BookingEnded],
             _host.PushesTo(queued.Id).Select(push => push.Message.Type));
@@ -227,6 +229,7 @@ public sealed partial class OccupancyCoordinatorTests
         var notification = await _host.SingleNotificationOfAsync(userId);
         Assert.Equal(NotificationType.BookingEnded, notification.Type);
         Assert.NotEqual("Мест нет", notification.Reason);
+        await _host.ProcessDueRetriesAsync();
         Assert.Single(_host.PushesTo(userId));
         Assert.Equal(new DueRunReport(0, 0, 0), await _host.ProcessDueDeadlinesAsync());
     }

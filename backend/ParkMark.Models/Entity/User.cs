@@ -9,15 +9,15 @@ public class User
 
     public Guid Id { get; }
 
-    public string EmployeeId { get; }
+    public string EmployeeId { get; } = null!;
 
-    public string Login { get; private set; }
+    public string Login { get; private set; } = null!;
 
-    public string PasswordHash { get; private set; }
+    public string PasswordHash { get; private set; } = null!;
 
-    public string FirstName { get; private set; }
+    public string FirstName { get; private set; } = null!;
 
-    public string LastName { get; private set; }
+    public string LastName { get; private set; } = null!;
 
     public string? MiddleName { get; private set; }
 

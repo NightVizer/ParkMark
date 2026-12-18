@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ParkMark.ExternalChannels.Map;
+using ParkMark.ExternalChannels.Notifications;
 using ParkMark.ExternalChannels.Push;
 using ParkMark.ExternalChannels.WebPush;
 
@@ -17,9 +18,12 @@ public static class ExternalChannelsRegistration
             .Validate(push => push.HasSenderCredentials ||
                 (string.IsNullOrWhiteSpace(push.VapidPrivateKey) && string.IsNullOrWhiteSpace(push.VapidSubject)),
                 "Для отправки Web Push задайте Push:VapidPrivateKey и Push:VapidSubject вместе.")
+            .Validate(push => push.CanSignPush(),
+                "Проверьте пару ключей Push:VapidPublicKey и Push:VapidPrivateKey и контакт Push:VapidSubject.")
             .ValidateOnStart();
 
         services.AddHttpClient<IWebPushSender, WebPushSender>()
+            .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
             {
                 AllowAutoRedirect = false,
@@ -29,6 +33,7 @@ public static class ExternalChannelsRegistration
 
         services.AddSignalR();
         services.AddSingleton<IMapUpdatePublisher, SignalRMapUpdatePublisher>();
+        services.AddSingleton<INotificationUpdatePublisher, SignalRNotificationUpdatePublisher>();
 
         return services;
     }

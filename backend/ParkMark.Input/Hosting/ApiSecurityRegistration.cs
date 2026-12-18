@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using ParkMark.ExternalChannels.Map;
+using ParkMark.ExternalChannels.Notifications;
 using ParkMark.Input.Api.Diagnostics;
 using ParkMark.Input.Security;
 using ParkMark.Models;
@@ -17,7 +19,7 @@ namespace ParkMark.Input.Hosting;
 /// </summary>
 internal static class ApiSecurityRegistration
 {
-    internal const string MapHubCorsPolicy = "ParkingMapHub";
+    internal const string SignalRCorsPolicy = "SignalR";
 
     /// <summary>Регистрирует безопасность входного слоя. Неверные настройки не дают приложению стартовать.</summary>
     public static IServiceCollection AddApiSecurity(this IServiceCollection services, IConfiguration configuration)
@@ -44,6 +46,7 @@ internal static class ApiSecurityRegistration
         services.AddTrustedProxies(configuration);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        services.Replace(ServiceDescriptor.Singleton<IUserIdProvider, SignalRUserIdProvider>());
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<IOptions<JwtOptions>, TimeProvider>(ConfigureBearer);
         services.AddAuthorizationBuilder().AddPolicy(ApiPolicies.Admin, policy => policy
@@ -59,7 +62,7 @@ internal static class ApiSecurityRegistration
                 .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
                 .WithHeaders("Authorization", "Content-Type", "traceparent")
                 .WithExposedHeaders(RequestLogContextMiddleware.TraceIdHeader, "Retry-After"));
-            cors.AddPolicy(MapHubCorsPolicy, policy => policy
+            cors.AddPolicy(SignalRCorsPolicy, policy => policy
                 .WithOrigins(client.Value.AllowedOrigins)
                 .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Delete)
                 .AllowAnyHeader()
@@ -91,7 +94,8 @@ internal static class ApiSecurityRegistration
             {
                 var request = context.Request;
                 if (HttpMethods.IsGet(request.Method)
-                    && request.Path.Equals(new PathString(ParkingMapHub.Route))
+                    && (request.Path.Equals(new PathString(ParkingMapHub.Route))
+                        || request.Path.Equals(new PathString(NotificationsHub.Route)))
                     && !request.Headers.ContainsKey("Authorization")
                     && request.Query.TryGetValue("access_token", out var token)
                     && token.Count == 1)

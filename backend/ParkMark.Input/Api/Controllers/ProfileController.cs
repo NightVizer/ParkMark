@@ -34,10 +34,11 @@ public sealed class ProfileController(
     [HttpPut("password")]
     [EnableRateLimiting(AuthRateLimit.Policy)]
     [EndpointSummary("Сменить пароль")]
-    [EndpointDescription("В ответе новая пара токенов, прочие refresh-токены пользователя отзываются.")]
+    [EndpointDescription("Требуется действующий refresh-токен текущего сеанса. В ответе новый access-токен и прежний refresh-токен. Прочие refresh-токены пользователя отзываются.")]
     [Consumes("application/json")]
     [ProducesResponseType<TokenPairResponse>(StatusCodes.Status200OK, "application/json")]
     [ApiErrors(StatusCodes.Status400BadRequest, "wrong_current_password")]
+    [ApiErrors(StatusCodes.Status401Unauthorized, "invalid_refresh_token")]
     [ApiErrors(StatusCodes.Status429TooManyRequests, "too_many_requests")]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct) =>
         responder.Ok(

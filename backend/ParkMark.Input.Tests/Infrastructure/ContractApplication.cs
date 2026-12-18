@@ -38,6 +38,8 @@ internal static class TestSettings
         ["Jwt:SigningKey"] = "parkmark-test-signing-key-256-bits-minimum!",
         ["Cors:AllowedOrigins:0"] = ClientOrigin,
         ["RateLimiting:PermitLimit"] = "10000",
-        ["Push:VapidPublicKey"] = VapidPublicKey
+        ["Push:VapidPublicKey"] = VapidPublicKey,
+        ["Push:VapidPrivateKey"] = "",
+        ["Push:VapidSubject"] = ""
     };
 }

@@ -54,6 +54,7 @@ internal static class ApiPlatformRegistration
         services.TryAddSingleton<IApiResponder, ApiResponder>();
         services.TryAddScoped<RequestValidationFilter>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRequestValidator, ChangePasswordRequestValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRequestValidator, PushSubscriptionRequestValidator>());
         return services;
     }
 

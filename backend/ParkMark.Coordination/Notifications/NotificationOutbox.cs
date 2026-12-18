@@ -4,15 +4,15 @@ using ParkMark.BusinessLogic.Offline;
 using ParkMark.BusinessLogic.Parking;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess.Interfaces;
+using ParkMark.ExternalChannels.Notifications;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.Coordination.Notifications;
 
 /// <summary>
-/// Исходящая очередь уведомлений: уведомления создаются в транзакции сценария по фактически применённому исходу, push
-/// по ним уходит после фиксации, один раз на сценарий. Вместе с уведомлением ставится страховочное задание повтора
-/// доставки: так уведомление не теряется, если итог первой отправки не записан. Единственный вызывающий правила
+/// Исходящая очередь уведомлений: уведомление и задание первой доставки сохраняются в одной транзакции сценария.
+/// Отправка начинается в фоновом задании после фиксации. Единственный вызывающий правила
 /// уведомлений. Повтор события с тем же ключом дедупликации — сохранённого раньше или переданного этим же сценарием —
 /// второго уведомления не создаёт.
 /// </summary>
@@ -77,10 +77,8 @@ internal sealed class NotificationOutbox(
     ISchedulerRepository scheduler,
     INotificationRules rules,
     IUserRepository users,
-    PushDelivery delivery) : INotificationOutbox
+    INotificationUpdatePublisher updates) : INotificationOutbox
 {
-    private const string PushKey = "push";
-
     /// <inheritdoc />
     public Task AddForBookingAsync(
         ScenarioScope scope,
@@ -90,7 +88,10 @@ internal sealed class NotificationOutbox(
         string eventKey,
         Guid? historyId,
         CancellationToken ct) =>
-        AddAsync(scope, rules.ForBooking(booking, decision, parking, eventKey), historyId, ct);
+        AddAsync(scope, rules.ForBooking(booking, decision, parking, eventKey), historyId, ct,
+            decision.Outcome is BookingRuleOutcome.Remind or BookingRuleOutcome.OfferExtension
+                ? decision.NextCheckAt
+                : null);
 
     /// <inheritdoc />
     public async Task AddForAdminCorrectionAsync(
@@ -141,7 +142,8 @@ internal sealed class NotificationOutbox(
         ScenarioScope scope,
         IReadOnlyList<NotificationDecision> decisions,
         Guid? historyId,
-        CancellationToken ct)
+        CancellationToken ct,
+        DateTimeOffset? pushExpiresAt = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
 
@@ -160,15 +162,11 @@ internal sealed class NotificationOutbox(
                 decision.DedupKey,
                 scope.Now,
                 historyId,
-                decision.Reason);
+                decision.Reason,
+                pushExpiresAt);
             await notifications.AddAsync(notification, ct);
-            var guard = ScheduledTrigger.ForNotificationRetry(
-                notification.Id, scope.Now + PushDelivery.FirstAttemptGuardDelay);
-            await scheduler.AddAsync(guard, ct);
-            scope.AddNotification(notification.Id, guard.Id);
+            await scheduler.AddAsync(ScheduledTrigger.ForNotificationRetry(notification.Id, scope.Now), ct);
+            scope.AfterCommit(token => updates.PublishAsync(notification.UserId, notification.Id, token));
         }
-
-        if (scope.Deliveries.Count > 0)
-            scope.AfterCommitOnce(PushKey, token => delivery.DispatchAsync(scope.Deliveries.ToArray(), token));
     }
 }

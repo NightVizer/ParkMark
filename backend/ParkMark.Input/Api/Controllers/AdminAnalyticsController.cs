@@ -35,7 +35,7 @@ public sealed class AdminAnalyticsController(
     /// <summary>Возвращает число принятых запросов брони и отказов «Мест нет» за окно <c>[from, to)</c>.</summary>
     [HttpGet("requests")]
     [EndpointSummary("Получить аналитику запросов")]
-    [EndpointDescription("succeeded — число успешных броней, refusedNoSpots — число отказов «Мест нет». Если данных нет, возвращается 200 с пустыми рядами.")]
+    [EndpointDescription("succeeded — число успешных броней, refusedNoSpots — число отказов «Мест нет». Если данных нет, оба счётчика равны нулю.")]
     [ProducesResponseType<RequestAnalyticsResponse>(StatusCodes.Status200OK, "application/json")]
     public async Task<IActionResult> GetRequests(
         [FromQuery, BindRequired] DateTimeOffset from,
