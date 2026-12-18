@@ -1,37 +1,28 @@
 import { ApiError, request } from './client'
 import { queryClient } from './queryClient'
+import { lockSession, readSession, watchSession, writeSession } from './sessionStore'
+import type { StoredSession } from './sessionStore'
 
 export type TokenPair = { accessToken: string; refreshToken: string; accessTokenExpiresAt: string }
 
-const storageKey = 'parkmark.refreshToken'
-function readToken() {
-  try {
-    return sessionStorage.getItem(storageKey)
-  } catch {
-    return null
-  }
-}
-function storeToken(token: string | null) {
-  try {
-    if (token) sessionStorage.setItem(storageKey, token)
-    else sessionStorage.removeItem(storageKey)
-  } catch {
-    return
-  }
-}
-
-let refreshToken = readToken()
+let stored = readSession()
 let tokens: TokenPair | null = null
 let generation = 0
 let pending: Promise<TokenPair> | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
-let status: 'ready' | 'restoring' | 'failed' = refreshToken ? 'restoring' : 'ready'
+let status: 'ready' | 'restoring' | 'failed' = stored ? 'restoring' : 'ready'
 const listeners = new Set<() => void>()
+let stopWatching: (() => void) | undefined
 
 export function subscribeSession(listener: () => void) {
   listeners.add(listener)
+  if (listeners.size === 1) {
+    stopWatching = watchSession(syncSession)
+    syncSession()
+  }
   return () => {
     listeners.delete(listener)
+    if (!listeners.size) stopWatching?.()
   }
 }
 export function getSessionStatus() {
@@ -59,57 +50,107 @@ function scheduleRefresh(at: number) {
   )
 }
 
-export function setSession(value: TokenPair) {
+function setSession(value: TokenPair, id: string) {
   tokens = value
-  refreshToken = value.refreshToken
-  storeToken(refreshToken)
+  stored = { id, refreshToken: value.refreshToken }
+  writeSession(stored)
   const expiry = Date.parse(value.accessTokenExpiresAt)
   scheduleRefresh(expiry - Math.min(30_000, (expiry - Date.now()) / 5))
   notify('ready')
 }
 
-export async function endSession(revoke: (value: TokenPair) => Promise<unknown>) {
-  const owner = generation
-  storeToken(null)
-  clearTimeout(timer)
-  try {
-    if (pending) await pending.catch(() => undefined)
-    if (owner !== generation || !tokens) return
-    clearTimeout(timer)
-    storeToken(null)
-    await revoke(tokens)
-  } finally {
-    if (owner === generation) clearSession()
-  }
-}
-
-export function clearSession() {
+function resetSession(next: StoredSession | null) {
   generation++
   clearTimeout(timer)
   pending = null
   tokens = null
-  refreshToken = null
-  storeToken(null)
+  stored = next
   queryClient.clear()
+}
+
+function syncSession() {
+  const latest = readSession()
+  if (stored?.id === latest?.id) {
+    stored = latest
+    return
+  }
+  resetSession(latest)
+  notify(latest ? 'restoring' : 'ready')
+  if (latest) void refreshSession().catch(() => undefined)
+}
+
+export function startSession(value: TokenPair, signal?: AbortSignal) {
+  return lockSession(async () => {
+    if (signal?.aborted) return
+    resetSession(null)
+    setSession(value, crypto.getRandomValues(new Uint32Array(4)).join('-'))
+  })
+}
+
+export function clearSession() {
+  const owner = generation
+  syncSession()
+  if (owner !== generation) return
+  writeSession(null)
+  resetSession(null)
   notify('ready')
+}
+
+function withRefreshToken<T>(action: (session: StoredSession) => Promise<T>) {
+  const owner = generation
+  return lockSession(async () => {
+    syncSession()
+    if (owner !== generation || !stored) throw new ApiError(401, 'unauthenticated')
+    return action(stored)
+  })
+}
+
+export async function endSession(revoke: (value: TokenPair) => Promise<unknown>) {
+  const owner = generation
+  clearTimeout(timer)
+  if (pending) await pending.catch(() => undefined)
+  if (owner !== generation) return
+  await withRefreshToken(async ({ refreshToken }) => {
+    const current = tokens
+    clearSession()
+    if (current) await revoke({ ...current, refreshToken })
+  })
+}
+
+export function updateSession(send: (session: TokenPair) => Promise<unknown>) {
+  return withSession(() =>
+    withRefreshToken(async ({ id, refreshToken }) => {
+      if (!tokens) throw new ApiError(401, 'unauthenticated')
+      const result = await send({ ...tokens, refreshToken })
+      if (stored?.id !== id) throw new ApiError(401, 'unauthenticated')
+      if (!isTokenPair(result)) {
+        clearSession()
+        throw new ApiError(200, 'invalid_response')
+      }
+      setSession(result, id)
+    }),
+  )
 }
 
 export function refreshSession(): Promise<TokenPair> {
   if (pending) return pending
-  if (!refreshToken) return Promise.reject(new ApiError(401, 'unauthenticated'))
+  if (!stored) return Promise.reject(new ApiError(401, 'unauthenticated'))
   const previous = tokens
   const owner = generation
   if (!getActiveSession()) notify('restoring')
-  pending = request('/auth/refresh', { refreshToken }, { signal: AbortSignal.timeout(10_000) })
-    .then((result) => {
+  pending = withRefreshToken(async ({ id, refreshToken }) => {
+    try {
+      const result = await request(
+        '/auth/refresh',
+        { refreshToken },
+        { signal: AbortSignal.timeout(10_000) },
+      )
       if (owner !== generation) throw new ApiError(401, 'unauthenticated')
-      if (tokens !== previous && tokens) return tokens
       if (!isTokenPair(result)) throw new ApiError(200, 'invalid_response')
-      setSession(result)
+      setSession(result, id)
       return result
-    })
-    .catch((error: unknown) => {
-      if (generation === owner && tokens === previous) {
+    } catch (error) {
+      if (generation === owner) {
         if (
           error instanceof ApiError &&
           (error.status === 401 || error.code === 'invalid_response')
@@ -122,10 +163,10 @@ export function refreshSession(): Promise<TokenPair> {
         }
       }
       throw error
-    })
-    .finally(() => {
-      if (owner === generation) pending = null
-    })
+    }
+  }).finally(() => {
+    if (owner === generation) pending = null
+  })
   return pending
 }
 

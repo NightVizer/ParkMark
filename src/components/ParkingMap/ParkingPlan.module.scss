@@ -1,0 +1,14 @@
+.plan {
+  pointer-events: none;
+  line-height: 22px;
+
+  > * {
+    position: absolute;
+    white-space: nowrap;
+  }
+}
+
+.lift {
+  font-size: 12px;
+  line-height: 15px;
+}

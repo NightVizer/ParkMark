@@ -84,6 +84,7 @@ export function useChangePasswordForm() {
     touched,
     canSubmit,
     submitted: mutation.isSuccess,
+    clearNotice: mutation.reset,
     pending: mutation.isPending,
     serverError: mutation.isError && !wrongPassword ? apiErrorMessage(mutation.error) : '',
     changeField,

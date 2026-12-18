@@ -9,6 +9,7 @@ type Props = {
   place: ParkingPlace
   role: ParkingRole
   onClose: () => void
+  onOccupyWithoutBooking?: () => void
   onAssign: () => void
   onRelease: () => void
   onCancel: () => void
@@ -18,6 +19,7 @@ export function PlaceInfoDialog({
   place,
   role,
   onClose,
+  onOccupyWithoutBooking,
   onAssign,
   onRelease,
   onCancel,
@@ -35,6 +37,7 @@ export function PlaceInfoDialog({
       <strong>{details.title}</strong>
       <p className={styles.muted}>{details.description}</p>
       {place.reason && <p className={styles.muted}>Причина: {place.reason}</p>}
+      {onOccupyWithoutBooking && <Button onClick={onOccupyWithoutBooking}>Занял без брони</Button>}
       {role === 'admin' && managed && (
         <>
           {place.status === 'free' && <Button onClick={onAssign}>Назначить место</Button>}

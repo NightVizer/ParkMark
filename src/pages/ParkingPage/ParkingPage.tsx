@@ -1,5 +1,5 @@
 import { ParkingHeader } from '@/components/ParkingHeader/ParkingHeader'
-import { ParkingPlaceholder } from '@/components/ParkingPlaceholder/ParkingPlaceholder'
+import { ParkingMap } from '@/components/ParkingMap/ParkingMap'
 import { ParkingActions } from '@/components/ParkingActions/ParkingActions'
 import { ParkingDialogs } from '@/components/ParkingDialogs/ParkingDialogs'
 import { ParkingDemoControls } from '@/components/ParkingDemoControls/ParkingDemoControls'
@@ -9,6 +9,7 @@ import { Button } from '@/UI/Button/Button'
 import { Select } from '@/UI/Select/Select'
 import { floors } from '@/entities/parkingMocks'
 import { useParkingDemo } from '@/hooks/useParkingDemo'
+import { useAutoDismiss } from '@/hooks/useAutoDismiss'
 import { useDataFreshness } from '@/hooks/useDataFreshness'
 import styles from './ParkingPage.module.scss'
 
@@ -49,8 +50,10 @@ function ParkingContent({
 }) {
   const parking = useParkingDemo(isAdmin ? 'admin' : 'employee', {
     id: profile.employeeId,
+    tags: profile.tags,
     name: [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' '),
   })
+  const noticeRef = useAutoDismiss(parking.notice, parking.clearNotice)
   const updatedAt = Math.max(
     ...parking.places
       .filter((place) => place.floor === parking.floor)
@@ -72,11 +75,11 @@ function ParkingContent({
           </option>
         ))}
       </Select>
-      <ParkingPlaceholder floor={parking.floor} />
+      <ParkingMap key={parking.floor} parking={parking} />
       <p className={styles.freshness}>{freshness}</p>
       <ParkingActions parking={parking} />
-      <div role="status" className={styles.notice}>
-        {parking.notice}
+      <div ref={noticeRef} role="status" className={styles.notice}>
+        {parking.notice?.message}
       </div>
       {demo && <ParkingDemoControls parking={parking} />}
       <ParkingDialogs parking={parking} />
