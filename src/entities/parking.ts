@@ -11,6 +11,7 @@ export type ParkingPlace = {
   updatedAt: number
   employee?: Employee
   reason?: string
+  isActive?: boolean
   availableForMe?: boolean
   isMine?: boolean
 }
@@ -24,6 +25,7 @@ export type ParkingDialog =
         | 'release'
         | 'cancel'
         | 'close'
+        | 'reopen'
         | 'manual'
         | 'restricted'
         | 'conflict'
@@ -39,6 +41,14 @@ export type ParkingActionDialog =
     }
   | { type: 'cancelOwn' | 'releaseAll' }
   | null
+export type ParkingApiDialog =
+  ParkingActionDialog | { type: 'assign' | 'adminRelease' | 'close' | 'reopen'; placeId: string }
+
+export type AdminParkingAction =
+  | { type: 'assign'; targetUserId?: string }
+  | { type: 'release'; doNotAskOwner: boolean }
+  | { type: 'close' | 'reopen' }
+
 export type ParkingActionsController = {
   places: ParkingPlace[]
   floor: number | string

@@ -14,6 +14,7 @@ type Props = {
   onRelease?: () => void
   onCancel?: () => void
   onClosePlace?: () => void
+  onReopen?: () => void
 }
 export function PlaceInfoDialog({
   place,
@@ -24,10 +25,12 @@ export function PlaceInfoDialog({
   onRelease,
   onCancel,
   onClosePlace,
+  onReopen,
 }: Props) {
   const freshness = useDataFreshness(place.updatedAt)
   const details = placeDescriptions[place.kind]
   const managed = isManaged(place)
+  const active = place.isActive ?? place.status !== 'closed'
   return (
     <Modal title={`Место №${place.number} · ${place.floor} этаж`} onClose={onClose} compact>
       <p className={styles.status}>
@@ -40,20 +43,29 @@ export function PlaceInfoDialog({
       {onOccupyWithoutBooking && <Button onClick={onOccupyWithoutBooking}>Занял без брони</Button>}
       {role === 'admin' && managed && (
         <>
+          {place.employee && (
+            <p className={styles.employee}>
+              {place.employee.name}
+              <br />
+              ID {place.employee.id}
+            </p>
+          )}
           {place.status === 'free' && onAssign && (
             <Button onClick={onAssign}>Назначить место</Button>
           )}
-          {place.status === 'occupied' && onRelease && (
-            <Button variant="danger" onClick={onRelease}>
-              Освободить место
-            </Button>
-          )}
+          {(place.status === 'occupied' || (place.status === 'closed' && place.employee)) &&
+            onRelease && (
+              <Button variant="danger" onClick={onRelease}>
+                Освободить место
+              </Button>
+            )}
           {place.status === 'reserved' && onCancel && (
             <Button variant="danger" onClick={onCancel}>
               Отменить бронь
             </Button>
           )}
-          {place.status !== 'closed' && onClosePlace && (
+          {!active && onReopen && <Button onClick={onReopen}>Открыть место</Button>}
+          {active && onClosePlace && (
             <Button variant="danger" onClick={onClosePlace}>
               Закрыть место
             </Button>

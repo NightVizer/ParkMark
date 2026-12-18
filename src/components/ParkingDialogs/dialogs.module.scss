@@ -11,10 +11,37 @@
   background: var(--color-control);
   line-height: 1.45;
 }
-.form {
+.adminForm,
+.buttons {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
+  min-width: 0;
+}
+.buttons {
+  gap: 8px;
+}
+.staffSelect {
+  text-overflow: ellipsis;
+}
+.error {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  border-radius: 12px;
+  padding: 12px;
+}
+.check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+  input {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    margin: 0;
+    accent-color: var(--color-danger);
+  }
 }
 .switch {
   display: flex;
@@ -23,9 +50,10 @@
   background: var(--color-control);
   border-radius: 12px;
   button {
-    flex: 1;
+    flex: 1 auto;
     min-width: 0;
     padding-inline: 8px;
+    font-size: 15px;
   }
 }
 .reason {
@@ -35,7 +63,7 @@
   font-size: 15px;
   textarea {
     width: 100%;
-    min-height: 112px;
+    min-height: 80px;
     resize: vertical;
     border: 0;
     border-radius: 12px;

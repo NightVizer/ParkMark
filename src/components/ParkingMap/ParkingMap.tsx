@@ -1,7 +1,7 @@
 import { isManaged, statusLabels, type ParkingActionsController } from '@/entities/parking'
 import { Button } from '@/UI/Button/Button'
 import { Select } from '@/UI/Select/Select'
-import { parkingPlan, planHeight, planWidth } from '@/entities/parkingPlan'
+import { getPlanNumber, planHeight, planWidth } from '@/entities/parkingPlan'
 import { useMapViewport } from '@/hooks/useMapViewport'
 import { ParkingPlan } from './ParkingPlan'
 import styles from './ParkingMap.module.scss'
@@ -10,7 +10,7 @@ export function ParkingMap({ parking }: { parking: ParkingActionsController }) {
   const { viewport, view, zoom } = useMapViewport()
   const { x, y, scale } = view
   const places = parking.places.filter((place) => place.floor === parking.floor)
-  const unmapped = places.filter((place) => !parkingPlan[Number(place.number) - 1])
+  const unmapped = places.filter((place) => !getPlanNumber(place.number, place.floor))
 
   return (
     <section className={styles.map} aria-label={`Карта парковки, ${parking.floor} этаж`}>

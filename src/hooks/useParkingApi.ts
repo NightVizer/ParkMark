@@ -1,28 +1,30 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   arriveAtParking,
   cancelBooking,
   changeSpotOccupancy,
   createBooking,
-  getParkingMap,
-  releaseAllSpots,
+  parkingMapKey,
 } from '@/api/parking'
-import { apiErrorMessage } from '@/api/client'
+import { ApiError, apiErrorMessage } from '@/api/client'
 import type { Profile } from '@/entities/profile'
 import { isManaged } from '@/entities/parking'
-import type { Employee, ParkingActionDialog, ParkingRole, ParkingSession } from '@/entities/parking'
-
-const mapKey = ['parking', 'map'] as const
+import type {
+  AdminParkingAction,
+  Employee,
+  ParkingApiDialog,
+  ParkingRole,
+  ParkingSession,
+} from '@/entities/parking'
+import { useAdminParkingAction } from './useAdminParkingAction'
+import { useParkingRealtime } from './useParkingRealtime'
 
 export function useParkingApi(profile: Profile, isAdmin: boolean) {
   const queryClient = useQueryClient()
-  const mapQuery = useQuery({
-    queryKey: mapKey,
-    queryFn: ({ signal }) => getParkingMap(signal),
-  })
+  const { mapQuery, warning } = useParkingRealtime()
   const [selectedFloor, setSelectedFloor] = useState<number | string | null>(null)
-  const [dialog, setDialog] = useState<ParkingActionDialog>(null)
+  const [dialog, setDialog] = useState<ParkingApiDialog>(null)
   const [notice, setNotice] = useState<{ message: string } | null>(null)
 
   const currentUser: Employee = {
@@ -71,7 +73,7 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
   }
 
   function invalidateMap() {
-    return queryClient.invalidateQueries({ queryKey: mapKey })
+    return queryClient.invalidateQueries({ queryKey: parkingMapKey })
   }
 
   const bookingMutation = useMutation({
@@ -119,14 +121,9 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
     },
     onError: handleError,
   })
-  const releaseAllMutation = useMutation({
-    mutationFn: releaseAllSpots,
-    onSuccess: async (releasedCount) => {
-      setDialog(null)
-      showNotice(`Освобождено мест: ${releasedCount}`)
-      await invalidateMap()
-    },
-    onError: handleError,
+  const admin = useAdminParkingAction((message) => {
+    setDialog(null)
+    showNotice(message)
   })
 
   function reserve() {
@@ -180,16 +177,34 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
     occupancyMutation.mutate({ spotId, action: 'release' })
   }
 
-  function releaseAll() {
-    if (!isAdmin || releaseAllMutation.isPending) return
+  function changeSpot(action: AdminParkingAction, reason: string) {
+    if (!isAdmin || admin.pending || !selectedPlace || !isManaged(selectedPlace) || !reason.trim())
+      return
     setNotice(null)
-    releaseAllMutation.mutate()
+    admin.submit({ type: 'spot', spotId: selectedPlace.id, action, reason: reason.trim() })
+  }
+
+  function releaseAll(reason: string) {
+    if (!isAdmin || admin.pending || !reason.trim()) return
+    setNotice(null)
+    admin.submit({ type: 'releaseAll', reason: reason.trim() })
+  }
+
+  function changeDialog(next: ParkingApiDialog) {
+    if (admin.pending) return
+    if (admin.error) admin.reset()
+    setDialog(next)
   }
 
   return {
     map: mapQuery.data,
     loading: mapQuery.isPending,
-    error: mapQuery.isError ? apiErrorMessage(mapQuery.error) : '',
+    error:
+      mapQuery.isLoadingError ||
+      (mapQuery.error instanceof ApiError && mapQuery.error.status === 403)
+        ? apiErrorMessage(mapQuery.error)
+        : '',
+    warning,
     retry: () => void mapQuery.refetch(),
     updatedAt: mapQuery.data?.serverTime ?? 0,
     places,
@@ -200,8 +215,11 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
     currentUser,
     session,
     dialog,
-    setDialog,
-    closeDialog: () => setDialog(null),
+    setDialog: changeDialog,
+    closeDialog: () => changeDialog(null),
+    adminPending: admin.pending,
+    adminError: admin.error,
+    changeSpot,
     selectedPlace,
     ownPlace: ownPlaceWithUser,
     canOccupyManually,

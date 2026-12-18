@@ -1,26 +1,20 @@
-import { Modal } from '@/UI/Modal/Modal'
-import { Button } from '@/UI/Button/Button'
+import { AdminActionDialog, type AdminDialogProps } from './AdminActionDialog'
 import styles from './dialogs.module.scss'
 
-export function ReleaseAllDialog({
-  onClose,
-  onConfirm,
-}: {
-  onClose: () => void
-  onConfirm: () => void
-}) {
+type Props = AdminDialogProps & { onConfirm: (reason: string) => void }
+
+export function ReleaseAllDialog(props: Props) {
   return (
-    <Modal title="Освободить все места?" onClose={onClose}>
+    <AdminActionDialog
+      {...props}
+      title="Освободить все места?"
+      confirmLabel="Освободить все места"
+      danger
+    >
       <p className={styles.muted}>
-        Занятые места компании будут освобождены, а брони отменены. Закрытые и неуправляемые места
-        останутся без изменений.
+        Все занятые места компании на всех этажах будут освобождены. Предварительные брони
+        сохранятся.
       </p>
-      <Button variant="danger" onClick={onConfirm}>
-        Освободить все места
-      </Button>
-      <Button variant="secondary" onClick={onClose}>
-        Отмена
-      </Button>
-    </Modal>
+    </AdminActionDialog>
   )
 }

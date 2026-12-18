@@ -111,6 +111,7 @@ function ParkingApiContent({ profile, isAdmin }: { profile: Profile; isAdmin: bo
     <ParkingContentView
       parking={parking}
       updatedAt={parking.updatedAt}
+      warning={parking.warning}
       floorOptions={parking.floors}
       dialogs={<ParkingApiDialogs parking={parking} />}
     />
@@ -120,12 +121,14 @@ function ParkingApiContent({ profile, isAdmin }: { profile: Profile; isAdmin: bo
 function ParkingContentView({
   parking,
   updatedAt,
+  warning,
   floorOptions,
   demoControls,
   dialogs,
 }: {
   parking: ParkingActionsController
   updatedAt: number
+  warning?: string
   floorOptions: (number | string)[]
   demoControls?: ReactNode
   dialogs: ReactNode
@@ -151,6 +154,11 @@ function ParkingContentView({
         ))}
       </Select>
       <ParkingMap key={parking.floor} parking={parking} />
+      {warning && (
+        <div role="status" className={styles.notice}>
+          {warning}
+        </div>
+      )}
       <p className={styles.freshness}>{freshness}</p>
       <ParkingActions parking={parking} />
       <div ref={noticeRef} role="status" className={styles.notice}>

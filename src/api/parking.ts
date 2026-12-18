@@ -1,6 +1,15 @@
 import { ApiError, request } from './client'
 import { withSession } from './session'
-import type { Employee, ParkingPlace, PlaceKind, PlaceStatus } from '@/entities/parking'
+import { getPlanNumber, placeKind } from '@/entities/parkingPlan'
+import type {
+  AdminParkingAction,
+  Employee,
+  ParkingPlace,
+  PlaceKind,
+  PlaceStatus,
+} from '@/entities/parking'
+
+export const parkingMapKey = ['parking', 'map'] as const
 
 type SpotStatusDto = 'Free' | 'Occupied' | 'Unavailable' | 'Mutual' | 'Questioned'
 type BookingStatusDto =
@@ -22,6 +31,7 @@ type ParkingSpotDto = ParkingPlace & {
 }
 
 export type ParkingMap = {
+  parkingId: string
   serverTime: number
   availableForMe: number
   floors: { id: string; number: string; spots: ParkingSpotDto[] }[]
@@ -109,8 +119,9 @@ function toPlaceStatus(status: SpotStatusDto): PlaceStatus {
   }
 }
 
-function toPlaceKind(status: SpotStatusDto, properties: string[]): PlaceKind {
-  if (status === 'Mutual') return 'public'
+function toPlaceKind(status: SpotStatusDto, properties: string[], planNumber?: number): PlaceKind {
+  if (status === 'Mutual')
+    return planNumber && placeKind(planNumber) === 'external' ? 'external' : 'public'
   if (properties.includes('Invalid') || properties.includes('Место для людей с инвалидностью'))
     return 'accessible'
   if (properties.includes('ElectricVehicleCharging') || properties.includes('Зарядное место'))
@@ -157,7 +168,8 @@ function parseSpot(value: unknown, floor: string, updatedAt: number): ParkingSpo
     number: value.number,
     floor,
     status: value.isActive ? toPlaceStatus(value.status) : 'closed',
-    kind: toPlaceKind(value.status, propertyNames),
+    isActive: value.isActive,
+    kind: toPlaceKind(value.status, propertyNames, getPlanNumber(value.number, floor)),
     updatedAt,
     employee,
     availableForMe: value.availableForMe,
@@ -175,6 +187,7 @@ function parseParkingMap(value: unknown): ParkingMap {
   if (
     !isRecord(value) ||
     typeof value.parkingId !== 'string' ||
+    !value.parkingId ||
     typeof value.name !== 'string' ||
     !isDate(value.serverTime) ||
     typeof value.availableForMe !== 'number' ||
@@ -200,6 +213,7 @@ function parseParkingMap(value: unknown): ParkingMap {
     value.my.occupiedSpot == null ? null : parseSpotReference(value.my.occupiedSpot)
 
   return {
+    parkingId: value.parkingId,
     serverTime: updatedAt,
     availableForMe: value.availableForMe,
     floors,
@@ -266,10 +280,52 @@ export async function changeSpotOccupancy(
   return result.result
 }
 
-export async function releaseAllSpots(): Promise<number> {
-  const result = await send('/admin/parking/release-all', 'POST', {
-    reason: 'Освобождение всех мест администратором через интерфейс парковки',
+export async function searchEmployees(search: string, cursor: string | null, signal: AbortSignal) {
+  const result = await send('/admin/users/search', 'POST', { search, cursor, limit: 20 }, signal)
+  if (
+    !isRecord(result) ||
+    !Array.isArray(result.items) ||
+    (result.nextCursor != null && typeof result.nextCursor !== 'string')
+  )
+    throw invalidResponse()
+
+  const items = result.items.map((item: unknown) => {
+    if (
+      !isRecord(item) ||
+      typeof item.id !== 'string' ||
+      !item.id ||
+      typeof item.employeeId !== 'string' ||
+      typeof item.fullName !== 'string'
+    )
+      throw invalidResponse()
+    return { id: item.id, employeeId: item.employeeId, fullName: item.fullName }
   })
+  return { items, nextCursor: result.nextCursor || null }
+}
+
+export async function updateSpotAsAdmin(
+  spotId: string,
+  action: AdminParkingAction,
+  reason: string,
+) {
+  const { type, ...params } = action
+  const result = await send(`/admin/spots/${encodeURIComponent(spotId)}/${type}`, 'POST', {
+    ...params,
+    reason,
+  })
+  if (
+    !isRecord(result) ||
+    !isRecord(result.spot) ||
+    result.spot.id !== spotId ||
+    typeof result.historyId !== 'string' ||
+    typeof result.ownerNotified !== 'boolean'
+  )
+    throw invalidResponse()
+  return { ownerNotified: result.ownerNotified }
+}
+
+export async function releaseAllSpots(reason: string): Promise<number> {
+  const result = await send('/admin/parking/release-all', 'POST', { reason })
   if (
     !isRecord(result) ||
     typeof result.releasedCount !== 'number' ||

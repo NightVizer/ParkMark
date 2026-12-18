@@ -36,6 +36,7 @@ export function ParkingDialogs({ parking }: { parking: ParkingController }) {
           onRelease={() => parking.setDialog({ type: 'release', placeId: place.id })}
           onCancel={() => parking.setDialog({ type: 'cancel', placeId: place.id })}
           onClosePlace={() => parking.setDialog({ type: 'close', placeId: place.id })}
+          onReopen={() => parking.setDialog({ type: 'reopen', placeId: place.id })}
         />
       )
     case 'assign':
@@ -46,7 +47,10 @@ export function ParkingDialogs({ parking }: { parking: ParkingController }) {
           employees={employees}
           canAssignSelf={parking.session.state !== 'parked'}
           onClose={onClose}
-          onConfirm={parking.occupy}
+          onConfirm={(_, id) => {
+            const employee = id ? employees.find((item) => item.id === id) : parking.currentUser
+            if (employee) parking.occupy(employee)
+          }}
         />
       )
     case 'release':
@@ -54,7 +58,15 @@ export function ParkingDialogs({ parking }: { parking: ParkingController }) {
     case 'cancel':
       return <CancelBookingDialog place={place} onClose={onClose} onConfirm={parking.release} />
     case 'close':
-      return <ClosePlaceDialog place={place} onClose={onClose} onConfirm={parking.closePlace} />
+    case 'reopen':
+      return (
+        <ClosePlaceDialog
+          place={place}
+          reopen={dialog.type === 'reopen'}
+          onClose={onClose}
+          onConfirm={parking.changeAvailability}
+        />
+      )
     case 'manual':
       return (
         <ManualParkingDialog place={place} onClose={onClose} onConfirm={() => parking.occupy()} />

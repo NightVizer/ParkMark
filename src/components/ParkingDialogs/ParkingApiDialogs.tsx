@@ -1,4 +1,8 @@
 import type { ParkingApiController } from '@/hooks/useParkingApi'
+import { isManaged } from '@/entities/parking'
+import { AdminReleaseDialog } from './AdminReleaseDialog'
+import { AssignPlaceDialog } from './AssignPlaceDialog'
+import { ClosePlaceDialog } from './ClosePlaceDialog'
 import { CancelBookingDialog } from './CancelBookingDialog'
 import { ManualParkingDialog } from './ManualParkingDialog'
 import { PlaceInfoDialog } from './PlaceInfoDialog'
@@ -10,14 +14,46 @@ import { RestrictedPlaceDialog } from './RestrictedPlaceDialog'
 export function ParkingApiDialogs({ parking }: { parking: ParkingApiController }) {
   const { dialog, selectedPlace, closeDialog } = parking
   if (!dialog) return null
+  const adminPlace =
+    parking.role === 'admin' && selectedPlace && isManaged(selectedPlace) ? selectedPlace : null
+  const adminProps = {
+    onClose: closeDialog,
+    pending: parking.adminPending,
+    error: parking.adminError,
+  }
 
-  switch (dialog.type) {
+  const { type } = dialog
+  switch (type) {
     case 'info':
       return selectedPlace ? (
         <PlaceInfoDialog
           place={selectedPlace}
           role={parking.role}
           onClose={closeDialog}
+          onAssign={
+            adminPlace
+              ? () => parking.setDialog({ type: 'assign', placeId: adminPlace.id })
+              : undefined
+          }
+          onClosePlace={
+            adminPlace
+              ? () => parking.setDialog({ type: 'close', placeId: adminPlace.id })
+              : undefined
+          }
+          onReopen={
+            adminPlace
+              ? () => parking.setDialog({ type: 'reopen', placeId: adminPlace.id })
+              : undefined
+          }
+          onRelease={
+            adminPlace
+              ? () =>
+                  parking.setDialog({
+                    type: adminPlace.id === parking.ownPlace?.id ? 'release' : 'adminRelease',
+                    placeId: adminPlace.id,
+                  })
+              : undefined
+          }
           onOccupyWithoutBooking={
             parking.canOccupyManually
               ? () => parking.setDialog({ type: 'manual', placeId: selectedPlace.id })
@@ -25,11 +61,43 @@ export function ParkingApiDialogs({ parking }: { parking: ParkingApiController }
           }
         />
       ) : null
+    case 'assign':
+      return adminPlace ? (
+        <AssignPlaceDialog
+          {...adminProps}
+          place={adminPlace}
+          currentUser={parking.currentUser}
+          canAssignSelf={parking.session.state !== 'parked' && adminPlace.availableForMe}
+          onConfirm={(reason, targetUserId) =>
+            parking.changeSpot({ type: 'assign', targetUserId }, reason)
+          }
+        />
+      ) : null
+    case 'close':
+    case 'reopen':
+      return adminPlace ? (
+        <ClosePlaceDialog
+          {...adminProps}
+          place={adminPlace}
+          reopen={type === 'reopen'}
+          onConfirm={(reason) => parking.changeSpot({ type }, reason)}
+        />
+      ) : null
+    case 'adminRelease':
+      return adminPlace ? (
+        <AdminReleaseDialog
+          {...adminProps}
+          place={adminPlace}
+          onConfirm={(reason, doNotAskOwner) =>
+            parking.changeSpot({ type: 'release', doNotAskOwner }, reason)
+          }
+        />
+      ) : null
     case 'cancelOwn':
       return <CancelBookingDialog onClose={closeDialog} onConfirm={parking.cancelOwn} />
     case 'releaseAll':
       return parking.role === 'admin' ? (
-        <ReleaseAllDialog onClose={closeDialog} onConfirm={parking.releaseAll} />
+        <ReleaseAllDialog {...adminProps} onConfirm={parking.releaseAll} />
       ) : null
     case 'release':
       return parking.ownPlace && parking.ownPlace.id === dialog.placeId ? (

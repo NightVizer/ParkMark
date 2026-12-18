@@ -46,6 +46,15 @@ export const parkingPlan = [
   ...wing(852.1, 244.35, 7),
 ]
 
+export function getPlanNumber(number: string | number, floor: string | number) {
+  const raw = String(number)
+  const prefix = `${floor}-`
+  const local = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw
+  if (!/^\d+$/.test(local)) return undefined
+  const index = Number(local)
+  return index >= 1 && index <= parkingPlan.length ? index : undefined
+}
+
 export function placeKind(number: number): PlaceKind {
   if ([7, 8, 9, 70, 71, 72].includes(number)) return 'charging'
   if ([25, 26, 51, 52].includes(number)) return 'accessible'

@@ -111,7 +111,10 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
   function release() {
     if (role !== 'admin' && selectedPlace?.id !== ownPlace?.id) return
     if (!selectedPlace || !isManaged(selectedPlace)) return
-    updatePlace(selectedPlace.id, { status: 'free', employee: undefined })
+    updatePlace(selectedPlace.id, {
+      status: selectedPlace.status === 'closed' ? 'closed' : 'free',
+      employee: undefined,
+    })
     if (ownPlace?.id === selectedPlace.id) setSession({ state: 'available' })
     showNotice(dialog?.type === 'cancel' ? 'Бронь отменена' : 'Место освобождено')
     closeDialog()
@@ -121,25 +124,37 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
     showNotice('Бронь отменена')
     closeDialog()
   }
-  function closePlace(reason: string) {
+  function changeAvailability(reason: string) {
     if (role !== 'admin' || !selectedPlace || !isManaged(selectedPlace) || !reason.trim()) return
-    updatePlace(selectedPlace.id, { status: 'closed', reason, employee: undefined })
-    setHistory((previous) => [...previous, { placeId: selectedPlace.id, reason, at: Date.now() }])
-    if (ownPlace?.id === selectedPlace.id) setSession({ state: 'available' })
-    showNotice(`Место №${selectedPlace.number} закрыто`)
+    const reopen = dialog?.type === 'reopen'
+    const employee = selectedPlace.status === 'reserved' ? undefined : selectedPlace.employee
+    updatePlace(selectedPlace.id, {
+      status: reopen ? (employee ? 'occupied' : 'free') : 'closed',
+      reason: reopen ? undefined : reason,
+      employee,
+    })
+    if (!reopen)
+      setHistory((previous) => [...previous, { placeId: selectedPlace.id, reason, at: Date.now() }])
+    showNotice(`Место №${selectedPlace.number} ${reopen ? 'открыто' : 'закрыто'}`)
     closeDialog()
   }
   function releaseAll() {
     if (role !== 'admin') return
     setPlaces((previous) =>
       previous.map((place) =>
-        isManaged(place) && (place.status === 'occupied' || place.status === 'reserved')
-          ? { ...place, status: 'free', employee: undefined, updatedAt: Date.now() }
+        isManaged(place) &&
+        (place.status === 'occupied' || (place.status === 'closed' && place.employee))
+          ? {
+              ...place,
+              status: place.status === 'closed' ? 'closed' : 'free',
+              employee: undefined,
+              updatedAt: Date.now(),
+            }
           : place,
       ),
     )
-    setSession({ state: 'available' })
-    showNotice('Места освобождены, брони отменены')
+    if (session.state === 'parked') setSession({ state: 'available' })
+    showNotice('Места освобождены')
     closeDialog()
   }
   return {
@@ -163,7 +178,7 @@ export function useParkingDemo(role: ParkingRole, currentUser: Employee) {
     occupy,
     release,
     cancelOwn,
-    closePlace,
+    changeAvailability,
     releaseAll,
   }
 }
