@@ -9,8 +9,7 @@ public sealed partial class HistoryCoordinatorTests
     /// <summary>
     /// Проверяет отчёт о загрузке: срезы этажей на начало каждого интервала восстанавливаются из истории переходов мест —
     /// до первого перехода место в статусе «до» этого перехода, после — в статусе «после» последнего; занятые и доступные
-    /// места по этажам. Известное ограничение: закрытие места берётся по текущему состоянию, поэтому место, закрытое
-    /// после окна, в окне не считается доступным.
+    /// места по этажам. Закрытие места тоже берётся из истории, поэтому место, закрытое после окна, в окне доступно.
     /// </summary>
     [Fact]
     public async Task OccupancyReportRestoresFloorLoadFromSpotTransitions()
@@ -46,7 +45,7 @@ public sealed partial class HistoryCoordinatorTests
         var c = floors.Single(floor => floor.FloorId != floorA && floor.FloorId != floorB);
         Assert.Equal("3", c.Number);
         Assert.Equal([0, 0, 0], c.Buckets.Select(bucket => bucket.Occupied));
-        Assert.Equal([0, 0, 0], c.Buckets.Select(bucket => bucket.Available));
+        Assert.Equal([1, 1, 1], c.Buckets.Select(bucket => bucket.Available));
         Assert.False(closed.IsActive);
     }
 

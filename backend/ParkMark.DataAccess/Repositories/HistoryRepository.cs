@@ -192,6 +192,69 @@ public class HistoryRepository : IHistoryRepository
             .ToList();
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<SpotAvailabilityChange>> GetSpotAvailabilityChangesAsync(
+        Guid parkingId,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken ct = default)
+    {
+        var fromUtc = from.ToUniversalTime();
+        var toUtc = to.ToUniversalTime();
+        var rows = AvailabilityRows(parkingId);
+        var lastBefore = rows.Where(row => row.At <= fromUtc)
+            .GroupBy(row => row.SpotId)
+            .Select(group => new { SpotId = group.Key, At = group.Max(row => row.At) });
+        var firstAfter = rows.Where(row => row.At >= toUtc)
+            .GroupBy(row => row.SpotId)
+            .Select(group => new { SpotId = group.Key, At = group.Min(row => row.At) });
+        var found = await rows
+            .Where(row => (row.At > fromUtc && row.At < toUtc)
+                || lastBefore.Any(last => last.SpotId == row.SpotId && last.At == row.At)
+                || firstAfter.Any(first => first.SpotId == row.SpotId && first.At == row.At))
+            .OrderBy(row => row.SpotId)
+            .ThenBy(row => row.At)
+            .ThenBy(row => row.HistoryId)
+            .ToListAsync(ct);
+        return found
+            .Select(row => new SpotAvailabilityChange(row.HistoryId, row.SpotId, row.At, row.IsActive))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Закрытия и открытия мест парковки по записям действий администратора: по виду действия, а у записей без него —
+    /// по переходу между «свободно» и «недоступно».
+    /// </summary>
+    private IQueryable<AvailabilityRow> AvailabilityRows(Guid parkingId) =>
+        from entry in _parkMarkDbContext.HistoryEntries
+        join details in _parkMarkDbContext.AdminActionHistoryDetails on entry.Id equals details.HistoryId
+        where entry.ParkingId == parkingId
+            && (details.ActionKind == AdminActionKind.Close
+                || details.ActionKind == AdminActionKind.Reopen
+                || (details.ActionKind == null
+                    && ((details.PreviousSpotStatus == SpotStatus.Free && details.NewSpotStatus == SpotStatus.Unavailable)
+                        || (details.PreviousSpotStatus == SpotStatus.Unavailable && details.NewSpotStatus == SpotStatus.Free))))
+        select new AvailabilityRow
+        {
+            HistoryId = entry.Id,
+            SpotId = details.SpotId,
+            At = entry.CreatedAt,
+            IsActive = details.ActionKind == AdminActionKind.Reopen
+                || (details.ActionKind == null && details.NewSpotStatus == SpotStatus.Free)
+        };
+
+    /// <summary>Строка смены закрытия места в запросе.</summary>
+    private sealed class AvailabilityRow
+    {
+        public Guid HistoryId { get; init; }
+
+        public Guid SpotId { get; init; }
+
+        public DateTimeOffset At { get; init; }
+
+        public bool IsActive { get; init; }
+    }
+
     /// <summary>Переходы мест парковки: записи с деталями отметки и записи с деталями действия администратора.</summary>
     private IQueryable<TransitionRow> TransitionRows(Guid parkingId)
     {

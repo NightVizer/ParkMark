@@ -128,12 +128,13 @@ public sealed class CoordinationTestHost : IAsyncDisposable
 
     /// <summary>
     /// Добавляет на парковку MVP новый этаж с одним местом. <paramref name="prepare"/> может перевести место в нужное
-    /// состояние до сохранения, например занять его.
+    /// состояние до сохранения, например занять его. <paramref name="createdAt"/> — время создания места; без него
+    /// место ведёт себя как место старых данных.
     /// </summary>
-    public async Task<Guid> AddSpotAsync(Action<ParkingSpot>? prepare = null)
+    public async Task<Guid> AddSpotAsync(Action<ParkingSpot>? prepare = null, DateTimeOffset? createdAt = null)
     {
         var floorNumber = Interlocked.Increment(ref _floorCount).ToString(CultureInfo.InvariantCulture);
-        var spot = new ParkingSpot($"{floorNumber}-1");
+        var spot = new ParkingSpot($"{floorNumber}-1", createdAt: createdAt);
         prepare?.Invoke(spot);
         await SeedAsync(async services =>
         {

@@ -52,6 +52,15 @@ public class LookupMapping
             [BookingEndReason.NoSpots] = "no_spots",
             [BookingEndReason.UserRequested] = "user_requested"
         };
+    private static readonly IReadOnlyDictionary<AdminActionKind, string> AdminActionKindStrings =
+        new Dictionary<AdminActionKind, string>
+        {
+            [AdminActionKind.Close] = "close",
+            [AdminActionKind.Reopen] = "reopen",
+            [AdminActionKind.Release] = "release",
+            [AdminActionKind.ReleaseWithoutAsking] = "release_without_asking",
+            [AdminActionKind.Assign] = "assign"
+        };
     private static readonly IReadOnlyDictionary<OccupancyStatus, Guid> OccupancyStatusIds =
         new Dictionary<OccupancyStatus, Guid>
         {
@@ -158,6 +167,8 @@ public class LookupMapping
         BookingStatusIds.ToDictionary(entry => entry.Value, entry => entry.Key);
     private static readonly IReadOnlyDictionary<string, BookingEndReason> BookingEndReasonsByString =
         BookingEndReasonStrings.ToDictionary(entry => entry.Value, entry => entry.Key);
+    private static readonly IReadOnlyDictionary<string, AdminActionKind> AdminActionKindsByString =
+        AdminActionKindStrings.ToDictionary(entry => entry.Value, entry => entry.Key);
     private static readonly IReadOnlyDictionary<Guid, OccupancyStatus> OccupancyStatusesById =
         OccupancyStatusIds.ToDictionary(entry => entry.Value, entry => entry.Key);
     private static readonly IReadOnlyDictionary<Guid, OccupancySource> OccupancySourcesById =
@@ -201,6 +212,9 @@ public class LookupMapping
     internal static readonly ValueConverter<BookingEndReason, string> BookingEndReasonConverter = new(
         reason => BookingEndReasonStrings[reason],
         code => BookingEndReasonsByString[code]);
+    internal static readonly ValueConverter<AdminActionKind, string> AdminActionKindConverter = new(
+        kind => AdminActionKindStrings[kind],
+        code => AdminActionKindsByString[code]);
     internal static readonly ValueConverter<OccupancyStatus, Guid> OccupancyStatusConverter = new(
         status => OccupancyStatusIds[status],
         id => OccupancyStatusesById[id]);

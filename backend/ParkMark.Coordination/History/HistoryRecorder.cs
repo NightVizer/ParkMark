@@ -32,13 +32,17 @@ internal sealed record BookingHistoryEvent(
 /// <param name="Reason">Причина, указанная администратором.</param>
 /// <param name="AdminId">Администратор — инициатор записи.</param>
 /// <param name="EventKey">Ключ события.</param>
+/// <param name="Action">
+/// Вид действия: по нему отчёт о загрузке отличает закрытие и открытие места от других действий с теми же статусами.
+/// </param>
 internal sealed record AdminHistoryEvent(
     ParkingSpot Spot,
     SpotStatus PreviousStatus,
     Guid? AffectedUserId,
     string Reason,
     Guid AdminId,
-    string EventKey);
+    string EventKey,
+    AdminActionKind Action);
 
 /// <summary>Разрешение офлайн-конфликта для истории.</summary>
 /// <param name="Spot">Место после разрешения.</param>
@@ -252,7 +256,8 @@ internal sealed class HistoryRecorder(IHistoryRecordRules rules, IHistoryReposit
             adminEvent.PreviousStatus,
             adminEvent.Spot.Status,
             adminEvent.AffectedUserId,
-            adminEvent.Reason);
+            adminEvent.Reason,
+            adminEvent.Action);
         var facts = new HistoryFacts(
             entryId,
             parkingId,

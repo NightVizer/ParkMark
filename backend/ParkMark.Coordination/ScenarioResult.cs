@@ -13,7 +13,11 @@ public enum ScenarioOutcome
 /// <summary>Отказ сценария.</summary>
 /// <param name="Code">Код отказа из <see cref="CoordinationErrorCodes"/>.</param>
 /// <param name="AlternativeAddress">Запасная парковка — только у <see cref="CoordinationErrorCodes.NoSpots"/>.</param>
-public sealed record ScenarioError(string Code, string? AlternativeAddress = null);
+/// <param name="Field">
+/// Поле запроса, к которому относится отказ, — путь в JSON в camelCase; только у
+/// <see cref="CoordinationErrorCodes.ValidationFailed"/>, когда сценарий может его назвать.
+/// </param>
+public sealed record ScenarioError(string Code, string? AlternativeAddress = null, string? Field = null);
 
 /// <summary>Общее у результатов сценария с данными и без: по ним исполнитель решает, фиксировать ли транзакцию.</summary>
 internal interface IScenarioResult

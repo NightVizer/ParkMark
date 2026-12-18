@@ -19,10 +19,13 @@ public sealed class AdminAnalyticsController(
     ICurrentUser user,
     IApiResponder responder) : ControllerBase
 {
-    /// <summary>Возвращает загрузку этажей на начало каждого интервала окна <c>[from, to)</c>.</summary>
+    /// <summary>
+    /// Возвращает загрузку этажей на начало каждого интервала окна <c>[from, to)</c>; окно больше
+    /// <see cref="AnalyticsRange.MaxBuckets"/> интервалов отклоняется.
+    /// </summary>
     [HttpGet("occupancy")]
     [EndpointSummary("Получить аналитику занятости")]
-    [EndpointDescription("occupied и available показывают занятость и доступную вместимость по этажам за интервалы. Если данных нет, возвращается 200 с пустыми рядами.")]
+    [EndpointDescription("occupied и available показывают занятость и доступную вместимость по этажам за интервалы. Если данных нет, возвращается 200 с пустыми рядами. Окно — не больше 10 000 интервалов: иначе 400 validation_failed с полем bucketMinutes.")]
     [ProducesResponseType<OccupancyAnalyticsResponse>(StatusCodes.Status200OK, "application/json")]
     public async Task<IActionResult> GetOccupancy([FromQuery] AnalyticsQuery query, CancellationToken ct) =>
         responder.Ok(

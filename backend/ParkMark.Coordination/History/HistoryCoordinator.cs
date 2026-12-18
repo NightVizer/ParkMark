@@ -112,6 +112,9 @@ internal sealed class HistoryCoordinator(
         // Окно и интервал проверяет правило — до построения срезов: для неверного окна их не построить.
         if (analytics.CalculateOccupancy(window, bucket, []).Outcome == AnalyticsRuleOutcome.InvalidWindow)
             return ScenarioResult<OccupancyAnalyticsView>.Fail(CoordinationErrorCodes.ValidationFailed);
+        if (BucketCount(range, bucket) > AnalyticsRange.MaxBuckets)
+            return ScenarioResult<OccupancyAnalyticsView>.Fail(new ScenarioError(
+                CoordinationErrorCodes.ValidationFailed, Field: AnalyticsRange.BucketField));
 
         var snapshot = await snapshots.ReadAsync(ct);
         var report = analytics.CalculateOccupancy(
@@ -149,9 +152,18 @@ internal sealed class HistoryCoordinator(
             : ScenarioResult<RequestAnalyticsView>.Ok(new RequestAnalyticsView(report.Succeeded, report.RefusedNoSpots));
     }
 
+    /// <summary>Число интервалов окна — начал From + k·bucket &lt; To; окно непустое, шаг положителен.</summary>
+    private static long BucketCount(AnalyticsRange range, TimeSpan bucket)
+    {
+        var length = (range.To - range.From).Ticks;
+        return length / bucket.Ticks + (length % bucket.Ticks == 0 ? 0 : 1);
+    }
+
     /// <summary>
-    /// Срезы этажей на начала интервалов From + k·bucket &lt; To. Статус места — из истории его переходов, без истории —
-    /// текущий. Закрытие места — текущее: история его не хранит (известное ограничение).
+    /// Срезы этажей на начала интервалов From + k·bucket &lt; To. Место, созданное позже начала интервала, в срез не
+    /// входит; место без времени создания (старые данные) входит во все срезы. Статус места — из истории его переходов,
+    /// без истории — текущий. Закрытие места — из закрытий и открытий в истории действий администратора, без них —
+    /// текущее.
     /// </summary>
     private async Task<IReadOnlyList<FloorOccupancySnapshot>> BuildFloorSnapshotsAsync(
         Parking parking,
@@ -161,6 +173,8 @@ internal sealed class HistoryCoordinator(
     {
         var timelines = SpotStatusTimeline.Build(
             await history.GetSpotTransitionsAsync(parking.Id, range.From, range.To, ct));
+        var availability = SpotAvailabilityTimeline.Build(
+            await history.GetSpotAvailabilityChangesAsync(parking.Id, range.From, range.To, ct));
         var starts = new List<DateTimeOffset>();
         for (var start = range.From; ; start += bucket)
         {
@@ -174,10 +188,11 @@ internal sealed class HistoryCoordinator(
                 floor.Id,
                 start,
                 floor.Spots
+                    .Where(spot => spot.CreatedAt is not { } createdAt || createdAt <= start)
                     .Select(spot => new SpotLoadFacts(
                         spot.Id,
                         timelines.TryGetValue(spot.Id, out var timeline) ? timeline.StatusAt(start) : spot.Status,
-                        spot.IsActive))
+                        availability.TryGetValue(spot.Id, out var changes) ? changes.IsActiveAt(start) : spot.IsActive))
                     .ToArray())))
             .ToArray();
     }

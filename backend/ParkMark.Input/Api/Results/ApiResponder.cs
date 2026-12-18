@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using ParkMark.Coordination;
 using ParkMark.Input.Api.Contracts;
+using ParkMark.Input.Api.Validation;
 
 namespace ParkMark.Input.Api.Results;
 
@@ -19,7 +20,10 @@ public interface IApiResponder
     /// <summary>Успех — <c>201</c> с DTO из данных сценария, отказ — ошибка по коду сценария.</summary>
     IActionResult Created<TView, TBody>(ScenarioResult<TView> result, Func<TView, TBody> map);
 
-    /// <summary>Отказ сценария: ошибка по его коду, при «Мест нет» — с адресом запасной парковки.</summary>
+    /// <summary>
+    /// Отказ сценария: ошибка по его коду, при «Мест нет» — с адресом запасной парковки, при названном сценарием поле —
+    /// с ошибкой этого поля.
+    /// </summary>
     IActionResult Problem(ScenarioError error);
 
     /// <summary>Ошибка по коду с необязательными ошибками полей.</summary>
@@ -58,7 +62,10 @@ internal sealed class ApiResponder(IApiProblemFactory problems) : IApiResponder
     public IActionResult Problem(ScenarioError error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        return ToResult(problems.Create(error.Code, alternativeAddress: error.AlternativeAddress));
+        var errors = error.Field is { } field
+            ? new Dictionary<string, string[]> { [field] = [ValidationErrors.InvalidValue] }
+            : null;
+        return ToResult(problems.Create(error.Code, errors, error.AlternativeAddress));
     }
 
     /// <inheritdoc />

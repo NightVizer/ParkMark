@@ -111,6 +111,32 @@ public sealed class AdminAnalyticsTests(PostgresDatabase database) : IAsyncLifet
         Assert.Equal([missing], Assert.IsType<Dictionary<string, string[]>>(problem.Errors).Keys);
     }
 
+    /// <summary>
+    /// Загрузка с окном ровно на 10 000 интервалов — <c>200</c> с 10 000 срезами; на 10 001 —
+    /// <c>400 validation_failed</c> с полем <c>bucketMinutes</c>.
+    /// </summary>
+    [Fact]
+    public async Task OccupancyOverTenThousandBucketsIsValidationFailedOnBucketMinutes()
+    {
+        await App.AddFloorAsync("1", new ParkingSpot("1-1"));
+        using var client = App.CreateClient();
+        var admin = (await client.RegisterAsync("ADM001")).AccessToken();
+
+        using var atLimit = await client.SendWithTokenAsync(
+            HttpMethod.Get,
+            $"/api/v1/admin/analytics/occupancy?from={Query(Start)}&to={Query(Start.AddMinutes(10_000))}&bucketMinutes=1",
+            admin);
+        using var overLimit = await client.SendWithTokenAsync(
+            HttpMethod.Get,
+            $"/api/v1/admin/analytics/occupancy?from={Query(Start)}&to={Query(Start.AddMinutes(10_001))}&bucketMinutes=1",
+            admin);
+
+        var report = await atLimit.ReadJsonAsync(HttpStatusCode.OK);
+        Assert.Equal(10_000, Assert.Single(report["floors"]!.AsArray())!["buckets"]!.AsArray().Count);
+        var problem = await ApiProblemAssert.ReadAsync(overLimit, HttpStatusCode.BadRequest, "validation_failed");
+        Assert.Equal(["bucketMinutes"], Assert.IsType<Dictionary<string, string[]>>(problem.Errors).Keys);
+    }
+
     private static string Query(DateTimeOffset time) =>
         Uri.EscapeDataString(time.ToString("O", CultureInfo.InvariantCulture));
 }

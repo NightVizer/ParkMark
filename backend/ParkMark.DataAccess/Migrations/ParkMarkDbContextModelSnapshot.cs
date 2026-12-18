@@ -656,6 +656,10 @@ namespace ParkMark.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("history_id");
 
+                    b.Property<string>("ActionKind")
+                        .HasColumnType("text")
+                        .HasColumnName("admin_action_kind_code");
+
                     b.Property<Guid?>("AffectedUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("affected_user_id");
@@ -1171,6 +1175,10 @@ namespace ParkMark.DataAccess.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
 
                     b.Property<Guid>("FloorId")
                         .HasColumnType("uuid")

@@ -71,6 +71,20 @@ public interface IHistoryRepository
         DateTimeOffset to,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// Возвращает закрытия и открытия мест парковки по записям действий администратора, нужные, чтобы восстановить,
+    /// закрыто ли место в любой момент окна [<paramref name="from"/>, <paramref name="to"/>): у каждого места — последнюю
+    /// смену не позже <paramref name="from"/>, все смены внутри окна и первую смену не раньше <paramref name="to"/>.
+    /// Закрытие — запись с видом действия Close, открытие — Reopen. У записи без вида действия (сделанной до его
+    /// появления) закрытием считается переход «свободно → недоступно», открытием — «недоступно → свободно»; прочие такие
+    /// записи не отличить от других действий, и они не возвращаются. Упорядочены по месту и времени.
+    /// </summary>
+    Task<IReadOnlyList<SpotAvailabilityChange>> GetSpotAvailabilityChangesAsync(
+        Guid parkingId,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken ct = default);
+
     /// <summary>Возвращает страницу записей истории с указанным статусом.</summary>
     Task<RepositoryPage<HistoryEntry>> GetByHistoryStatusAsync(
         HistoryStatus status, string? cursor, int limit, CancellationToken ct = default);

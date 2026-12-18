@@ -25,6 +25,12 @@ public class ParkingSpot
 
     public DateTimeOffset? NightConfirmedAt { get; private set; }
 
+    /// <summary>
+    /// Время создания места. У мест, созданных до появления этого времени, — <see langword="null"/>: отчёт о загрузке
+    /// считает такое место существующим всегда.
+    /// </summary>
+    public DateTimeOffset? CreatedAt { get; private set; }
+
     private ParkingSpot(Guid id, string number)
     {
         Id = id;
@@ -32,11 +38,15 @@ public class ParkingSpot
         _spotTags = [];
     }
 
-    /// <summary>Создаёт парковочное место с номером, набором меток и допустимым начальным статусом.</summary>
+    /// <summary>
+    /// Создаёт парковочное место с номером, набором меток, допустимым начальным статусом и временем создания
+    /// <paramref name="createdAt"/> (без него место ведёт себя как место старых данных).
+    /// </summary>
     public ParkingSpot(
         string number,
         IEnumerable<SpotTag>? spotTags = null,
-        SpotStatus initialStatus = SpotStatus.Free)
+        SpotStatus initialStatus = SpotStatus.Free,
+        DateTimeOffset? createdAt = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(number);
         if (initialStatus is not (SpotStatus.Free or SpotStatus.Unavailable or SpotStatus.Mutual))
@@ -50,6 +60,7 @@ public class ParkingSpot
         Number = number;
         Status = initialStatus;
         IsActive = initialStatus != SpotStatus.Unavailable;
+        CreatedAt = createdAt;
     }
 
     /// <summary>Проверяет, активно ли место, свободно ли оно и допускают ли метки пользователя его занятие.</summary>
