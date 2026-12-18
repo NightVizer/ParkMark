@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ParkMark.DataAccess.Interfaces;
+using ParkMark.Models;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.DataAccess.Repositories;
@@ -38,6 +39,20 @@ public class ParkingRepository : IParkingRepository
         await _parkMarkDBContext.SpotTagLinks.LoadAsync(parking.Floors.SelectMany(floor => floor.Spots), ct);
         return parking;
     }
+
+    /// <inheritdoc />
+    public async Task<Parking?> GetWithoutSpotsAsync(Guid parkingId, CancellationToken ct = default) =>
+        await _parkMarkDBContext.Parkings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == parkingId, ct);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> GetOccupiedSpotIdsAsync(Guid parkingId, CancellationToken ct = default) =>
+        await _parkMarkDBContext.ParkingSpots
+            .Where(spot =>
+                _parkMarkDBContext.Floors.Any(floor => floor.Id == spot.FloorId && floor.ParkingId == parkingId)
+                && (spot.Status == SpotStatus.Occupied || spot.Status == SpotStatus.Questioned))
+            .OrderBy(spot => spot.Id)
+            .Select(spot => spot.Id)
+            .ToListAsync(ct);
 
     public async Task<Floor?> GetFloorByIdAsync(Guid floorId, CancellationToken ct = default)
     {

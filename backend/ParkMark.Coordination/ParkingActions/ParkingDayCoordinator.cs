@@ -12,16 +12,19 @@ namespace ParkMark.Coordination.ParkingActions;
 /// Реализует <see cref="IParkingDayCoordinator"/>. Сначала своей транзакцией ставит задание на ближайшую полночь, если
 /// его нет; сбой планирования журналируется и пачку не прерывает. Затем обрабатывает наступившие задания полуночи
 /// парковки MVP по одному. Полночь — несколько транзакций, каждая под блокировкой парковки (ADR 0002): начало
-/// перечитывает задание и выбирает места для вопроса; каждое место проверяется своей транзакцией, и
-/// упавшее место журналируется, не откатывая остальные; конец помечает задание обработанным. Полночь с упавшим местом
-/// не выполнена (ВР17): задание остаётся ожидающим и повторяется с задержкой, а повтор спрашивает только упавшие места.
-/// Если наступило другое задание полуночи, упавшие места повторяет оно, а это задание помечается обработанным. Проверяется последняя
-/// наступившая полночь, а следующее задание ставится на ближайшую полночь после текущего момента, поэтому после простоя
-/// выполняется одна пропущенная полночь — последняя.
+/// перечитывает задание и выбирает занятые места; каждое место проверяется своей транзакцией, и упавшее место
+/// журналируется, не откатывая остальные; конец помечает задание обработанным. Полночь не читает весь снимок парковки:
+/// только парковку без мест, идентификаторы занятых мест и каждое место отдельно, — поэтому испорченное место или бронь
+/// парковки ей не мешают, а транзакция места читает одно место (ВР17 п.2, п.4). Полночь с упавшим местом не выполнена
+/// (ВР17 п.1): задание остаётся ожидающим и повторяется с задержкой, а повтор спрашивает только упавшие места. Если
+/// наступило другое задание полуночи, упавшие места повторяет оно, а это задание помечается обработанным. Проверяется
+/// последняя наступившая полночь, а следующее задание ставится на ближайшую полночь после текущего момента, поэтому
+/// после простоя выполняется одна пропущенная полночь — последняя.
 /// </summary>
 internal sealed class ParkingDayCoordinator(
     ScenarioRunner runner,
     ParkingSnapshotReader snapshots,
+    IParkingRepository parkings,
     ISchedulerRepository scheduler,
     INightCheckRules night,
     ISpotChangeCoordinator spotChanges,
@@ -53,8 +56,8 @@ internal sealed class ParkingDayCoordinator(
         {
             await runner.RunAsync("parking-day.ensure-midnight", async (scope, token) =>
             {
-                var snapshot = await snapshots.ReadForChangeAsync(token);
-                await ScheduleNextAsync(snapshot.Parking, scope.Now, token);
+                var parking = await snapshots.ReadParkingAsync(token);
+                await ScheduleNextAsync(parking, scope.Now, token);
                 return ScenarioResult.Ok();
             }, ct);
         }
@@ -80,8 +83,7 @@ internal sealed class ParkingDayCoordinator(
             if (trigger is null || !trigger.IsDue(scope.Now))
                 return ScenarioResult<MidnightRun?>.Ok(null);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
-            var parking = snapshot.Parking;
+            var parking = await snapshots.ReadParkingAsync(token);
             if (trigger.TargetId != parking.Id)
                 throw new InvalidOperationException(
                     $"Задание полуночи {trigger.Id} относится к парковке {trigger.TargetId}, а не к парковке MVP.");
@@ -90,11 +92,8 @@ internal sealed class ParkingDayCoordinator(
             // полночь сегодняшнего дня: так спрашиваются и занятия, начатые во время простоя.
             var day = calendar.LocalDay(parking, scope.Now);
             var midnightUtc = calendar.MidnightUtc(parking, day.AddDays(-1));
-            var spotIds = snapshot.Spots
-                .Where(spot => ShouldCheck(snapshot, spot, day, midnightUtc))
-                .Select(spot => spot.Id)
-                .ToArray();
-            return ScenarioResult<MidnightRun?>.Ok(new MidnightRun(day, midnightUtc, spotIds));
+            var spotIds = await parkings.GetOccupiedSpotIdsAsync(parking.Id, token);
+            return ScenarioResult<MidnightRun?>.Ok(new MidnightRun(parking.Id, day, midnightUtc, spotIds));
         }, ct);
         if (started.Data is not { } run)
             return DueItemOutcome.Skipped;
@@ -125,22 +124,6 @@ internal sealed class ParkingDayCoordinator(
     }
 
     /// <summary>
-    /// Отбор мест для проверки: место, которое правило спросило бы сейчас. Место, на котором правило падает, тоже
-    /// отбирается: его ошибка журналируется в его собственной транзакции, а не обрывает полночь.
-    /// </summary>
-    private bool ShouldCheck(ParkingSnapshot snapshot, ParkingSpot spot, DateOnly day, DateTimeOffset midnightUtc)
-    {
-        try
-        {
-            return night.OpenNightCheck(snapshot.Facts(spot), day, midnightUtc).Outcome != NightOccupancyOutcome.NoChange;
-        }
-        catch (Exception)
-        {
-            return true;
-        }
-    }
-
-    /// <summary>
     /// Ночная проверка одного места своей транзакцией под блокировкой парковки: место перечитывается, решение
     /// принимается заново. Сбой журналируется событием <c>parking-day.midnight-spot-failed</c> и не мешает остальным.
     /// Возвращает, проверено ли место.
@@ -151,15 +134,16 @@ internal sealed class ParkingDayCoordinator(
         {
             await runner.RunAsync("parking-day.midnight-spot", async (scope, token) =>
             {
-                var snapshot = await snapshots.ReadForChangeAsync(token);
-                if (snapshot.FindSpot(spotId) is not { } spot)
+                if (await parkings.GetParkingSpotByIdAsync(spotId, token) is not { } spot)
                     return ScenarioResult.Ok();
 
-                var decision = night.OpenNightCheck(snapshot.Facts(spot), run.Day, run.MidnightUtc);
+                // Ночное правило смотрит только на занятие места; брони места ему не нужны и не читаются.
+                var facts = new SpotFacts(run.ParkingId, spot, heldBookingId: null, assignedBookingId: null);
+                var decision = night.OpenNightCheck(facts, run.Day, run.MidnightUtc);
                 switch (decision.Outcome)
                 {
                     case NightOccupancyOutcome.MarkAndAsk:
-                        await spotChanges.ApplyNightAsync(scope, snapshot, decision, token);
+                        await spotChanges.AskNightAsync(scope, run.ParkingId, spot, decision, token);
                         break;
                     case NightOccupancyOutcome.NoChange:
                         break;
@@ -209,6 +193,10 @@ internal sealed class ParkingDayCoordinator(
             await scheduler.AddAsync(ScheduledTrigger.ForParkingMidnight(parking.Id, next), ct);
     }
 
-    /// <summary>Полночь, начатая заданием: парковочный день, момент полуночи и места для проверки.</summary>
-    private sealed record MidnightRun(DateOnly Day, DateTimeOffset MidnightUtc, IReadOnlyList<Guid> SpotIds);
+    /// <summary>Полночь, начатая заданием: парковка, парковочный день, момент полуночи и занятые места.</summary>
+    private sealed record MidnightRun(
+        Guid ParkingId,
+        DateOnly Day,
+        DateTimeOffset MidnightUtc,
+        IReadOnlyList<Guid> SpotIds);
 }

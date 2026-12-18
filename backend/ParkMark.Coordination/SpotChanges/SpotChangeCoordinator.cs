@@ -84,11 +84,22 @@ internal interface ISpotChangeCoordinator
         CancellationToken ct);
 
     /// <summary>
-    /// Применяет решение ночной проверки или ответа на ночной вопрос. Вопрос в полночь помечает место «под вопросом»
-    /// временем полуночи, пишет NightQuestioned без инициатора и задаёт владельцу ночной вопрос. «Ещё здесь» продлевает
-    /// занятие на следующий день и пишет NightConfirmed от имени владельца без уведомления. «Уехал» освобождает место
-    /// (SpotReleased от имени владельца, итог ответа ему), завершает назначенную бронь места и перераспределяет брони.
-    /// Сигнал карты — если статус места изменился.
+    /// Применяет вопрос ночной проверки к месту: помечает его «под вопросом» временем полуночи, пишет NightQuestioned
+    /// без инициатора и задаёт владельцу ночной вопрос; сигнал карты — если статус места изменился. Нужно только само
+    /// место: брони и другие места не читаются, поэтому испорченные данные остальной парковки вопросу не мешают.
+    /// </summary>
+    Task<SpotChangeResult> AskNightAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ParkingSpot spot,
+        NightOccupancyDecision decision,
+        CancellationToken ct);
+
+    /// <summary>
+    /// Применяет решение ответа на ночной вопрос. «Ещё здесь» продлевает занятие на следующий день и пишет
+    /// NightConfirmed от имени владельца без уведомления. «Уехал» освобождает место (SpotReleased от имени владельца,
+    /// итог ответа ему), завершает назначенную бронь места и перераспределяет брони. Сигнал карты — если статус места
+    /// изменился. Вопрос в полночь — <see cref="AskNightAsync"/>.
     /// </summary>
     Task<SpotChangeResult> ApplyNightAsync(
         ScenarioScope scope,
@@ -405,6 +416,38 @@ internal sealed class SpotChangeCoordinator(
     }
 
     /// <inheritdoc />
+    public async Task<SpotChangeResult> AskNightAsync(
+        ScenarioScope scope,
+        Guid parkingId,
+        ParkingSpot spot,
+        NightOccupancyDecision decision,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(spot);
+        ArgumentNullException.ThrowIfNull(decision);
+        if (decision.Outcome != NightOccupancyOutcome.MarkAndAsk || decision.SpotId != spot.Id)
+            throw new InvalidOperationException($"Решение {decision.Outcome} не задаёт ночной вопрос месту {spot.Id}.");
+
+        var occupancyVersion = spot.OccupiedAt
+            ?? throw new InvalidOperationException($"Место {spot.Id} не занято: ночной проверки нет.");
+        var questionId = OccupancyQuestionStore.NightQuestionId(spot.Id, occupancyVersion);
+        var previous = spot.Status;
+        spot.MarkQuestioned(decision.QuestionAt
+            ?? throw new InvalidOperationException("У ночного вопроса нет момента вопроса."));
+        var askKey = EventKeys.Night(spot.Id, decision.ParkingDay, occupancyVersion);
+        var historyId = await history.RecordNightAsync(
+            scope, parkingId, HistoryActionType.NightQuestioned, spot, previous, null, askKey, ct);
+        await notifications.AddForNightCheckAsync(scope, decision, questionId, askKey, historyId, ct);
+
+        if (spot.Status == previous)
+            return new SpotChangeResult(historyId, []);
+
+        PublishAfterCommit(scope, parkingId, spot.Id);
+        return new SpotChangeResult(historyId, [spot.Id]);
+    }
+
+    /// <inheritdoc />
     public async Task<SpotChangeResult> ApplyNightAsync(
         ScenarioScope scope,
         ParkingSnapshot snapshot,
@@ -428,14 +471,6 @@ internal sealed class SpotChangeCoordinator(
         Guid? historyId;
         switch (decision.Outcome)
         {
-            case NightOccupancyOutcome.MarkAndAsk:
-                spot.MarkQuestioned(decision.QuestionAt
-                    ?? throw new InvalidOperationException("У ночного вопроса нет момента вопроса."));
-                var askKey = EventKeys.Night(spot.Id, decision.ParkingDay, occupancyVersion);
-                historyId = await history.RecordNightAsync(
-                    scope, snapshot.Parking.Id, HistoryActionType.NightQuestioned, spot, previous, null, askKey, ct);
-                await notifications.AddForNightCheckAsync(scope, decision, questionId, askKey, historyId, ct);
-                break;
             case NightOccupancyOutcome.Confirm:
                 spot.ConfirmNight(scope.Now, snapshot.Parking);
                 historyId = await history.RecordNightAsync(
@@ -448,7 +483,7 @@ internal sealed class SpotChangeCoordinator(
                 await notifications.AddForNightCheckAsync(scope, decision, questionId: null, replyKey, historyId, ct);
                 break;
             default:
-                throw new InvalidOperationException($"Решение {decision.Outcome} не меняет место ночью.");
+                throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у ответа на ночной вопрос.");
         }
 
         if (spot.Status == previous)

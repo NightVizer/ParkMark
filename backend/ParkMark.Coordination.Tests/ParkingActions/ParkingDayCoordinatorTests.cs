@@ -414,9 +414,53 @@ public sealed class ParkingDayCoordinatorTests(PostgresDatabase database) : IAsy
         Assert.Equal(new DueRunReport(0, 0, 1), report);
         var scheduling = Assert.Single(WithCode(host, "parking-day.midnight-schedule-failed"));
         Assert.Equal(LogLevel.Error, scheduling.Level);
-        Assert.Equal(typeof(InvalidOperationException).FullName, scheduling.Properties.GetValueOrDefault("ExceptionType"));
-        Assert.Contains("Coordination:ParkingId", Assert.IsType<string>(scheduling.Properties.GetValueOrDefault("ExceptionMessage")));
+        Assert.Equal(
+            typeof(InvalidOperationException).FullName, scheduling.Properties.GetValueOrDefault("ExceptionType"));
+        Assert.Contains(
+            "Coordination:ParkingId",
+            Assert.IsType<string>(scheduling.Properties.GetValueOrDefault("ExceptionMessage")));
         Assert.Single(WithCode(host, "parking-day.midnight-failed"));
+    }
+
+    /// <summary>
+    /// Проверяет, что место, которое нельзя прочитать (статус, которого нет в модели), не останавливает ночную проверку
+    /// (ВР17 п.2): полночь ставится и выполняется, остальные места получают ночной вопрос, ничего не падает. Такое место
+    /// ломает чтение всей парковки, поэтому ночная проверка читает только парковку без мест и каждое место отдельно.
+    /// </summary>
+    [Fact]
+    public async Task UnreadableSpotDoesNotStopNightCheck()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.AddPushSubscriptionAsync(user.Id);
+        var spotId = await _host.AddSpotAsync();
+        var unreadableSpotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(user.Id, spotId);
+        var unknownStatusId = Guid.NewGuid();
+        await _host.ExecuteSqlAsync(
+            "INSERT INTO spot_state_status (id, name) VALUES (@id, 'Неизвестный')", ("id", unknownStatusId));
+        await _host.ExecuteSqlAsync(
+            "UPDATE parking_spot SET spot_state_status = @status WHERE id = @id",
+            ("status", unknownStatusId),
+            ("id", unreadableSpotId));
+
+        var beforeMidnight = await _host.ProcessDueMidnightsAsync();
+        _host.SetTime(FirstMidnight);
+        var atMidnight = await _host.ProcessDueMidnightsAsync();
+
+        Assert.Equal(new DueRunReport(0, 0, 0), beforeMidnight);
+        Assert.Equal(new DueRunReport(1, 0, 0), atMidnight);
+        await using (var scope = _host.CreateScope())
+        {
+            var parkings = scope.ServiceProvider.GetRequiredService<IParkingRepository>();
+            Assert.Equal(SpotStatus.Questioned, (await parkings.GetParkingSpotByIdAsync(spotId))!.Status);
+        }
+
+        Assert.Single(await _host.GetNightHistoryAsync(spotId));
+        // Список уведомлений читает всю парковку ради ссылок на места, поэтому вопрос проверяется по доставленному push.
+        Assert.Equal(NotificationType.NightConfirmationRequested, Assert.Single(_host.PushesTo(user.Id)).Message.Type);
+        Assert.Empty(WithCode(_host, "parking-day.midnight-schedule-failed"));
+        Assert.Empty(WithCode(_host, "parking-day.midnight-failed"));
+        Assert.Empty(WithCode(_host, "parking-day.midnight-spot-failed"));
     }
 
     /// <summary>Портит занятие места мимо модели: место занято, но момента занятия нет.</summary>
