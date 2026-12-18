@@ -1,7 +1,7 @@
 export type ParkingRole = 'employee' | 'admin'
 export type PlaceStatus = 'free' | 'occupied' | 'reserved' | 'closed'
 export type PlaceKind = 'regular' | 'charging' | 'accessible' | 'public' | 'external'
-export type Employee = { id: string; name: string }
+export type Employee = { id: string; name: string; tags?: string[] }
 export type ParkingPlace = {
   id: string
   number: number

@@ -27,6 +27,11 @@ export function ParkingDialogs({ parking }: { parking: ParkingController }) {
           place={place}
           role={parking.role}
           onClose={onClose}
+          onOccupyWithoutBooking={
+            parking.canOccupyManually
+              ? () => parking.setDialog({ type: 'manual', placeId: place.id })
+              : undefined
+          }
           onAssign={() => parking.setDialog({ type: 'assign', placeId: place.id })}
           onRelease={() => parking.setDialog({ type: 'release', placeId: place.id })}
           onCancel={() => parking.setDialog({ type: 'cancel', placeId: place.id })}

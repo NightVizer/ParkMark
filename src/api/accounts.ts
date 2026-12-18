@@ -1,12 +1,5 @@
 import { ApiError, request } from './client'
-import {
-  clearSession,
-  endSession,
-  getSession,
-  isTokenPair,
-  setSession,
-  withSession,
-} from './session'
+import { endSession, isTokenPair, startSession, updateSession } from './session'
 
 export async function login(login: string, password: string, signal?: AbortSignal) {
   const result = await request('/auth/login', { login, password }, { signal })
@@ -18,10 +11,7 @@ export async function login(login: string, password: string, signal?: AbortSigna
   ) {
     throw new ApiError(200, 'invalid_response')
   }
-  if (!signal?.aborted) {
-    clearSession()
-    setSession(result.tokens)
-  }
+  await startSession(result.tokens, signal)
 }
 
 export function logout() {
@@ -35,8 +25,8 @@ export async function changePassword(
   newPassword: string,
   signal?: AbortSignal,
 ) {
-  await withSession(async (session) => {
-    const result = await request(
+  await updateSession((session) =>
+    request(
       '/me/password',
       { currentPassword, newPassword, refreshToken: session.refreshToken },
       {
@@ -44,11 +34,6 @@ export async function changePassword(
         accessToken: session.accessToken,
         signal,
       },
-    )
-    if (!isTokenPair(result)) {
-      if (getSession() === session) clearSession()
-      throw new ApiError(200, 'invalid_response')
-    }
-    if (getSession() === session) setSession(result)
-  })
+    ),
+  )
 }
