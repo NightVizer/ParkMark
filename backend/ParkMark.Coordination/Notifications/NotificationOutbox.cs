@@ -106,7 +106,7 @@ internal sealed class NotificationOutbox(
         // Администраторы нужны только ответу владельца: его получает задавший вопрос, если он ещё администратор.
         IReadOnlySet<Guid> adminIds = decision.AdminReplyRecipientId is null
             ? new HashSet<Guid>()
-            : (await users.GetByRoleAsync(UserRole.Admin, ct)).Select(admin => admin.Id).ToHashSet();
+            : await AdminIdsAsync(ct);
         await AddAsync(scope, rules.ForAdminCorrection(decision, questionId, adminIds, eventKey), historyId, ct);
     }
 
@@ -130,10 +130,12 @@ internal sealed class NotificationOutbox(
     {
         ArgumentNullException.ThrowIfNull(decision);
 
-        var admins = await users.GetByRoleAsync(UserRole.Admin, ct);
-        var adminIds = admins.Select(admin => admin.Id).ToHashSet();
-        await AddAsync(scope, rules.ForConflict(decision, adminIds, eventKey), historyId, ct);
+        await AddAsync(scope, rules.ForConflict(decision, await AdminIdsAsync(ct), eventKey), historyId, ct);
     }
+
+    /// <summary>Действующие администраторы по роли из БД: разжалованных и удалённых среди них нет.</summary>
+    private async Task<IReadOnlySet<Guid>> AdminIdsAsync(CancellationToken ct) =>
+        (await users.GetByRoleAsync(UserRole.Admin, ct)).Select(admin => admin.Id).ToHashSet();
 
     private async Task AddAsync(
         ScenarioScope scope,

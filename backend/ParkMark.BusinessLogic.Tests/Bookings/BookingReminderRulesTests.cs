@@ -126,7 +126,23 @@ public sealed class BookingReminderRulesTests
         Assert.False(decision.ExtensionOfferFollows);
     }
 
-    /// <summary>Проверяет, что брони со сроком первого часа в полночь напоминают об истечении: в полночь продления нет.</summary>
+    /// <summary>
+    /// Проверяет, что напоминание о сроке первого часа, пришедшее после продления (срок сменился), ничего не даёт:
+    /// правило смотрит на текущий срок стадии, а до него ещё больше 15 минут.
+    /// </summary>
+    [Fact]
+    public void ReminderForChangedDeadlineIsNotSent()
+    {
+        var booking = Extended(Employee());
+
+        var decision = _rules.OnReminder(booking, Snapshot([]), ExtendedDue, FirstDue.AddMinutes(3));
+
+        Assert.Equal(BookingRuleOutcome.NoChange, decision.Outcome);
+    }
+
+    /// <summary>
+    /// Проверяет, что брони со сроком первого часа в полночь напоминают об истечении: в полночь продления нет.
+    /// </summary>
     [Fact]
     public void BookingDueAtMidnightIsRemindedThatItWillExpire()
     {

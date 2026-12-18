@@ -91,6 +91,44 @@ public sealed class NotificationDeduplicationTests(PostgresDatabase database) : 
         Assert.Single(host.Pushes.Pushes);
     }
 
+    /// <summary>
+    /// Проверяет, что напоминание о брони, переданное в очередь дважды, даёт одно уведомление и один push.
+    /// </summary>
+    [Fact]
+    public async Task ReminderPassedTwiceGivesOneNotification()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(database, RepeatingNotificationRules.Install);
+        var user = await host.RegisterAsync("EMP001");
+        await host.AddPushSubscriptionAsync(user.Id);
+        await host.AddSpotAsync();
+        await host.CreateAcceptedBookingAsync(user.Id);
+        host.SetTime(host.Time.GetUtcNow().AddMinutes(45));
+
+        await host.ProcessDueDeadlinesAsync();
+
+        Assert.Equal(NotificationType.BookingReminder, (await host.SingleNotificationOfAsync(user.Id)).Type);
+        Assert.Single(host.Pushes.Pushes);
+    }
+
+    /// <summary>
+    /// Проверяет, что ответ владельца администратору, переданный в очередь дважды, даёт администратору одно
+    /// уведомление.
+    /// </summary>
+    [Fact]
+    public async Task OwnerAnswerPassedTwiceGivesAdminOneNotification()
+    {
+        await using var host = await CoordinationTestHost.StartAsync(database, RepeatingNotificationRules.Install);
+        var admin = await host.RegisterAsync("ADM001");
+        var occupant = await host.RegisterAsync("EMP001");
+        var spotId = await host.AddSpotAsync();
+        await host.OccupyAsync(occupant.Id, spotId);
+        await host.AdminReleaseSpotAsync(admin.Id, spotId);
+
+        await host.AnswerMoveRequestAsync(occupant.Id, spotId, willMove: false);
+
+        Assert.Equal(NotificationType.MoveAnswered, (await host.SingleNotificationOfAsync(admin.Id)).Type);
+    }
+
     private static Notification NotificationFor(Guid userId) =>
         new(userId, NotificationType.BookingEnded, "Бронь истекла", "Срок брони истёк.", DedupKey,
             CoordinationTestHost.StartTime);

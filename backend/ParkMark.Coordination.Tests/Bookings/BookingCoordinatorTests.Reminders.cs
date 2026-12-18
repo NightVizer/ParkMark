@@ -8,8 +8,8 @@ using ParkMark.Models.Entity;
 namespace ParkMark.Coordination.Tests.Bookings;
 
 /// <summary>
-/// Напоминание о брони в проходе сроков (<see cref="IBookingCoordinator.ProcessDueDeadlinesAsync"/>): за 15 минут до срока первого
-/// часа и до срока продления, только ждущей брони и одно на срок.
+/// Напоминание о брони в проходе сроков (<see cref="IBookingCoordinator.ProcessDueDeadlinesAsync"/>): за 15 минут до
+/// срока первого часа и до срока продления, только ждущей брони и одно на срок.
 /// </summary>
 public sealed partial class BookingCoordinatorTests
 {
@@ -83,7 +83,8 @@ public sealed partial class BookingCoordinatorTests
         await _host.ProcessDueDeadlinesAsync();
 
         var reminder = Assert.Single(
-            await _host.NotificationsOfAsync(user.Id), notification => notification.Type == NotificationType.BookingReminder);
+            await _host.NotificationsOfAsync(user.Id),
+            notification => notification.Type == NotificationType.BookingReminder);
         Assert.Equal("Бронь ждёт вас до 11:02", reminder.Title);
         Assert.Contains("истечёт", reminder.Body, StringComparison.Ordinal);
         Assert.Equal(booking.Id, reminder.BookingId);
@@ -107,7 +108,8 @@ public sealed partial class BookingCoordinatorTests
 
         Assert.Equal(new DueRunReport(0, 0, 0), report);
         Assert.DoesNotContain(
-            await _host.NotificationsOfAsync(arrived.Id), notification => notification.Type == NotificationType.BookingReminder);
+            await _host.NotificationsOfAsync(arrived.Id),
+            notification => notification.Type == NotificationType.BookingReminder);
         Assert.Empty(await _host.NotificationsOfAsync(cancelled.Id));
     }
 
@@ -133,7 +135,9 @@ public sealed partial class BookingCoordinatorTests
         Assert.Equal(new DueRunReport(0, 0, 0), await _host.ProcessDueDeadlinesAsync());
     }
 
-    /// <summary>Проверяет, что бронь, созданная у полуночи (до срока 15 минут или меньше), напоминания не получает.</summary>
+    /// <summary>
+    /// Проверяет, что бронь, созданная у полуночи (до срока 15 минут или меньше), напоминания не получает.
+    /// </summary>
     [Fact]
     public async Task BookingCreatedNearMidnightIsNotReminded()
     {
@@ -150,6 +154,31 @@ public sealed partial class BookingCoordinatorTests
     }
 
     /// <summary>
+    /// Проверяет, что продление у полуночи, после которого до срока 15 минут или меньше, напоминания не даёт.
+    /// </summary>
+    [Fact]
+    public async Task ExtensionNearMidnightIsNotReminded()
+    {
+        var user = await _host.RegisterAsync("EMP001");
+        await _host.AddSpotAsync();
+        _host.SetTime(Midnight.AddMinutes(-80));
+        var booking = await _host.CreateAcceptedBookingAsync(user.Id);
+        _host.SetTime(Midnight.AddMinutes(-20));
+        await _host.ProcessDueDeadlinesAsync();
+        _host.SetTime(Midnight.AddMinutes(-14));
+        var extended = await _host.ExtendBookingAsync(user.Id, booking.Id);
+        _host.SetTime(Midnight.AddMinutes(-1));
+
+        var report = await _host.ProcessDueDeadlinesAsync();
+
+        Assert.Equal(Midnight, extended.Data!.DeadlineAt);
+        Assert.Equal(new DueRunReport(0, 0, 0), report);
+        Assert.DoesNotContain(
+            await _host.NotificationsOfAsync(user.Id),
+            notification => notification.Type == NotificationType.BookingReminder);
+    }
+
+    /// <summary>
     /// Проверяет, что упавшее задание напоминания журналируется событием <c>booking.reminder-failed</c>, откладывается
     /// и не мешает напоминанию исправной брони.
     /// </summary>
@@ -160,7 +189,8 @@ public sealed partial class BookingCoordinatorTests
         var user = await _host.RegisterAsync("EMP002");
         await _host.AddSpotAsync();
         var otherParking = await AddOtherParkingAsync(_host);
-        var brokenBooking = await _host.AddBookingWithDeadlineAsync(broken.Id, FirstDeadline, parkingId: otherParking.Id);
+        var brokenBooking = await _host.AddBookingWithDeadlineAsync(
+            broken.Id, FirstDeadline, parkingId: otherParking.Id);
         await _host.SeedAsync(services => services.GetRequiredService<ISchedulerRepository>()
             .AddAsync(ScheduledTrigger.ForBookingReminder(brokenBooking, FirstReminder.AddSeconds(-1))));
         await _host.CreateAcceptedBookingAsync(user.Id);

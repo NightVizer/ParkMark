@@ -340,7 +340,8 @@ public sealed class NotificationRulesTests
         var adminId = Guid.NewGuid();
         var change = AdminCorrectionDecision.OwnerWillMove(Guid.NewGuid(), ownerId, adminId, []);
 
-        var notifications = _rules.ForAdminCorrection(change, null, new HashSet<Guid> { adminId, Guid.NewGuid() }, EventKey);
+        var admins = new HashSet<Guid> { adminId, Guid.NewGuid() };
+        var notifications = _rules.ForAdminCorrection(change, null, admins, EventKey);
 
         Assert.Equal(2, notifications.Count);
         var owner = Assert.Single(notifications, notification => notification.RecipientId == ownerId);
@@ -355,7 +356,9 @@ public sealed class NotificationRulesTests
         Assert.NotEqual(owner.DedupKey, admin.DedupKey);
     }
 
-    /// <summary>Проверяет, что ответ «нет» сообщает задавшему вопрос администратору, что место остаётся занятым.</summary>
+    /// <summary>
+    /// Проверяет, что ответ «нет» сообщает задавшему вопрос администратору, что место остаётся занятым.
+    /// </summary>
     [Fact]
     public void OwnerDeclinedNotifiesAskingAdmin()
     {
@@ -385,7 +388,10 @@ public sealed class NotificationRulesTests
         var otherAdmins = new HashSet<Guid> { Guid.NewGuid() };
 
         var willMove = _rules.ForAdminCorrection(
-            AdminCorrectionDecision.OwnerWillMove(Guid.NewGuid(), ownerId, formerAdminId, []), null, otherAdmins, EventKey);
+            AdminCorrectionDecision.OwnerWillMove(Guid.NewGuid(), ownerId, formerAdminId, []),
+            null,
+            otherAdmins,
+            EventKey);
         var declined = _rules.ForAdminCorrection(
             AdminCorrectionDecision.OwnerDeclined(Guid.NewGuid(), formerAdminId), null, otherAdmins, EventKey);
 

@@ -16,7 +16,8 @@ namespace ParkMark.Coordination.Bookings;
 /// отмену ведёт <see cref="BookingLifecycle"/> — одним путём для задания, команды и перераспределения; продление
 /// координатор применяет сам, а наступившее, но не сохранённое предложение сохраняет по решению правила (Р2, Р14).
 /// Перед созданием брони и «Я приехал» наступившие сроки чужих броней применяет <see cref="ISpotChangeCoordinator"/>
-/// (Р13).
+/// (Р13). Задание напоминания ставится при создании и продлении; напоминание отправляет сам координатор в проходе
+/// сроков после сроков — оно не меняет бронь и не пишет историю.
 /// </summary>
 internal sealed class BookingCoordinator(
     ScenarioRunner runner,
@@ -289,7 +290,8 @@ internal sealed class BookingCoordinator(
                 ?? await bookings.GetByIdAsync(trigger.TargetId, token)
                 ?? throw new InvalidOperationException($"Брони задания напоминания {trigger.Id} нет в БД.");
             var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, token);
-            var decision = rules.OnReminder(booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
+            var state = snapshot.BookingState(booking.CreatedAt);
+            var decision = rules.OnReminder(booking, state, deadline.DueAt, scope.Now);
             trigger.MarkHandled();
             switch (decision.Outcome)
             {

@@ -54,7 +54,10 @@ public enum BookingRuleOutcome
     /// </summary>
     Remind,
 
-    /// <summary>Ничего менять не нужно: срок ещё не наступил, бронь уже не ожидает прибытия или команда повторена.</summary>
+    /// <summary>
+    /// Ничего менять не нужно: срок ещё не наступил, бронь уже не ожидает прибытия, команда повторена или время
+    /// напоминания ещё не пришло либо уже прошло.
+    /// </summary>
     NoChange
 }
 
@@ -85,7 +88,9 @@ public enum BookingRejection
 /// <see cref="BookingRuleOutcome.Rehold"/> (скрытое закрепление, видно только серверу),
 /// <see cref="BookingRuleOutcome.Assign"/> и <see cref="BookingRuleOutcome.AlreadyAssigned"/>;
 /// следующий срок — для <see cref="BookingRuleOutcome.CreateHeld"/>, <see cref="BookingRuleOutcome.CreateVirtual"/>,
-/// <see cref="BookingRuleOutcome.OfferExtension"/> и <see cref="BookingRuleOutcome.Extend"/>; причина окончания — только
+/// <see cref="BookingRuleOutcome.OfferExtension"/> и <see cref="BookingRuleOutcome.Extend"/>, а у
+/// <see cref="BookingRuleOutcome.Remind"/> — срок, о котором напоминают; момент напоминания — для создания и продления;
+/// что последует за сроком — только для <see cref="BookingRuleOutcome.Remind"/>; причина окончания — только
 /// для <see cref="BookingRuleOutcome.Cancel"/>; причина отказа — только для <see cref="BookingRuleOutcome.Denied"/>.
 /// </summary>
 public sealed class BookingDecision
@@ -121,7 +126,11 @@ public sealed class BookingDecision
     /// <summary>Скрытое закрепление новой или перераспределённой брони либо место, назначенное при прибытии.</summary>
     public Guid? SpotId { get; }
 
-    /// <summary>Срок следующей стадии: по нему координация ставит задание срока брони.</summary>
+    /// <summary>
+    /// Срок следующей стадии: по нему координация ставит задание срока брони. У
+    /// <see cref="BookingRuleOutcome.Remind"/> — срок текущей стадии, о котором напоминают; задание по нему не
+    /// ставится.
+    /// </summary>
     public DateTimeOffset? NextCheckAt { get; }
 
     /// <summary>
@@ -152,7 +161,8 @@ public sealed class BookingDecision
     public bool SavesDueOffer { get; }
 
     /// <summary>Бронь принимается со скрытым закреплением места <paramref name="spotId"/>.</summary>
-    public static BookingDecision CreateHeld(Guid spotId, DateTimeOffset nextCheckAt, DateTimeOffset? reminderAt = null) =>
+    public static BookingDecision CreateHeld(
+        Guid spotId, DateTimeOffset nextCheckAt, DateTimeOffset? reminderAt = null) =>
         new(BookingRuleOutcome.CreateHeld, null, spotId, nextCheckAt, null, null, reminderAt: reminderAt);
 
     /// <summary>Бронь принимается в виртуальную очередь.</summary>
@@ -172,7 +182,8 @@ public sealed class BookingDecision
         new(BookingRuleOutcome.OfferExtension, bookingId, null, nextCheckAt, null, null);
 
     /// <summary>Бронь продлевается до <paramref name="nextCheckAt"/>.</summary>
-    public static BookingDecision Extend(Guid bookingId, DateTimeOffset nextCheckAt, DateTimeOffset? reminderAt = null) =>
+    public static BookingDecision Extend(
+        Guid bookingId, DateTimeOffset nextCheckAt, DateTimeOffset? reminderAt = null) =>
         new(BookingRuleOutcome.Extend, bookingId, null, nextCheckAt, null, null, reminderAt: reminderAt);
 
     /// <summary>Бронь отменяется по причине <paramref name="reason"/>.</summary>
@@ -204,7 +215,8 @@ public sealed class BookingDecision
     /// в срок предложат продление, иначе бронь истечёт.
     /// </summary>
     public static BookingDecision Remind(Guid bookingId, DateTimeOffset dueAt, bool extensionOfferFollows) =>
-        new(BookingRuleOutcome.Remind, bookingId, null, dueAt, null, null, extensionOfferFollows: extensionOfferFollows);
+        new(BookingRuleOutcome.Remind, bookingId, null, dueAt, null, null,
+            extensionOfferFollows: extensionOfferFollows);
 
     /// <summary>Ничего менять не нужно.</summary>
     public static BookingDecision NoChange(Guid bookingId) =>
@@ -212,6 +224,6 @@ public sealed class BookingDecision
 
     /// <summary>То же решение, перед которым нужно сохранить наступившее предложение продления.</summary>
     internal BookingDecision SavingDueOffer() =>
-        new(Outcome, BookingId, SpotId, NextCheckAt, Rejection, EndReason, savesDueOffer: true, ReminderAt,
-            ExtensionOfferFollows);
+        new(Outcome, BookingId, SpotId, NextCheckAt, Rejection, EndReason,
+            savesDueOffer: true, reminderAt: ReminderAt, extensionOfferFollows: ExtensionOfferFollows);
 }

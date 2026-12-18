@@ -5,7 +5,9 @@ using ParkMark.Coordination.ParkingActions;
 
 namespace ParkMark.Input.TimeTriggers;
 
-/// <summary>Сроки броней: срок первого часа, конец окна ответа, срок продления.</summary>
+/// <summary>
+/// Сроки броней: срок первого часа, конец окна ответа, срок продления; затем напоминания о бронях за 15 минут до срока.
+/// </summary>
 internal sealed class BookingDeadlineJob : ITimeTriggerJob
 {
     /// <inheritdoc />

@@ -120,7 +120,8 @@ internal sealed class BookingRules(
         if (booking.Status != BookingStatus.Active || !lifetime.IsReminderDue(dueAt, now))
             return BookingDecision.NoChange(booking.Id);
 
-        return BookingDecision.Remind(booking.Id, dueAt, extensionOfferFollows: !booking.WasExtended && dueAt < state.MidnightUtc);
+        var extensionOfferFollows = !booking.WasExtended && dueAt < state.MidnightUtc;
+        return BookingDecision.Remind(booking.Id, dueAt, extensionOfferFollows);
     }
 
     /// <summary>Продление от момента ответа <paramref name="now"/> с напоминанием о сроке продления.</summary>

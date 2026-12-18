@@ -122,7 +122,8 @@ public sealed partial class OccupancyCoordinatorTests
         await _host.OccupyAsync(occupant.Id, spotId);
         await _host.AdminReleaseSpotAsync(admin.Id, spotId);
         await _host.ExecuteSqlAsync(
-            "UPDATE app_user SET role_id = 'fe9790c3-734d-4d85-9b4e-0ceda2f538d6'::uuid WHERE id = @id", ("id", admin.Id));
+            "UPDATE app_user SET role_id = (SELECT id FROM role WHERE name = 'Employee') WHERE id = @id",
+            ("id", admin.Id));
 
         var result = await _host.AnswerMoveRequestAsync(occupant.Id, spotId, willMove: true);
 
@@ -130,7 +131,8 @@ public sealed partial class OccupancyCoordinatorTests
         Assert.Equal(SpotStatus.Free, result.Data!.Spot.Status);
         Assert.Empty(await _host.NotificationsOfAsync(admin.Id));
         Assert.Contains(
-            await _host.NotificationsOfAsync(occupant.Id), notification => notification.Type == NotificationType.SpotReleased);
+            await _host.NotificationsOfAsync(occupant.Id),
+            notification => notification.Type == NotificationType.SpotReleased);
     }
 
     /// <summary>

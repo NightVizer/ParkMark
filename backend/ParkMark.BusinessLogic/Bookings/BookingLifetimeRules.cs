@@ -34,7 +34,9 @@ internal sealed class BookingLifetimeRules
         return remindAt > startedAt ? remindAt : null;
     }
 
-    /// <summary>Наступило ли время напоминания о сроке <paramref name="dueAt"/>: за 15 минут до него, но не позже.</summary>
+    /// <summary>
+    /// Наступило ли время напоминания о сроке <paramref name="dueAt"/>: за 15 минут до него, но не позже.
+    /// </summary>
     public bool IsReminderDue(DateTimeOffset dueAt, DateTimeOffset now) => now >= dueAt - ReminderLead && now < dueAt;
 
     /// <summary>

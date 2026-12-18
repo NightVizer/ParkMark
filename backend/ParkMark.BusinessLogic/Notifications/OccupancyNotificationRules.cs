@@ -69,7 +69,11 @@ internal sealed class OccupancyNotificationRules
                 .. MoveAnswered(change, adminIds, eventKey, "Владелец уберёт машину",
                     "Владелец ответил, что уберёт машину; место освобождено.")
             ],
-            AdminCorrectionOutcome.OwnerDeclined => MoveAnswered(change, adminIds, eventKey, "Владелец не уберёт машину",
+            AdminCorrectionOutcome.OwnerDeclined => MoveAnswered(
+                change,
+                adminIds,
+                eventKey,
+                "Владелец не уберёт машину",
                 "Владелец ответил, что не уберёт машину; место остаётся занятым."),
             AdminCorrectionOutcome.ReleaseAll => change.RecipientIds
                 .Distinct()

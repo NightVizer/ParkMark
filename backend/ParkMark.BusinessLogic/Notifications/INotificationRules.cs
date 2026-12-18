@@ -44,7 +44,8 @@ public interface INotificationRules
     /// «уберу») и каждому, чьё занятие снято, при <see cref="AdminCorrectionOutcome.ReleaseAll"/>. Ответ владельца
     /// («уберу» и <see cref="AdminCorrectionOutcome.OwnerDeclined"/>) получает задавший вопрос администратор
     /// (<see cref="AdminCorrectionDecision.AdminReplyRecipientId"/>), если он среди <paramref name="adminIds"/>:
-    /// разжалованный и удалённый об ответе не узнают. Вопрос без идентификатора вопроса — <see cref="ArgumentException"/>.
+    /// разжалованный и удалённый об ответе не узнают. Вопрос без идентификатора вопроса —
+    /// <see cref="ArgumentException"/>.
     /// </summary>
     /// <param name="change">Фактически применённое решение о действии администратора или об ответе владельца.</param>
     /// <param name="questionId">Вопрос владельцу; обязателен для <see cref="AdminCorrectionOutcome.AskOwner"/>.</param>

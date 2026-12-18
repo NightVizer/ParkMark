@@ -38,6 +38,15 @@ namespace ParkMark.DataAccess.Migrations
                 name: "ck_scheduler_target_matches_job_type",
                 table: "scheduler");
 
+            // Строки новых видов без своих значений справочников существовать не могут: откат их удаляет.
+            migrationBuilder.Sql(
+                "DELETE FROM scheduler WHERE job_type_id = '57d0b2c4-2fab-4899-ab3d-aaa0188b29f7'::uuid;");
+            migrationBuilder.Sql(
+                "DELETE FROM scheduler WHERE notification_id IN (SELECT id FROM notification "
+                + "WHERE notification_type_id = '18fd7279-0f18-42e8-8db3-907c09c3658b'::uuid);");
+            migrationBuilder.Sql(
+                "DELETE FROM notification WHERE notification_type_id = '18fd7279-0f18-42e8-8db3-907c09c3658b'::uuid;");
+
             migrationBuilder.DeleteData(
                 table: "notification_type",
                 keyColumn: "id",

@@ -61,7 +61,9 @@ public enum NotificationType
     ConflictDetected,
     ConflictResolved,
 
-    /// <summary>Ответ владельца занятия на вопрос администратора «уберёте машину?» — администратору, задавшему вопрос.</summary>
+    /// <summary>
+    /// Ответ владельца занятия на вопрос администратора «уберёте машину?» — администратору, задавшему вопрос.
+    /// </summary>
     MoveAnswered
 }
 
