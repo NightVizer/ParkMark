@@ -1,18 +1,10 @@
 import { ChangePasswordForm } from '@/components/ChangePasswordForm/ChangePasswordForm'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { useBack } from '@/hooks/useBack'
 import styles from './ChangePasswordPage.module.scss'
 
 export function ChangePasswordPage() {
-  const navigate = useNavigate()
-  const location = useLocation()
-
-  function handleBack() {
-    if (location.key === 'default') {
-      void navigate('/profile', { replace: true })
-    } else {
-      void navigate(-1)
-    }
-  }
+  const handleBack = useBack('/profile')
 
   return (
     <main className={styles.page}>
@@ -21,4 +13,3 @@ export function ChangePasswordPage() {
     </main>
   )
 }
-import { useLocation, useNavigate } from 'react-router'
