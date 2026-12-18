@@ -9,11 +9,11 @@ namespace ParkMark.Coordination.Tests.Infrastructure;
 /// Настоящий репозиторий заданий, у которого чтение выбранных заданий по идентификатору падает, как при сбое БД: так
 /// задание полуночи парковки MVP падает при каждом запуске. Остальные вызовы идут в настоящий репозиторий.
 /// </summary>
-public sealed class FailingSchedulerReads(ISchedulerRepository inner, FailingSchedulerReads.Broken broken)
+public sealed class FailingSchedulerReads(ISchedulerRepository inner, FailingSchedulerReads.BrokenTriggers broken)
     : ISchedulerRepository
 {
     /// <summary>Задания, чтение которых падает. Один набор на приложение теста.</summary>
-    public sealed class Broken
+    public sealed class BrokenTriggers
     {
         private readonly HashSet<Guid> _ids = [];
 
@@ -33,15 +33,18 @@ public sealed class FailingSchedulerReads(ISchedulerRepository inner, FailingSch
     }
 
     /// <summary>Заменяет зарегистрированный репозиторий заданий обёрткой и возвращает набор падающих заданий.</summary>
-    public static Broken Install(IServiceCollection services)
+    public static BrokenTriggers Install(IServiceCollection services)
     {
         var original = services.Single(descriptor => descriptor.ServiceType == typeof(ISchedulerRepository));
         var implementation = original.ImplementationType
             ?? throw new InvalidOperationException("Репозиторий заданий зарегистрирован не типом.");
         services.Remove(original);
-        var broken = new Broken();
-        services.AddScoped<ISchedulerRepository>(provider => new FailingSchedulerReads(
-            (ISchedulerRepository)ActivatorUtilities.CreateInstance(provider, implementation), broken));
+        var broken = new BrokenTriggers();
+        services.Add(new ServiceDescriptor(
+            typeof(ISchedulerRepository),
+            provider => new FailingSchedulerReads(
+                (ISchedulerRepository)ActivatorUtilities.CreateInstance(provider, implementation), broken),
+            original.Lifetime));
         return broken;
     }
 

@@ -246,9 +246,7 @@ public sealed class ParkingDayCoordinatorTests(PostgresDatabase database) : IAsy
         Assert.Equal(new DueRunReport(0, 0, 0), second);
         Assert.Equal(new DueRunReport(0, 0, 1), afterDelay);
         Assert.Equal(SpotStatus.Questioned, (await _host.GetSpotAsync(user.Id, spotId)).Status);
-        var failures = _host.Log.Entries
-            .Where(e => Equals(e.Properties.GetValueOrDefault("EventCode"), "parking-day.midnight-failed"))
-            .ToArray();
+        var failures = WithCode(_host, "parking-day.midnight-failed");
         Assert.Equal(2, failures.Length);
         Assert.All(failures, entry =>
         {
@@ -332,7 +330,7 @@ public sealed class ParkingDayCoordinatorTests(PostgresDatabase database) : IAsy
     [Fact]
     public async Task MidnightThatKeepsFailingDoesNotStopNextMidnight()
     {
-        FailingSchedulerReads.Broken broken = null!;
+        FailingSchedulerReads.BrokenTriggers broken = null!;
         await using var host = await CoordinationTestHost.StartAsync(
             database, services => broken = FailingSchedulerReads.Install(services));
         var user = await host.RegisterAsync("EMP001");

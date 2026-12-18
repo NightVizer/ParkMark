@@ -46,8 +46,9 @@ public sealed class FailureTests(ContractApplication application) : IClassFixtur
     }
 
     /// <summary>
-    /// Текст исключения в событии <c>api.unhandled</c>: значения паролей и токенов — пары «ключ=значение», поля JSON,
-    /// заголовок Bearer и JWT — заменены на <c>***</c>, остальной текст сохранён.
+    /// Текст исключения в событии <c>api.unhandled</c>: значения паролей и токенов — пары «ключ=значение» (значение до
+    /// <c>;</c>, <c>&amp;</c> или конца строки), «ключ: значение», поля JSON с любыми кавычками, заголовок Bearer, JWT и
+    /// длинные непрозрачные токены вроде refresh-токена — заменены на <c>***</c>; GUID и остальной текст сохранены.
     /// </summary>
     [Theory]
     [InlineData(
@@ -65,6 +66,21 @@ public sealed class FailureTests(ContractApplication application) : IClassFixtur
     [InlineData(
         "пароль: Qwerty#1 не подходит",
         "пароль: *** не подходит")]
+    [InlineData(
+        "Host=db;Password=my secret,1;Port=5432",
+        "Host=db;Password=***;Port=5432")]
+    [InlineData(
+        "{'password': 'x'}",
+        "{'password': '***'}")]
+    [InlineData(
+        "{\"password\":\"pa\\\"ss\",\"login\":\"EMP001\"}",
+        "{\"password\":\"***\",\"login\":\"EMP001\"}")]
+    [InlineData(
+        "refresh token Zx9_abcdefghijklmnopqrstuvwxyz-0123456789AB not found",
+        "refresh token *** not found")]
+    [InlineData(
+        "spot 1203404e-0211-4e90-a0c4-151a2013bf53 of ParkMark.Coordination.ParkingActions.ParkingDayCoordinator",
+        "spot 1203404e-0211-4e90-a0c4-151a2013bf53 of ParkMark.Coordination.ParkingActions.ParkingDayCoordinator")]
     public async Task UnhandledExceptionTextHasSecretsMasked(string message, string logged)
     {
         var entry = await LogUnhandledAsync(new InvalidOperationException(message));
@@ -72,13 +88,20 @@ public sealed class FailureTests(ContractApplication application) : IClassFixtur
         Assert.Equal(logged, entry.Property("ExceptionMessage"));
     }
 
-    /// <summary>Текст исключения длиннее 500 символов обрезается до 500 с многоточием в конце.</summary>
-    [Fact]
-    public async Task LongUnhandledExceptionTextIsTruncated()
+    /// <summary>
+    /// Текст исключения длиннее 500 символов обрезается до 500 с многоточием в конце; суррогатная пара на границе
+    /// не разрезается.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task LongUnhandledExceptionTextIsTruncated(int shift)
     {
-        var entry = await LogUnhandledAsync(new InvalidOperationException(new string('x', 2000)));
+        var prefix = new string('ж', 497 + shift);
+        var entry = await LogUnhandledAsync(new InvalidOperationException(prefix + "😀" + new string('ю', 2000)));
 
-        Assert.Equal(new string('x', 499) + "…", entry.Property("ExceptionMessage"));
+        var expected = shift == 0 ? prefix + "😀…" : prefix + "…";
+        Assert.Equal(expected, entry.Property("ExceptionMessage"));
     }
 
     private async Task<RecordedLogEntry> LogUnhandledAsync(Exception exception)

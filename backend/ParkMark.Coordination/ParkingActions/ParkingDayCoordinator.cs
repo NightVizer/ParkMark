@@ -12,7 +12,7 @@ namespace ParkMark.Coordination.ParkingActions;
 /// Реализует <see cref="IParkingDayCoordinator"/>. Сначала своей транзакцией ставит задание на ближайшую полночь, если
 /// его нет; сбой планирования журналируется и пачку не прерывает. Затем обрабатывает наступившие задания полуночи
 /// парковки MVP по одному. Полночь — несколько транзакций, каждая под блокировкой парковки (ADR 0002): начало
-/// перечитывает задание, ставит следующее и выбирает места для вопроса; каждое место проверяется своей транзакцией, и
+/// перечитывает задание и выбирает места для вопроса; каждое место проверяется своей транзакцией, и
 /// упавшее место журналируется, не откатывая остальные; конец помечает задание обработанным. Проверяется последняя
 /// наступившая полночь, а следующее задание ставится на ближайшую полночь после текущего момента, поэтому после простоя
 /// выполняется одна пропущенная полночь — последняя.
@@ -87,9 +87,8 @@ internal sealed class ParkingDayCoordinator(
             // полночь сегодняшнего дня: так спрашиваются и занятия, начатые во время простоя.
             var day = calendar.LocalDay(parking, scope.Now);
             var midnightUtc = calendar.MidnightUtc(parking, day.AddDays(-1));
-            await ScheduleNextAsync(parking, scope.Now, token);
             var spotIds = snapshot.Spots
-                .Where(spot => MayBeAsked(snapshot, spot, day, midnightUtc))
+                .Where(spot => ShouldCheck(snapshot, spot, day, midnightUtc))
                 .Select(spot => spot.Id)
                 .ToArray();
             return ScenarioResult<MidnightRun?>.Ok(new MidnightRun(day, midnightUtc, spotIds));
@@ -113,7 +112,7 @@ internal sealed class ParkingDayCoordinator(
     /// Отбор мест для проверки: место, которое правило спросило бы сейчас. Место, на котором правило падает, тоже
     /// отбирается: его ошибка журналируется в его собственной транзакции, а не обрывает полночь.
     /// </summary>
-    private bool MayBeAsked(ParkingSnapshot snapshot, ParkingSpot spot, DateOnly day, DateTimeOffset midnightUtc)
+    private bool ShouldCheck(ParkingSnapshot snapshot, ParkingSpot spot, DateOnly day, DateTimeOffset midnightUtc)
     {
         try
         {
