@@ -124,7 +124,7 @@ public sealed class HistoryRetentionRulesTests
 
     /// <summary>
     /// Проверяет обезличивание действия администратора: убираются инициатор, затронутый пользователь
-    /// и текст причины, остаются место и статусы места.
+    /// и текст причины, остаются место, статусы места и вид действия.
     /// </summary>
     [Fact]
     public void AdminEntryLosesPeopleAndReasonButKeepsSpot()
@@ -133,7 +133,8 @@ public sealed class HistoryRetentionRulesTests
         var spotId = Guid.NewGuid();
         var entry = new HistoryEntry(entryId, ParkingId, HistoryActionType.AdminCorrection, HistoryStatus.Succeeded, CreatedAt,
             Guid.NewGuid(), adminDetails: new AdminActionHistoryDetails(entryId, spotId, SpotStatus.Occupied,
-                SpotStatus.Free, affectedUserId: Guid.NewGuid(), reason: "Иванов уехал в 18:00"));
+                SpotStatus.Free, affectedUserId: Guid.NewGuid(), reason: "Иванов уехал в 18:00",
+                actionKind: AdminActionKind.ReleaseWithoutAsking));
 
         var anonymized = _rules.Anonymize(entry, RetentionEnd).AnonymizedEntry!;
 
@@ -148,6 +149,7 @@ public sealed class HistoryRetentionRulesTests
         Assert.Equal(spotId, details.SpotId);
         Assert.Equal(SpotStatus.Occupied, details.PreviousSpotStatus);
         Assert.Equal(SpotStatus.Free, details.NewSpotStatus);
+        Assert.Equal(AdminActionKind.ReleaseWithoutAsking, details.ActionKind);
     }
 
     /// <summary>Проверяет, что обезличенная запись остаётся записью той же парковки: парковка личность не раскрывает.</summary>

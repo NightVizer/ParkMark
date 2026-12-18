@@ -14,7 +14,7 @@ public enum ScenarioOutcome
 /// <param name="Code">Код отказа из <see cref="CoordinationErrorCodes"/>.</param>
 /// <param name="AlternativeAddress">Запасная парковка — только у <see cref="CoordinationErrorCodes.NoSpots"/>.</param>
 /// <param name="Field">
-/// Поле запроса, к которому относится отказ, — путь в JSON в camelCase; только у
+/// Поле тела или параметр запроса, к которому относится отказ, — имя в контракте (camelCase); только у
 /// <see cref="CoordinationErrorCodes.ValidationFailed"/>, когда сценарий может его назвать.
 /// </param>
 public sealed record ScenarioError(string Code, string? AlternativeAddress = null, string? Field = null);

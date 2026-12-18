@@ -6,21 +6,21 @@ namespace ParkMark.Coordination.History;
 /// Закрыто ли одно место во времени, восстановленное из закрытий и открытий в истории действий администратора: в момент
 /// <c>t</c> — по последней смене не позже <c>t</c>, а до первой смены — обратное ей.
 /// </summary>
-internal sealed class SpotAvailabilityTimeline
+internal sealed class SpotClosingTimeline
 {
-    private readonly IReadOnlyList<SpotAvailabilityChange> _changes;
+    private readonly IReadOnlyList<SpotClosingChange> _changes;
 
-    private SpotAvailabilityTimeline(IReadOnlyList<SpotAvailabilityChange> changes) => _changes = changes;
+    private SpotClosingTimeline(IReadOnlyList<SpotClosingChange> changes) => _changes = changes;
 
     /// <summary>Строит закрытие мест по сменам; место без смен в словарь не входит.</summary>
-    public static IReadOnlyDictionary<Guid, SpotAvailabilityTimeline> Build(IEnumerable<SpotAvailabilityChange> changes)
+    public static IReadOnlyDictionary<Guid, SpotClosingTimeline> Build(IEnumerable<SpotClosingChange> changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
         return changes
             .GroupBy(change => change.SpotId)
             .ToDictionary(
                 spot => spot.Key,
-                spot => new SpotAvailabilityTimeline(spot
+                spot => new SpotClosingTimeline(spot
                     .OrderBy(change => change.At.UtcTicks)
                     .ThenBy(change => change.HistoryId)
                     .ToList()));

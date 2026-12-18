@@ -20,7 +20,7 @@ public sealed partial class HistoryCoordinatorTests
     {
         ConcurrentQueue<string> calls = null!;
         await using var host = await CoordinationTestHost.StartAsync(
-            database, services => calls = RecordingHistoryReads.Install(services));
+            database, services => calls = RecordingHistoryCalls.Install(services));
         var admin = await host.RegisterAsync("ADM001");
         await host.AddSpotAsync();
 
@@ -104,20 +104,35 @@ public sealed partial class HistoryCoordinatorTests
     /// <summary>
     /// Проверяет записи действий администратора без вида действия (сделанные до его появления): закрытием считается
     /// только переход «свободно → недоступно», открытием — «недоступно → свободно». Место, закрытое такой записью
-    /// внутри окна и закрытое сейчас, до записи доступно.
+    /// внутри окна и закрытое сейчас, до записи доступно. Место, открытое такой записью, до неё закрыто. Запись
+    /// «занято → занято» не отличить от вопроса владельцу: она закрытием не считается, и у места без других записей
+    /// закрытие текущее.
     /// </summary>
     [Fact]
     public async Task AdminRecordWithoutKindClosesSpotOnlyByFreeToUnavailable()
     {
         var admin = await _host.RegisterAsync("ADM001");
-        var spotId = await _host.AddSpotAsync(spot => spot.SetActive(false));
+        var employee = await _host.RegisterAsync("EMP001");
+        var closed = await _host.AddSpotAsync(spot => spot.SetActive(false));
+        var reopened = await _host.AddSpotAsync();
+        var occupied = await _host.AddSpotAsync(spot => spot.Occupy(employee.Id, Start, []));
         await _host.AddAdminRecordWithoutKindAsync(
-            spotId, Start.AddMinutes(90), SpotStatus.Free, SpotStatus.Unavailable);
+            closed, Start.AddMinutes(90), SpotStatus.Free, SpotStatus.Unavailable);
+        await _host.AddAdminRecordWithoutKindAsync(
+            reopened, Start.AddMinutes(90), SpotStatus.Unavailable, SpotStatus.Free);
+        await _host.AddAdminRecordWithoutKindAsync(
+            occupied, Start.AddMinutes(30), SpotStatus.Occupied, SpotStatus.Occupied);
+        _host.SetTime(Start.AddMinutes(100));
+        await _host.ReleaseAsync(employee.Id, occupied);
         _host.SetTime(Start.AddHours(3));
 
         var report = await _host.GetOccupancyReportAsync(admin.Id, new AnalyticsRange(Start, Start.AddHours(3), 60));
 
-        Assert.Equal([1, 1, 0], Available(report.Data!.Floors, "1"));
+        var floors = report.Data!.Floors;
+        Assert.Equal([1, 1, 0], Available(floors, "1"));
+        Assert.Equal([0, 0, 1], Available(floors, "2"));
+        Assert.Equal([1, 1, 0], Occupied(floors, "3"));
+        Assert.Equal([0, 0, 1], Available(floors, "3"));
     }
 
     private static int[] Available(IReadOnlyList<FloorLoadView> floors, string number) =>

@@ -1,15 +1,16 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.DependencyInjection;
 using ParkMark.DataAccess.Interfaces;
 
 namespace ParkMark.Coordination.Tests.Infrastructure;
 
 /// <summary>
-/// Настоящий репозиторий истории, который запоминает имя каждого вызванного метода: так тест видит, читал ли сценарий
-/// историю. Все вызовы идут в настоящий репозиторий.
+/// Настоящий репозиторий истории, который запоминает имя каждого вызванного метода, чтения и записи: так тест видит,
+/// обращался ли сценарий к истории. Все вызовы идут в настоящий репозиторий.
 /// </summary>
-public class RecordingHistoryReads : DispatchProxy
+public class RecordingHistoryCalls : DispatchProxy
 {
     private IHistoryRepository _inner = null!;
     private ConcurrentQueue<string> _calls = null!;
@@ -29,8 +30,8 @@ public class RecordingHistoryReads : DispatchProxy
             typeof(IHistoryRepository),
             provider =>
             {
-                var proxy = Create<IHistoryRepository, RecordingHistoryReads>();
-                var recording = (RecordingHistoryReads)(object)proxy;
+                var proxy = Create<IHistoryRepository, RecordingHistoryCalls>();
+                var recording = (RecordingHistoryCalls)(object)proxy;
                 recording._inner = (IHistoryRepository)ActivatorUtilities.CreateInstance(provider, implementation);
                 recording._calls = calls;
                 return proxy;
@@ -50,7 +51,7 @@ public class RecordingHistoryReads : DispatchProxy
         }
         catch (TargetInvocationException e) when (e.InnerException is not null)
         {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerException);
+            ExceptionDispatchInfo.Throw(e.InnerException);
             throw;
         }
     }

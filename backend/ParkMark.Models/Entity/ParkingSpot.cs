@@ -26,8 +26,8 @@ public class ParkingSpot
     public DateTimeOffset? NightConfirmedAt { get; private set; }
 
     /// <summary>
-    /// Время создания места. У мест, созданных до появления этого времени, — <see langword="null"/>: отчёт о загрузке
-    /// считает такое место существующим всегда.
+    /// Время создания места. У мест, созданных до появления этого времени, — <see langword="null"/>: время создания
+    /// неизвестно.
     /// </summary>
     public DateTimeOffset? CreatedAt { get; private set; }
 

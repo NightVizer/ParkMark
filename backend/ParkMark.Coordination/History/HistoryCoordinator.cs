@@ -173,8 +173,8 @@ internal sealed class HistoryCoordinator(
     {
         var timelines = SpotStatusTimeline.Build(
             await history.GetSpotTransitionsAsync(parking.Id, range.From, range.To, ct));
-        var availability = SpotAvailabilityTimeline.Build(
-            await history.GetSpotAvailabilityChangesAsync(parking.Id, range.From, range.To, ct));
+        var closing = SpotClosingTimeline.Build(
+            await history.GetSpotClosingChangesAsync(parking.Id, range.From, range.To, ct));
         var starts = new List<DateTimeOffset>();
         for (var start = range.From; ; start += bucket)
         {
@@ -192,7 +192,7 @@ internal sealed class HistoryCoordinator(
                     .Select(spot => new SpotLoadFacts(
                         spot.Id,
                         timelines.TryGetValue(spot.Id, out var timeline) ? timeline.StatusAt(start) : spot.Status,
-                        availability.TryGetValue(spot.Id, out var changes) ? changes.IsActiveAt(start) : spot.IsActive))
+                        closing.TryGetValue(spot.Id, out var changes) ? changes.IsActiveAt(start) : spot.IsActive))
                     .ToArray())))
             .ToArray();
     }

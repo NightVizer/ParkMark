@@ -193,7 +193,7 @@ public class HistoryRepository : IHistoryRepository
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<SpotAvailabilityChange>> GetSpotAvailabilityChangesAsync(
+    public async Task<IReadOnlyList<SpotClosingChange>> GetSpotClosingChangesAsync(
         Guid parkingId,
         DateTimeOffset from,
         DateTimeOffset to,
@@ -201,7 +201,7 @@ public class HistoryRepository : IHistoryRepository
     {
         var fromUtc = from.ToUniversalTime();
         var toUtc = to.ToUniversalTime();
-        var rows = AvailabilityRows(parkingId);
+        var rows = ClosingRows(parkingId);
         var lastBefore = rows.Where(row => row.At <= fromUtc)
             .GroupBy(row => row.SpotId)
             .Select(group => new { SpotId = group.Key, At = group.Max(row => row.At) });
@@ -217,7 +217,7 @@ public class HistoryRepository : IHistoryRepository
             .ThenBy(row => row.HistoryId)
             .ToListAsync(ct);
         return found
-            .Select(row => new SpotAvailabilityChange(row.HistoryId, row.SpotId, row.At, row.IsActive))
+            .Select(row => new SpotClosingChange(row.HistoryId, row.SpotId, row.At, row.IsActive))
             .ToList();
     }
 
@@ -225,7 +225,7 @@ public class HistoryRepository : IHistoryRepository
     /// Закрытия и открытия мест парковки по записям действий администратора: по виду действия, а у записей без него —
     /// по переходу между «свободно» и «недоступно».
     /// </summary>
-    private IQueryable<AvailabilityRow> AvailabilityRows(Guid parkingId) =>
+    private IQueryable<ClosingRow> ClosingRows(Guid parkingId) =>
         from entry in _parkMarkDbContext.HistoryEntries
         join details in _parkMarkDbContext.AdminActionHistoryDetails on entry.Id equals details.HistoryId
         where entry.ParkingId == parkingId
@@ -234,7 +234,7 @@ public class HistoryRepository : IHistoryRepository
                 || (details.ActionKind == null
                     && ((details.PreviousSpotStatus == SpotStatus.Free && details.NewSpotStatus == SpotStatus.Unavailable)
                         || (details.PreviousSpotStatus == SpotStatus.Unavailable && details.NewSpotStatus == SpotStatus.Free))))
-        select new AvailabilityRow
+        select new ClosingRow
         {
             HistoryId = entry.Id,
             SpotId = details.SpotId,
@@ -244,7 +244,7 @@ public class HistoryRepository : IHistoryRepository
         };
 
     /// <summary>Строка смены закрытия места в запросе.</summary>
-    private sealed class AvailabilityRow
+    private sealed class ClosingRow
     {
         public Guid HistoryId { get; init; }
 

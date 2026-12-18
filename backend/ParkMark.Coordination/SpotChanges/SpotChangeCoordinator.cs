@@ -324,14 +324,18 @@ internal sealed class SpotChangeCoordinator(
 
         var affected = owner;
         var displaced = NoneDisplaced;
+        // Вид действия — для истории: освобождение без вопроса даёт исход Release, с вопросом — AskOwner выше.
+        AdminActionKind action;
         switch (decision.Outcome)
         {
             case AdminCorrectionOutcome.Close:
                 spot.SetActive(false);
                 displaced = decision.DisplacedBookingIds.ToHashSet();
+                action = AdminActionKind.Close;
                 break;
             case AdminCorrectionOutcome.Reopen:
                 spot.SetActive(true);
+                action = AdminActionKind.Reopen;
                 break;
             case AdminCorrectionOutcome.Assign:
                 var recipient = assignee is not null && assignee.Id == decision.AssigneeId
@@ -340,9 +344,11 @@ internal sealed class SpotChangeCoordinator(
                 spot.Occupy(recipient.Id, scope.Now, recipient.Tags);
                 affected = recipient.Id;
                 displaced = decision.DisplacedBookingIds.ToHashSet();
+                action = AdminActionKind.Assign;
                 break;
             case AdminCorrectionOutcome.Release:
                 spot.Release(SingleOwner(decision), scope.Now);
+                action = AdminActionKind.ReleaseWithoutAsking;
                 break;
             default:
                 throw new InvalidOperationException($"Решение {decision.Outcome} не бывает у действия администратора.");
@@ -351,7 +357,7 @@ internal sealed class SpotChangeCoordinator(
         var historyId = await history.RecordAdminAsync(
             scope,
             snapshot.Parking.Id,
-            new AdminHistoryEvent(spot, previous, affected, reason, admin.Id, eventKey, ActionOf(decision)),
+            new AdminHistoryEvent(spot, previous, affected, reason, admin.Id, eventKey, action),
             ct);
         await notifications.AddForAdminCorrectionAsync(scope, decision, questionId: null, eventKey, historyId, ct);
         PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
@@ -595,19 +601,6 @@ internal sealed class SpotChangeCoordinator(
         foreach (var spot in change.Spots)
             await questions.CloseStaleAsync(spot, scope.Now, ct);
     }
-
-    /// <summary>
-    /// Вид действия администратора над одним местом по решению правил: освобождение без вопроса даёт исход Release,
-    /// освобождение с вопросом — вопрос владельцу.
-    /// </summary>
-    private static AdminActionKind ActionOf(AdminCorrectionDecision decision) => decision.Outcome switch
-    {
-        AdminCorrectionOutcome.Close => AdminActionKind.Close,
-        AdminCorrectionOutcome.Reopen => AdminActionKind.Reopen,
-        AdminCorrectionOutcome.Assign => AdminActionKind.Assign,
-        AdminCorrectionOutcome.Release => AdminActionKind.ReleaseWithoutAsking,
-        var outcome => throw new InvalidOperationException($"Решение {outcome} не бывает у действия над одним местом.")
-    };
 
     private static Guid SingleOwner(AdminCorrectionDecision decision) =>
         decision.RecipientIds.Count == 1

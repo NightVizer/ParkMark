@@ -5,7 +5,7 @@ namespace ParkMark.DataAccess;
 /// <param name="SpotId">Место.</param>
 /// <param name="At">Время записи.</param>
 /// <param name="IsActive">Активно ли место после записи: <see langword="false"/> — закрыто, <see langword="true"/> — открыто.</param>
-public sealed record SpotAvailabilityChange(
+public sealed record SpotClosingChange(
     Guid HistoryId,
     Guid SpotId,
     DateTimeOffset At,

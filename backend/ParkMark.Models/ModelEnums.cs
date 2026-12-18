@@ -129,11 +129,21 @@ public enum SpotTag
     ElectricVehicleCharging
 }
 
+/// <summary>Вид действия администратора над местом.</summary>
 public enum AdminActionKind
 {
+    /// <summary>Закрыть место.</summary>
     Close,
+
+    /// <summary>Открыть закрытое место.</summary>
     Reopen,
+
+    /// <summary>Освободить занятое место с вопросом владельцу: место не меняется, пока владелец не ответит.</summary>
     Release,
+
+    /// <summary>Освободить занятое место без вопроса владельцу, в том числе в «Освободить все».</summary>
     ReleaseWithoutAsking,
+
+    /// <summary>Назначить место сотруднику или себе.</summary>
     Assign
 }

@@ -74,7 +74,7 @@ public sealed record AnalyticsRange(DateTimeOffset From, DateTimeOffset To, int?
     /// </summary>
     public const int MaxBuckets = 10_000;
 
-    /// <summary>Поле запроса с интервалом отчёта — путь в JSON.</summary>
+    /// <summary>Параметр запроса с интервалом отчёта — имя в контракте.</summary>
     public const string BucketField = "bucketMinutes";
 }
 

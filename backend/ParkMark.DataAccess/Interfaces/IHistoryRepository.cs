@@ -79,7 +79,7 @@ public interface IHistoryRepository
     /// появления) закрытием считается переход «свободно → недоступно», открытием — «недоступно → свободно»; прочие такие
     /// записи не отличить от других действий, и они не возвращаются. Упорядочены по месту и времени.
     /// </summary>
-    Task<IReadOnlyList<SpotAvailabilityChange>> GetSpotAvailabilityChangesAsync(
+    Task<IReadOnlyList<SpotClosingChange>> GetSpotClosingChangesAsync(
         Guid parkingId,
         DateTimeOffset from,
         DateTimeOffset to,
