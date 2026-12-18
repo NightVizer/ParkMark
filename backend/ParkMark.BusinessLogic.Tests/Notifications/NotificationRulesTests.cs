@@ -379,8 +379,61 @@ public sealed class NotificationRulesTests
     }
 
     /// <summary>
-    /// Проверяет, что принятое действие, конфликт, оставшийся открытым, решение администратора и отказ уведомлений
-    /// администраторам не дают.
+    /// Проверяет, что ручное разрешение конфликта уведомляет всех администраторов, кроме разрешившего (Р10): вид — тот
+    /// же, что у автоматического разрешения, ключ у каждого получателя свой и строится из ключа события конфликта.
+    /// </summary>
+    [Fact]
+    public void ManuallyResolvedConflictNotifiesEveryAdminExceptResolver()
+    {
+        var resolver = Guid.NewGuid();
+        var others = new[] { Guid.NewGuid(), Guid.NewGuid() };
+        var admins = new HashSet<Guid>(others) { resolver };
+        var change = OfflineActionDecision.ResolveByAdmin(Guid.NewGuid(), resolver, "Разобрались", null);
+
+        var notifications = _rules.ForConflict(change, admins, EventKey);
+
+        Assert.Equal(others.Order(), notifications.Select(notification => notification.RecipientId));
+        Assert.All(notifications, notification =>
+        {
+            Assert.Equal(NotificationType.ConflictResolved, notification.Type);
+            Assert.False(string.IsNullOrWhiteSpace(notification.Title));
+            Assert.False(string.IsNullOrWhiteSpace(notification.Body));
+            Assert.Contains(EventKey, notification.DedupKey);
+        });
+        Assert.Equal(others.Length, notifications.Select(notification => notification.DedupKey).Distinct().Count());
+    }
+
+    /// <summary>Проверяет, что единственный администратор о собственном ручном разрешении уведомления не получает.</summary>
+    [Fact]
+    public void ManualResolutionByOnlyAdminNotifiesNobody()
+    {
+        var resolver = Guid.NewGuid();
+        var change = OfflineActionDecision.ResolveByAdmin(Guid.NewGuid(), resolver, "Разобрались", null);
+
+        Assert.Empty(_rules.ForConflict(change, new HashSet<Guid> { resolver }, EventKey));
+    }
+
+    /// <summary>
+    /// Проверяет, что повтор ручного разрешения с тем же ключом события даёт тем же получателям те же ключи
+    /// дедупликации.
+    /// </summary>
+    [Fact]
+    public void ManualResolutionRepeatGivesSameKeys()
+    {
+        var resolver = Guid.NewGuid();
+        var admins = new HashSet<Guid> { resolver, Guid.NewGuid(), Guid.NewGuid() };
+        var change = OfflineActionDecision.ResolveByAdmin(Guid.NewGuid(), resolver, "Разобрались", null);
+
+        var first = _rules.ForConflict(change, admins, EventKey);
+        var second = _rules.ForConflict(change, admins, EventKey);
+
+        Assert.Equal(
+            first.Select(notification => (notification.RecipientId, notification.DedupKey)),
+            second.Select(notification => (notification.RecipientId, notification.DedupKey)));
+    }
+
+    /// <summary>
+    /// Проверяет, что принятое действие, конфликт, оставшийся открытым, и отказ уведомлений администраторам не дают.
     /// </summary>
     [Fact]
     public void OtherOfflineOutcomesNotifyNobody()
@@ -390,7 +443,6 @@ public sealed class NotificationRulesTests
         [
             OfflineActionDecision.Apply(SpotDecision.Release(Guid.NewGuid())),
             OfflineActionDecision.KeepOpen(Guid.NewGuid(), null),
-            OfflineActionDecision.ResolveByAdmin(Guid.NewGuid(), "Разобрались", null),
             OfflineActionDecision.Rejected(OfflineRuleDenial.NotPermitted)
         ];
 

@@ -66,7 +66,11 @@ public sealed record MyStateView(SpotRefView? OccupiedSpot, BookingView? Booking
 /// <summary>Итог действия администратора над местом.</summary>
 /// <param name="Spot">Место после действия глазами администратора.</param>
 /// <param name="HistoryId">Запись истории AdminCorrection; при повторе вопроса — запись прежнего вопроса.</param>
-/// <param name="OwnerNotified">Владельцу занятия ушёл вопрос администратора.</param>
+/// <param name="OwnerNotified">
+/// Владелец занятия получил уведомление: вопрос администратора (в том числе прежний при повторе) или «Место
+/// освобождено» при освобождении без вопроса. <see langword="false"/>, если владельца нет или действие его не уведомляет
+/// (закрытие, открытие, назначение).
+/// </param>
 public sealed record AdminSpotActionView(SpotView Spot, Guid HistoryId, bool OwnerNotified);
 
 /// <summary>Итог «Освободить все».</summary>

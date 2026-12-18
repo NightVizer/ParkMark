@@ -174,6 +174,42 @@ public sealed class ConflictAdminCoordinatorTests(PostgresDatabase database) : I
     }
 
     /// <summary>
+    /// Проверяет уведомление о ручном разрешении (Р10): второй администратор получает «Офлайн-конфликт разрешён» со
+    /// ссылкой на место и push, а разрешивший — нет.
+    /// </summary>
+    [Fact]
+    public async Task ManualResolutionNotifiesOtherAdminsButNotResolver()
+    {
+        var resolver = await _host.RegisterAsync("ADM001");
+        var other = await _host.RegisterAsync("ADM002");
+        await _host.AddPushSubscriptionAsync(resolver.Id);
+        await _host.AddPushSubscriptionAsync(other.Id);
+        var occupant = await _host.RegisterAsync("EMP001");
+        var author = await _host.RegisterAsync("EMP002");
+        var spotId = await _host.AddSpotAsync();
+        await _host.OccupyAsync(occupant.Id, spotId);
+        var conflict = await _host.RegisterOccupyConflictAsync(author.Id, spotId, resolver.Id);
+        _host.SetTime(Start.AddMinutes(9));
+
+        var result = await _host.ResolveConflictAsync(resolver.Id, conflict.HistoryId);
+
+        Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
+        Assert.Equal(
+            [NotificationType.ConflictDetected],
+            (await _host.NotificationsOfAsync(resolver.Id)).Select(notification => notification.Type));
+        var resolved = Assert.Single(
+            await _host.NotificationsOfAsync(other.Id),
+            notification => notification.Type == NotificationType.ConflictResolved);
+        Assert.Equal(spotId, resolved.Spot?.SpotId);
+        Assert.Equal(
+            [NotificationType.ConflictDetected],
+            _host.PushesTo(resolver.Id).Select(push => push.Message.Type));
+        Assert.Equal(
+            [NotificationType.ConflictDetected, NotificationType.ConflictResolved],
+            _host.PushesTo(other.Id).Select(push => push.Message.Type));
+    }
+
+    /// <summary>
     /// Проверяет исправление «Назначить»: место отдаётся автору конфликта; исправление записано отдельной записью
     /// AdminCorrection с причиной и получателем, а решение ссылается на неё. Конфликт прошлого дня не оживает, поэтому
     /// освободившееся место назначает администратор.

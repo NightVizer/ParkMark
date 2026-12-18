@@ -32,9 +32,10 @@ internal static class TestOffline
         OccupancyStatus status,
         DateOnly? registeredDay = null,
         bool isOpen = true,
-        Guid? parkingId = null)
+        Guid? parkingId = null,
+        DateTimeOffset? deviceAt = null)
     {
-        var action = Event(userId, spotId, status);
+        var action = Event(userId, spotId, status, deviceAt);
         action.RecordFirstResult(SyncResult.Conflict, ReceivedAt);
         return new OfflineConflictFacts(
             action,

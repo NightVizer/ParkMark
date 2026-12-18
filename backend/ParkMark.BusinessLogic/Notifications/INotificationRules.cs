@@ -50,7 +50,8 @@ public interface INotificationRules
     IReadOnlyList<NotificationDecision> ForAdminCorrection(AdminCorrectionDecision change, Guid? questionId, string eventKey);
 
     /// <summary>
-    /// Сообщение каждому администратору об открытии офлайн-конфликта и о его автоматическом разрешении. Остальные исходы
+    /// Сообщение каждому администратору об открытии офлайн-конфликта и о его автоматическом разрешении; о ручном
+    /// разрешении — каждому, кроме разрешившего (<see cref="OfflineActionDecision.ResolvedBy"/>). Остальные исходы
     /// уведомлений не дают. Организация в системе одна, поэтому получатели — все действующие администраторы.
     /// </summary>
     /// <param name="change">Фактически применённое решение об офлайн-действии или конфликте.</param>

@@ -122,8 +122,8 @@ internal sealed class AdminSpotCoordinator(
             var change = await spotChanges.ApplyAdminAsync(scope, snapshot, admin, action.Id, decision, assignee, token);
             var historyId = change.HistoryId
                 ?? throw new InvalidOperationException($"Действие администратора {kind} не записано в историю.");
-            return await ViewAsync(
-                snapshot, spot, admin, historyId, decision.Outcome == AdminCorrectionOutcome.AskOwner, token);
+            // Владелец занятия получил уведомление: вопрос администратора или «Место освобождено» (ВР13).
+            return await ViewAsync(snapshot, spot, admin, historyId, decision.RecipientIds.Count > 0, token);
         }, ct);
 
     /// <summary>

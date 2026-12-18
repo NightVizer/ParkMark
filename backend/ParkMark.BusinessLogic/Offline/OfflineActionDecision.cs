@@ -54,7 +54,8 @@ public sealed class OfflineActionDecision
         Guid? conflictHistoryId,
         string? reason,
         Guid? correctionHistoryId,
-        OfflineRuleDenial? denial)
+        OfflineRuleDenial? denial,
+        Guid? resolvedBy = null)
     {
         Outcome = outcome;
         FirstSyncResult = firstSyncResult;
@@ -63,6 +64,7 @@ public sealed class OfflineActionDecision
         Reason = reason;
         CorrectionHistoryId = correctionHistoryId;
         Denial = denial;
+        ResolvedBy = resolvedBy;
     }
 
     /// <summary>Исход решения.</summary>
@@ -97,6 +99,12 @@ public sealed class OfflineActionDecision
     /// <summary>Причина отказа; задана только для <see cref="OfflineRuleOutcome.Denied"/>.</summary>
     public OfflineRuleDenial? Denial { get; }
 
+    /// <summary>
+    /// Администратор, закрывший конфликт; задан только для <see cref="OfflineRuleOutcome.ResolveByAdmin"/>. О своём
+    /// решении он уведомления не получает.
+    /// </summary>
+    public Guid? ResolvedBy { get; }
+
     /// <summary>Новое действие принято с решением правил места <paramref name="spot"/>.</summary>
     public static OfflineActionDecision Apply(SpotDecision spot) =>
         new(OfflineRuleOutcome.Apply, SyncResult.Accepted, spot, null, null, null, null);
@@ -117,9 +125,16 @@ public sealed class OfflineActionDecision
     public static OfflineActionDecision ResolveAutomatically(Guid conflictHistoryId, SpotDecision spot) =>
         new(OfflineRuleOutcome.ResolveAutomatically, null, spot, conflictHistoryId, null, null, null);
 
-    /// <summary>Конфликт закрыт администратором с причиной и, если было, со ссылкой на исправление места.</summary>
-    public static OfflineActionDecision ResolveByAdmin(Guid conflictHistoryId, string reason, Guid? correctionHistoryId) =>
-        new(OfflineRuleOutcome.ResolveByAdmin, null, null, conflictHistoryId, reason, correctionHistoryId, null);
+    /// <summary>
+    /// Конфликт закрыт администратором <paramref name="resolvedBy"/> с причиной и, если было, со ссылкой на исправление
+    /// места.
+    /// </summary>
+    public static OfflineActionDecision ResolveByAdmin(
+        Guid conflictHistoryId,
+        Guid resolvedBy,
+        string reason,
+        Guid? correctionHistoryId) =>
+        new(OfflineRuleOutcome.ResolveByAdmin, null, null, conflictHistoryId, reason, correctionHistoryId, null, resolvedBy);
 
     /// <summary>Разрешение конфликта отклонено; конфликт не меняется.</summary>
     public static OfflineActionDecision ResolutionDenied(Guid conflictHistoryId, OfflineRuleDenial denial) =>

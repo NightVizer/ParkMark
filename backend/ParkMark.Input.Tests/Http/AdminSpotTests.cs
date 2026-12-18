@@ -107,8 +107,9 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
     }
 
     /// <summary>
-    /// Освободить без вопроса (<c>doNotAskOwner = true</c>) — <c>200</c>: место сразу свободно, вопроса владельцу нет.
-    /// Освободить свободное место — <c>409 transition_not_allowed</c>.
+    /// Освободить без вопроса (<c>doNotAskOwner = true</c>) — <c>200</c>: место сразу свободно, вопроса владельцу нет,
+    /// но владелец получил «Место освобождено», поэтому <c>ownerNotified = true</c>. Освободить свободное место —
+    /// <c>409 transition_not_allowed</c>.
     /// </summary>
     [Fact]
     public async Task ReleaseWithoutAskingFreesSpotAtOnce()
@@ -124,7 +125,7 @@ public sealed class AdminSpotTests(PostgresDatabase database) : IAsyncLifetime
         var result = await response.ReadJsonAsync(HttpStatusCode.OK);
         AssertSpot(result["spot"]!, _spot, "Free");
         Assert.Null(result["spot"]!["occupant"]);
-        Assert.False(result["ownerNotified"]!.GetValue<bool>());
+        Assert.True(result["ownerNotified"]!.GetValue<bool>());
         await ApiProblemAssert.ReadAsync(freeSpot, HttpStatusCode.Conflict, "transition_not_allowed");
     }
 

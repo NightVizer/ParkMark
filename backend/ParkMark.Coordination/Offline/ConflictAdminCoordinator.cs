@@ -109,7 +109,7 @@ internal sealed class ConflictAdminCoordinator(
                     snapshot.Parking.Id, spot.Id, correctionHistoryId!.Value, command.Reason);
             }
 
-            var decision = offlineRules.ResolveByAdmin(conflict, correction, command.Reason);
+            var decision = offlineRules.ResolveByAdmin(conflict, admin.Id, correction, command.Reason);
             switch (decision.Outcome)
             {
                 case OfflineRuleOutcome.ResolveByAdmin:

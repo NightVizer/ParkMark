@@ -198,9 +198,37 @@ public sealed class ConflictRecheckTests(PostgresDatabase database) : IAsyncLife
     }
 
     /// <summary>
+    /// Проверяет, что офлайн-«Освободить», отмеченное до того, как сотрудник занял место, не снимает это более позднее
+    /// занятие (Р9): сотрудник занял место онлайн, перепроверка конфликт не разрешила, занятие на месте, конфликт открыт
+    /// для администратора, уведомления «конфликт разрешён» нет.
+    /// </summary>
+    [Fact]
+    public async Task ReleaseMadeBeforeOccupancyDoesNotEndIt()
+    {
+        var admin = await _host.RegisterAsync("ADM001");
+        var author = await _host.RegisterAsync("EMP001");
+        var spotId = await _host.AddSpotAsync();
+        var conflict = await _host.RegisterConflictAsync(author.Id, OfflineRelease(spotId), admin.Id);
+        _host.SetTime(Start.AddMinutes(10));
+
+        await _host.OccupyAsync(author.Id, spotId);
+
+        Assert.True((await _host.GetSpotAsync(author.Id, spotId)).IsMine);
+        Assert.False((await _host.GetConflictAsync(admin.Id, conflict.HistoryId)).Resolved);
+        Assert.DoesNotContain(
+            await _host.GetConflictHistoryAsync(),
+            entry => entry.ActionType == HistoryActionType.OfflineConflictResolved);
+        Assert.DoesNotContain(
+            await _host.NotificationsOfAsync(admin.Id),
+            notification => notification.Type == NotificationType.ConflictResolved);
+    }
+
+    /// <summary>
     /// Готовит открытый конфликт «Освободить» автора, который уже занимает место: место занято другим, автор
-    /// регистрирует конфликт «Занял», затем конфликт «Освободить»; место освобождается, и первый конфликт отдаёт место
-    /// автору, а второй ждёт (не больше одного разрешения на место за сценарий).
+    /// регистрирует конфликт «Занял», затем конфликт «Освободить» с временем устройства после того, как место ему
+    /// достанется (часы устройства спешат: иначе действие сделано раньше занятия и само не разрешится, Р9); место
+    /// освобождается, и первый конфликт отдаёт место автору, а второй ждёт (не больше одного разрешения на место за
+    /// сценарий).
     /// </summary>
     private async Task<(ProfileView Admin, ProfileView Author, Guid SpotId, ConflictView ReleaseConflict)>
         PrepareOwnersReleaseConflictAsync()
@@ -212,7 +240,8 @@ public sealed class ConflictRecheckTests(PostgresDatabase database) : IAsyncLife
         await _host.OccupyAsync(occupant.Id, spotId);
         await _host.RegisterOccupyConflictAsync(author.Id, spotId, admin.Id);
         _host.SetTime(Start.AddMinutes(1));
-        var releaseConflict = await _host.RegisterConflictAsync(author.Id, OfflineRelease(spotId), admin.Id);
+        var releaseConflict = await _host.RegisterConflictAsync(
+            author.Id, OfflineRelease(spotId, deviceCreatedAt: Start.AddMinutes(2)), admin.Id);
         _host.SetTime(Start.AddMinutes(2));
         await _host.ReleaseAsync(occupant.Id, spotId);
         if (!(await _host.GetSpotAsync(author.Id, spotId)).IsMine)
