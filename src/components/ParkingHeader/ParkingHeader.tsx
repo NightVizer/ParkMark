@@ -19,19 +19,13 @@ export function ParkingHeader() {
       <nav aria-label="Личный кабинет">
         <Link
           to="/notifications"
-          state={{ canGoBack: true }}
           className={styles.link}
           aria-label={hasUnread ? `Уведомления, непрочитанных: ${count}` : 'Уведомления'}
         >
           <img src={bell} alt="" />
           {hasUnread && <span className={styles.badge} />}
         </Link>
-        <Link
-          to="/profile"
-          state={{ canGoBack: true }}
-          className={styles.link}
-          aria-label="Профиль"
-        >
+        <Link to="/profile" className={styles.link} aria-label="Профиль">
           <img src={profile} alt="" />
         </Link>
       </nav>

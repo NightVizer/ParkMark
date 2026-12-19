@@ -40,6 +40,11 @@ export function ParkingMap({ parking }: { parking: ParkingActionsController }) {
       </div>
       {unmapped.length > 0 && (
         <div className={styles.unmapped}>
+          {unmapped.some((place) => place.id === parking.highlightedPlace?.id) && (
+            <p role="status">
+              Место №{parking.highlightedPlace?.number} из уведомления находится вне схемы.
+            </p>
+          )}
           <Select
             label="Места вне схемы"
             value=""

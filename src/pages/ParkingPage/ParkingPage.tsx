@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { useLocation, useNavigationType } from 'react-router'
+import type { Notification } from '@/entities/notification'
 import { ParkingHeader } from '@/components/ParkingHeader/ParkingHeader'
 import { ParkingMap } from '@/components/ParkingMap/ParkingMap'
 import { ParkingActions } from '@/components/ParkingActions/ParkingActions'
@@ -82,7 +84,9 @@ function ParkingDemoContent({ profile, isAdmin }: { profile: Profile; isAdmin: b
 }
 
 function ParkingApiContent({ profile, isAdmin }: { profile: Profile; isAdmin: boolean }) {
-  const parking = useParkingApi(profile, isAdmin)
+  const { state } = useLocation() as { state: { notificationSpot?: Notification['spot'] } | null }
+  const notificationSpot = useNavigationType() === 'PUSH' ? state?.notificationSpot : undefined
+  const parking = useParkingApi(profile, isAdmin, notificationSpot)
   if (parking.loading)
     return (
       <main className={styles.page}>

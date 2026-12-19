@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   arriveAtParking,
@@ -8,6 +8,7 @@ import {
   parkingMapKey,
 } from '@/api/parking'
 import { ApiError, apiErrorMessage } from '@/api/client'
+import type { Notification } from '@/entities/notification'
 import type { Profile } from '@/entities/profile'
 import { isManaged } from '@/entities/parking'
 import type {
@@ -20,7 +21,11 @@ import type {
 import { useAdminParkingAction } from './useAdminParkingAction'
 import { useParkingRealtime } from './useParkingRealtime'
 
-export function useParkingApi(profile: Profile, isAdmin: boolean) {
+export function useParkingApi(
+  profile: Profile,
+  isAdmin: boolean,
+  notificationSpot?: Notification['spot'],
+) {
   const queryClient = useQueryClient()
   const { mapQuery, warning } = useParkingRealtime()
   const [selectedFloor, setSelectedFloor] = useState<number | string | null>(null)
@@ -32,11 +37,32 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
     name: [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' '),
   }
   const floors = mapQuery.data?.floors.map((floor) => floor.number) ?? []
-  const floor = floors.find((value) => String(value) === String(selectedFloor)) ?? floors[0] ?? ''
   const places = useMemo(
     () => mapQuery.data?.floors.flatMap((item) => item.spots) ?? [],
     [mapQuery.data],
   )
+  const target = selectedFloor === null ? notificationSpot : null
+  const highlightedPlace = target
+    ? places.find((place) =>
+        target.spotId
+          ? place.id === target.spotId
+          : place.floor === target.floorNumber && place.number === target.number,
+      )
+    : undefined
+  const highlightedFloor = highlightedPlace?.floor
+  const floor =
+    highlightedFloor ??
+    floors.find((value) => String(value) === String(selectedFloor)) ??
+    floors[0] ??
+    ''
+
+  useEffect(() => {
+    if (highlightedFloor === undefined) return
+    const dismissHighlight = () => setSelectedFloor(highlightedFloor)
+    document.addEventListener('pointerdown', dismissHighlight, { capture: true, once: true })
+    return () => document.removeEventListener('pointerdown', dismissHighlight, true)
+  }, [highlightedFloor])
+
   const role: ParkingRole = isAdmin ? 'admin' : 'employee'
   const booking = mapQuery.data?.my.booking ?? null
   const occupiedSpot = mapQuery.data?.my.occupiedSpot ?? null
@@ -204,7 +230,10 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
       (mapQuery.error instanceof ApiError && mapQuery.error.status === 403)
         ? apiErrorMessage(mapQuery.error)
         : '',
-    warning,
+    warning:
+      target && !highlightedPlace
+        ? `Место из уведомления не найдено на карте. ${warning}`.trim()
+        : warning,
     retry: () => void mapQuery.refetch(),
     updatedAt: mapQuery.data?.serverTime ?? 0,
     places,
@@ -221,6 +250,7 @@ export function useParkingApi(profile: Profile, isAdmin: boolean) {
     adminError: admin.error,
     changeSpot,
     selectedPlace,
+    highlightedPlace,
     ownPlace: ownPlaceWithUser,
     canOccupyManually,
     notice,

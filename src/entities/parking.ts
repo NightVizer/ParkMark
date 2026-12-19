@@ -57,6 +57,7 @@ export type ParkingActionsController = {
   session: ParkingSession
   ownPlace?: ParkingPlace
   selectedPlace?: ParkingPlace
+  highlightedPlace?: ParkingPlace
   setDialog: (dialog: ParkingActionDialog) => void
   notice: { message: string } | null
   clearNotice: () => void

@@ -9,10 +9,11 @@ type Props = {
   place: ParkingPlace
   mine: boolean
   selected: boolean
+  highlighted: boolean
   onSelect: (place: ParkingPlace) => void
 }
 
-export function ParkingSpot({ place, mine, selected, onSelect }: Props) {
+export function ParkingSpot({ place, mine, selected, highlighted, onSelect }: Props) {
   const { number, kind, status } = place
   const planNumber = getPlanNumber(number, place.floor)
   if (!planNumber) return null
@@ -30,6 +31,7 @@ export function ParkingSpot({ place, mine, selected, onSelect }: Props) {
       data-status={status}
       data-mine={mine}
       data-selected={selected}
+      aria-current={highlighted ? 'location' : undefined}
       aria-label={`Место №${number}, ${mine ? 'Ваше место' : label}`}
       aria-haspopup="dialog"
       onClick={() => onSelect(place)}

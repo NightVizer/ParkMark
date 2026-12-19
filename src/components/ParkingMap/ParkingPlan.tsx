@@ -41,12 +41,6 @@ export const ParkingPlan = memo(function ParkingPlan({
         />
         <img src={columns} alt="" style={{ left: 138.7, top: 188.86 }} />
         <span style={{ left: 472.46, top: 53.74 }}>Въезд / выезд</span>
-        {places.some((place) => place.kind === 'external') && (
-          <span style={{ left: 370, top: 526 }}>Другие компании</span>
-        )}
-        {places.some((place) => place.kind === 'public') && (
-          <span style={{ left: 707, top: 526 }}>Общественные места</span>
-        )}
         <span className={styles.lift} style={{ left: 267.38, top: 301.24 }}>
           Лифт
         </span>
@@ -60,6 +54,7 @@ export const ParkingPlan = memo(function ParkingPlan({
           place={place}
           mine={place.id === parking.ownPlace?.id}
           selected={place.id === parking.selectedPlace?.id}
+          highlighted={place.id === parking.highlightedPlace?.id}
           onSelect={selectPlace}
         />
       ))}

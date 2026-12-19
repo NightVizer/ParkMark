@@ -2,20 +2,18 @@ import { useNavigate } from 'react-router'
 import { NotificationCard } from '@/components/NotificationCard/NotificationCard'
 import { apiErrorMessage } from '@/api/client'
 import { Button } from '@/UI/Button/Button'
-import { useBack } from '@/hooks/useBack'
 import { useNotifications } from '@/hooks/useNotifications'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import styles from './NotificationsPage.module.scss'
 
 export function NotificationsPage() {
   const navigate = useNavigate()
-  const handleBack = useBack('/parking')
   const query = useNotifications()
   const notifications = query.data?.pages.flatMap((page) => page.items) ?? []
 
   return (
     <main className={styles.page}>
-      <PageHeader title="Уведомления" onBack={handleBack} />
+      <PageHeader title="Уведомления" backTo="/parking" />
       {query.isPending && <p role="status">Загружаем уведомления…</p>}
       {notifications.length > 0 && (
         <section className={styles.list} aria-label="Список уведомлений">
@@ -23,11 +21,7 @@ export function NotificationsPage() {
             <NotificationCard
               key={notification.id}
               notification={notification}
-              onOpen={() =>
-                void navigate(`/notifications/${encodeURIComponent(notification.id)}`, {
-                  state: { canGoBack: true },
-                })
-              }
+              onOpen={() => void navigate(`/notifications/${encodeURIComponent(notification.id)}`)}
             />
           ))}
         </section>

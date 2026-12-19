@@ -1,19 +1,18 @@
-import { useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { Button } from '@/UI/Button/Button'
 import { HistoryError } from '@/components/HistoryError/HistoryError'
 import { HistoryEventDetails } from '@/components/HistoryEventDetails/HistoryEventDetails'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
-import { useBack } from '@/hooks/useBack'
 import { useHistoryEvent } from '@/hooks/useHistory'
 
 export function HistoryEventPage() {
   const { eventId = '' } = useParams()
-  const backToHistory = useBack('/history')
+  const navigate = useNavigate()
   const query = useHistoryEvent(eventId)
 
   return (
     <>
-      <PageHeader title="Событие" onBack={backToHistory} />
+      <PageHeader title="Событие" backTo="/history" />
       {query.isPending && (
         <p role="status">{query.isPaused ? 'Ожидаем подключения к сети…' : 'Загружаем событие…'}</p>
       )}
@@ -25,7 +24,7 @@ export function HistoryEventPage() {
         />
       )}
       {query.isSuccess && <HistoryEventDetails event={query.data} />}
-      <Button variant="secondary" onClick={backToHistory}>
+      <Button variant="secondary" onClick={() => void navigate('/history', { replace: true })}>
         К истории действий
       </Button>
     </>

@@ -83,18 +83,7 @@
 
 .mapButton {
   min-height: 48px;
-  border: 0;
   border-radius: 12px;
-  background: #ffdd2d;
-  color: var(--color-text);
-  cursor: not-allowed;
-
-  &:disabled {
-    border: 0;
-    background: #ffdd2d;
-    color: var(--color-text);
-    opacity: 1;
-  }
 }
 
 .listButton {

@@ -50,7 +50,20 @@ export function useMapViewport() {
     let dragging = false
 
     const resize = new ResizeObserver(() => {
-      setView({ ...center, scale: fitScale(element) })
+      const target = element.querySelector<HTMLElement>('[aria-current="location"]')
+      if (!target) {
+        setView({ ...center, scale: fitScale(element) })
+        return
+      }
+      element.scrollIntoView({ block: 'nearest' })
+      const scale = 1.75
+      const x = (planWidth - target.offsetWidth) / 2 - target.offsetLeft
+      const y = (planHeight - target.offsetHeight) / 2 - target.offsetTop
+      setView({
+        scale,
+        x: offset(x * scale, planWidth * scale, element.clientWidth),
+        y: offset(y * scale, planHeight * scale, element.clientHeight),
+      })
     })
     resize.observe(element)
 

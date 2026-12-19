@@ -14,7 +14,11 @@ function parseSpot(value: unknown) {
   if (value == null) return null
   if (!isRecord(value) || typeof value.number !== 'string' || typeof value.floorNumber !== 'string')
     throw new ApiError(200, 'invalid_response')
-  return { number: value.number, floorNumber: value.floorNumber }
+  return {
+    spotId: typeof value.spotId === 'string' ? value.spotId : undefined,
+    number: value.number,
+    floorNumber: value.floorNumber,
+  }
 }
 
 function parseNotification(value: unknown): Notification {

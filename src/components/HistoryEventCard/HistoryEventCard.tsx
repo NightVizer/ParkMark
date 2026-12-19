@@ -6,7 +6,7 @@ import styles from './HistoryEventCard.module.scss'
 export function HistoryEventCard({ item }: { item: HistoryItem }) {
   const { title, date, location, change } = describeEvent(item)
   return (
-    <Link className={styles.event} to={encodeURIComponent(item.id)} state={{ canGoBack: true }}>
+    <Link className={styles.event} to={encodeURIComponent(item.id)}>
       <span className={styles.eventMeta}>
         <time dateTime={item.createdAt}>{date}</time>
         {location && ' · ' + location}

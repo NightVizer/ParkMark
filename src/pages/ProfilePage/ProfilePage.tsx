@@ -5,22 +5,16 @@ import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ProfileInfo } from '@/components/ProfileInfo/ProfileInfo'
 import styles from './ProfilePage.module.scss'
 import { logout } from '@/api/accounts'
-import { useBack } from '@/hooks/useBack'
 import { useProfile } from '@/hooks/useProfile'
 
 export function ProfilePage() {
   const navigate = useNavigate()
-  const handleBack = useBack('/parking')
   const { profile, loading, error, isAdmin, retry } = useProfile()
   const { mutate: signOut, isPending: signingOut } = useMutation({ mutationFn: logout })
 
-  function openPage(path: string) {
-    void navigate(path, { state: { canGoBack: true } })
-  }
-
   return (
     <main className={styles.page}>
-      <PageHeader title="Профиль" onBack={handleBack} />
+      <PageHeader title="Профиль" backTo="/parking" />
       {loading && <p role="status">Загружаем профиль…</p>}
       {error && (
         <div>
@@ -38,11 +32,11 @@ export function ProfilePage() {
       )}
       <div className={styles.actions}>
         {isAdmin && (
-          <Button onClick={() => openPage('/history')} disabled={signingOut}>
+          <Button onClick={() => void navigate('/history')} disabled={signingOut}>
             История действий
           </Button>
         )}
-        <Button onClick={() => openPage('/profile/password')} disabled={signingOut}>
+        <Button onClick={() => void navigate('/profile/password')} disabled={signingOut}>
           Сменить пароль
         </Button>
         <Button className={styles.logout} onClick={() => signOut()} disabled={signingOut}>

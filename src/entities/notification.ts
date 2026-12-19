@@ -5,7 +5,7 @@ export type Notification = {
   createdAt: string
   unread: boolean
   reason?: string | null
-  spot?: { number: string; floorNumber: string } | null
+  spot?: { spotId?: string; number: string; floorNumber: string } | null
 }
 
 export type NotificationPage = {
