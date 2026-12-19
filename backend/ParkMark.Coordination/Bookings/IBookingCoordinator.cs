@@ -43,6 +43,9 @@ public interface IBookingCoordinator
     /// </summary>
     Task<ScenarioResult> CancelAsync(Guid userId, Guid bookingId, CancellationToken ct);
 
+    /// <summary>Отменяет ожидающую бронь парковки от имени администратора и уведомляет владельца.</summary>
+    Task<ScenarioResult> CancelByAdminAsync(Guid adminId, Guid bookingId, CancellationToken ct);
+
     /// <summary>
     /// «Запуск по времени»: обрабатывает наступившие сроки броней, затем наступившие напоминания о бронях — пачками,
     /// каждое задание в своей транзакции; итог прохода — сумма. Напоминание получает только ждущая бронь, пока её срок

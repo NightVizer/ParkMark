@@ -25,7 +25,7 @@ public sealed class AccessMetadataTests(ContractApplication application) : IClas
             .Select(endpoint => (Endpoint: endpoint, Action: endpoint.Metadata.GetMetadata<ControllerActionDescriptor>()))
             .Where(operation => operation.Action is not null)
             .ToArray();
-        Assert.Equal(40, operations.Length);
+        Assert.Equal(41, operations.Length);
 
         var mismatches = operations
             .Select(operation =>

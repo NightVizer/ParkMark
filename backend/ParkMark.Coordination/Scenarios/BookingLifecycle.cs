@@ -197,7 +197,8 @@ internal sealed class BookingLifecycle(
 
     /// <summary>
     /// Применяет отмену или истечение брони: сначала наступившее предложение, если решение просит его сохранить, затем
-    /// переход модели, снятие задания срока (отмена — Cancel, истечение — Handled), историю и уведомление владельцу (его дают истечение и отмена «Мест нет»). Возвращает
+    /// переход модели, снятие задания срока (отмена — Cancel, истечение — Handled) и историю. Истечение, отмена
+    /// администратором и отмена «Мест нет» уведомляют владельца. Возвращает
     /// <see langword="true"/>, если у брони было скрытое закрепление.
     /// </summary>
     public async Task<bool> EndAsync(
@@ -246,8 +247,8 @@ internal sealed class BookingLifecycle(
     }
 
     /// <summary>
-    /// Применяет решение правила отмены по запросу сотрудника (отмена брони или «Занял» при своей брони): отмена — от
-    /// имени <paramref name="userId"/>, бронь, истёкшая к этому моменту, истекает без инициатора, повтор ничего не
+    /// Применяет правило отмены брони, в том числе при занятии места через «Занял». Отмену записывает от имени
+    /// <paramref name="initiatorId"/>, истечение к моменту запроса записывает без инициатора, повтор ничего не
     /// меняет. Возвращает <see langword="true"/>, если окончание брони сняло её скрытое закрепление.
     /// </summary>
     public Task<bool> ApplyCancelAsync(
@@ -256,13 +257,13 @@ internal sealed class BookingLifecycle(
         Booking booking,
         StageDeadline deadline,
         BookingDecision decision,
-        Guid userId,
+        Guid initiatorId,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(decision);
         return decision.Outcome switch
         {
-            BookingRuleOutcome.Cancel => EndAsync(scope, parking, booking, deadline, decision, userId, ct),
+            BookingRuleOutcome.Cancel => EndAsync(scope, parking, booking, deadline, decision, initiatorId, ct),
             // Бронь истекла к моменту отмены: сохраняется истечение, а отмена — успех (решение 3).
             BookingRuleOutcome.Expire => EndAsync(scope, parking, booking, deadline, decision, initiatorId: null, ct),
             BookingRuleOutcome.NoChange => Task.FromResult(false),

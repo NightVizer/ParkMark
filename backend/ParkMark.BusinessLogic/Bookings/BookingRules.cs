@@ -85,7 +85,8 @@ internal sealed class BookingRules(
     }
 
     /// <inheritdoc />
-    public BookingDecision Cancel(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now)
+    public BookingDecision Cancel(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now,
+        BookingEndReason reason = BookingEndReason.UserRequested)
     {
         EnsureSameParking(booking, state);
 
@@ -96,7 +97,7 @@ internal sealed class BookingRules(
         if (due.Expired is { } expired)
             return expired;
 
-        var cancel = BookingDecision.Cancel(booking.Id, BookingEndReason.UserRequested);
+        var cancel = BookingDecision.Cancel(booking.Id, reason);
         return due.OfferDue ? cancel.SavingDueOffer() : cancel;
     }
 

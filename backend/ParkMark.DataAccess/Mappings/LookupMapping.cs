@@ -50,7 +50,8 @@ public class LookupMapping
         new Dictionary<BookingEndReason, string>
         {
             [BookingEndReason.NoSpots] = "no_spots",
-            [BookingEndReason.UserRequested] = "user_requested"
+            [BookingEndReason.UserRequested] = "user_requested",
+            [BookingEndReason.AdminRequested] = "admin_requested"
         };
     private static readonly IReadOnlyDictionary<AdminActionKind, string> AdminActionKindStrings =
         new Dictionary<AdminActionKind, string>

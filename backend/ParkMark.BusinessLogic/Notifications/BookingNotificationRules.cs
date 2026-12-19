@@ -7,8 +7,7 @@ namespace ParkMark.BusinessLogic.Notifications;
 
 /// <summary>
 /// Сообщения владельцу брони: напоминание о сроке, предложение продления со сроком ответа в местном времени парковки
-/// и окончание брони — истечение и отмена с причиной «Мест нет» с альтернативным адресом. Исходы, которые сотрудник
-/// вызвал сам, и серверные исходы перераспределения уведомлений не дают.
+/// и окончание брони — истечение, отмена администратором и отмена с причиной «Мест нет» с альтернативным адресом.
 /// </summary>
 internal sealed class BookingNotificationRules
 {
@@ -32,6 +31,9 @@ internal sealed class BookingNotificationRules
             BookingRuleOutcome.OfferExtension => [ExtensionOffered(Owner(booking), change, parking, eventKey)],
             BookingRuleOutcome.Cancel when change.EndReason == BookingEndReason.NoSpots =>
                 [CancelledForNoSpots(Owner(booking), parking, eventKey)],
+            BookingRuleOutcome.Cancel when change.EndReason == BookingEndReason.AdminRequested && booking.UserId is { } ownerId =>
+                [NotificationDecision.Create(eventKey, ownerId, NotificationType.BookingEnded,
+                    "Бронь отменена", "Администратор отменил вашу бронь.")],
             BookingRuleOutcome.Expire => [Expired(Owner(booking), eventKey)],
             _ => []
         };

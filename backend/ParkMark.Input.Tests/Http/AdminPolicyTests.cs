@@ -19,7 +19,7 @@ public sealed partial class AdminPolicyTests(ContractApplication application) : 
     public async Task EmployeeIsForbiddenOnEveryAdministrativeOperation()
     {
         var operations = AdministrativeOperations();
-        Assert.True(operations.Count >= 12, $"Найдено административных операций: {operations.Count}.");
+        Assert.True(operations.Count >= 13, $"Найдено административных операций: {operations.Count}.");
         using var client = application.CreateAuthorizedClient(UserRole.Employee);
 
         foreach (var (method, path) in operations)

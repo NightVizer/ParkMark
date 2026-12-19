@@ -27,6 +27,7 @@ internal sealed class BookingCoordinator(
     IParkingRepository parkings,
     ISchedulerRepository scheduler,
     IBookingRules rules,
+    AccessGuard guard,
     BookingLifecycle lifecycle,
     BookingViews views,
     ISpotChangeCoordinator spotChanges,
@@ -236,13 +237,38 @@ internal sealed class BookingCoordinator(
             if (booking is null)
                 return ScenarioResult.Fail(CoordinationErrorCodes.BookingNotFound);
 
-            var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, token);
-            var decision = rules.Cancel(booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now);
-            if (await lifecycle.ApplyCancelAsync(scope, snapshot.Parking, booking, deadline, decision, userId, token))
-                await spotChanges.ReleaseHoldAsync(scope, snapshot, ct);
-
-            return ScenarioResult.Ok();
+            return await CancelBookingAsync(scope, snapshot, booking, userId, BookingEndReason.UserRequested, token);
         }, ct);
+
+    /// <inheritdoc />
+    public Task<ScenarioResult> CancelByAdminAsync(Guid adminId, Guid bookingId, CancellationToken ct) =>
+        runner.RunAsync("admin-bookings.cancel", async (scope, token) =>
+        {
+            if (await guard.FindAdminAsync(adminId, token) is null)
+                return ScenarioResult.Fail(CoordinationErrorCodes.Forbidden);
+
+            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var booking = await FindParkingBookingAsync(snapshot, bookingId, token);
+            if (booking is null)
+                return ScenarioResult.Fail(CoordinationErrorCodes.BookingNotFound);
+
+            if (booking.Status is BookingStatus.Assigned or BookingStatus.Completed)
+                return ScenarioResult.Fail(CoordinationErrorCodes.BookingNotActive);
+
+            return await CancelBookingAsync(scope, snapshot, booking, adminId, BookingEndReason.AdminRequested, token);
+        }, ct);
+
+    private async Task<ScenarioResult> CancelBookingAsync(
+        ScenarioScope scope, ParkingSnapshot snapshot, Booking booking, Guid initiatorId, BookingEndReason reason,
+        CancellationToken ct)
+    {
+        var deadline = await lifecycle.GetStageDeadlineAsync(booking, scope.Now, ct);
+        var decision = rules.Cancel(booking, snapshot.BookingState(booking.CreatedAt), deadline.DueAt, scope.Now, reason);
+        if (await lifecycle.ApplyCancelAsync(scope, snapshot.Parking, booking, deadline, decision, initiatorId, ct))
+            await spotChanges.ReleaseHoldAsync(scope, snapshot, ct);
+
+        return ScenarioResult.Ok();
+    }
 
     /// <inheritdoc />
     public async Task<DueRunReport> ProcessDueDeadlinesAsync(CancellationToken ct)
@@ -371,10 +397,14 @@ internal sealed class BookingCoordinator(
         Guid bookingId,
         CancellationToken ct)
     {
+        var booking = await FindParkingBookingAsync(snapshot, bookingId, ct);
+        return booking?.UserId == userId ? booking : null;
+    }
+
+    private async Task<Booking?> FindParkingBookingAsync(ParkingSnapshot snapshot, Guid bookingId, CancellationToken ct)
+    {
         var booking = snapshot.FindBooking(bookingId) ?? await bookings.GetByIdAsync(bookingId, ct);
-        return booking is not null && booking.UserId == userId && booking.ParkingId == snapshot.Parking.Id
-            ? booking
-            : null;
+        return booking?.ParkingId == snapshot.Parking.Id ? booking : null;
     }
 
     /// <summary>Код отказа правила брони; у «Мест нет» — с запасной парковкой.</summary>

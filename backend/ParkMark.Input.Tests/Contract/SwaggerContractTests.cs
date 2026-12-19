@@ -7,7 +7,7 @@ namespace ParkMark.Input.Tests.Contract;
 public sealed class SwaggerContractTests(ContractApplication application)
     : IClassFixture<ContractApplication>
 {
-    /// <summary>Проверяет доступность Swagger UI и наличие 40 операций в документе OpenAPI.</summary>
+    /// <summary>Проверяет доступность Swagger UI и наличие 41 операции в документе OpenAPI.</summary>
     [Fact]
     public async Task SwaggerUiAndOpenApiAreAvailable()
     {
@@ -16,7 +16,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
         Assert.Contains("ParkMark API", html);
 
         using var document = await GetOpenApiAsync(client);
-        Assert.Equal(40, Operations(document).Length);
+        Assert.Equal(41, Operations(document).Length);
     }
 
     /// <summary>Проверяет, что срок брони можно опустить или передать как <c>null</c> в схеме ответа.</summary>
@@ -288,7 +288,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
     }
 
     /// <summary>
-    /// Заглушек не осталось: ни одна из 40 операций не объявляет <c>501</c>, описание документа о заглушках не
+    /// Заглушек не осталось: ни одна из 41 операции не объявляет <c>501</c>, описание документа о заглушках не
     /// говорит.
     /// </summary>
     [Fact]
@@ -298,7 +298,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
         using var document = await GetOpenApiAsync(client);
 
         var operations = Operations(document);
-        Assert.Equal(40, operations.Length);
+        Assert.Equal(41, operations.Length);
         var stubs = operations
             .Where(operation => operation.Operation.GetProperty("responses").TryGetProperty("501", out _))
             .Select(operation => operation.Name)

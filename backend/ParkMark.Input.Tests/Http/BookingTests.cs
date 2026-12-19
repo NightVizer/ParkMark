@@ -2,7 +2,9 @@ using System.Net;
 using System.Text.Json.Nodes;
 using ParkMark.Coordination;
 using ParkMark.Coordination.Bookings;
+using ParkMark.DataAccess.Interfaces;
 using ParkMark.Input.Tests.Infrastructure;
+using ParkMark.Models;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.Input.Tests.Http;
@@ -15,6 +17,7 @@ public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
     internal const string BookingsPath = "/api/v1/bookings";
     /// <summary>Путь текущей брони.</summary>
     internal const string CurrentPath = "/api/v1/bookings/current";
+    private const string AdminBookingsPath = "/api/v1/admin/bookings";
 
     /// <summary>Срок первого часа брони, созданной в начале теста.</summary>
     private static readonly DateTimeOffset FirstDeadline = InputTestApplication.StartTime.AddHours(1);
@@ -239,6 +242,67 @@ public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
         Assert.Empty(await repeated.Content.ReadAsStringAsync());
         using var current = await client.SendWithTokenAsync(HttpMethod.Get, CurrentPath, token);
         Assert.Equal(HttpStatusCode.NoContent, current.StatusCode);
+    }
+
+    [Fact]
+    public async Task AdminCancelPassesHoldToNextBookingAndNotifiesOwnerOnce()
+    {
+        await App.AddFloorAsync("1", new ParkingSpot("1-1"));
+        using var client = App.CreateClient();
+        var ownerToken = (await client.RegisterAsync("EMP001")).AccessToken();
+        var queuedToken = (await client.RegisterAsync("EMP002")).AccessToken();
+        var admin = await client.RegisterAsync("ADM001");
+        var booking = await CreateBookingAsync(client, ownerToken);
+        var bookingId = Guid.Parse(booking["id"]!.GetValue<string>());
+        var queuedBooking = await CreateBookingAsync(client, queuedToken);
+        Assert.False(booking["isVirtual"]!.GetValue<bool>());
+        Assert.True(queuedBooking["isVirtual"]!.GetValue<bool>());
+
+        var path = $"{AdminBookingsPath}/{bookingId}";
+        using var cancelled = await client.SendWithTokenAsync(HttpMethod.Delete, path, admin.AccessToken());
+        using var repeated = await client.SendWithTokenAsync(HttpMethod.Delete, path, admin.AccessToken());
+        Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, repeated.StatusCode);
+
+        using var ownerCurrent = await client.SendWithTokenAsync(HttpMethod.Get, CurrentPath, ownerToken);
+        Assert.Equal(HttpStatusCode.NoContent, ownerCurrent.StatusCode);
+        using var queuedCurrent = await client.SendWithTokenAsync(HttpMethod.Get, CurrentPath, queuedToken);
+        var assignedHold = await queuedCurrent.ReadJsonAsync(HttpStatusCode.OK);
+        Assert.Equal(queuedBooking["id"]!.GetValue<string>(), assignedHold["id"]!.GetValue<string>());
+        Assert.False(assignedHold["isVirtual"]!.GetValue<bool>());
+
+        var notification = await client.SingleNotificationAsync(ownerToken);
+        Assert.Equal("BookingEnded", notification["type"]!.GetValue<string>());
+        Assert.Equal("Администратор отменил вашу бронь.", notification["body"]!.GetValue<string>());
+        var ended = await App.CallAsync<IBookingRepository, Booking?>(repo => repo.GetByIdAsync(bookingId));
+        Assert.NotNull(ended);
+        Assert.Equal(BookingEndReason.AdminRequested, ended.EndReason);
+        Assert.Null(ended.HeldSpotId);
+        Assert.Null(await App.CallAsync<ISchedulerRepository, ScheduledTrigger?>(
+            repo => repo.GetPendingBookingDeadlineAsync(bookingId)));
+        Assert.Null(await App.CallAsync<ISchedulerRepository, ScheduledTrigger?>(
+            repo => repo.GetPendingBookingReminderAsync(bookingId)));
+        var history = await App.CallAsync<IHistoryRepository, HistoryEntry>(async repo =>
+            Assert.Single((await repo.GetByDetailsKindAsync(HistoryDetailKind.Booking, cursor: null, limit: 10)).Items,
+                entry => entry.ActionType == HistoryActionType.BookingCancelled && entry.BookingDetails?.BookingId == bookingId));
+        Assert.Equal(admin.UserId(), history.InitiatorUserId);
+    }
+
+    [Fact]
+    public async Task AdminCancelReturnsNotFoundForUnknownBookingAndConflictAfterArrival()
+    {
+        await App.AddFloorAsync("1", new ParkingSpot("1-1"));
+        using var client = App.CreateClient();
+        var adminToken = (await client.RegisterAsync("ADM001")).AccessToken();
+        using var missing = await client.SendWithTokenAsync(HttpMethod.Delete, $"{AdminBookingsPath}/{Guid.NewGuid()}", adminToken);
+        await ApiProblemAssert.ReadAsync(missing, HttpStatusCode.NotFound, "booking_not_found");
+
+        var ownerToken = (await client.RegisterAsync("EMP001")).AccessToken();
+        var bookingId = (await CreateBookingAsync(client, ownerToken))["id"]!.GetValue<string>();
+        using var arrived = await client.SendWithTokenAsync(HttpMethod.Post, $"{BookingsPath}/{bookingId}/arrive", ownerToken);
+        Assert.Equal(HttpStatusCode.OK, arrived.StatusCode);
+        using var cancelled = await client.SendWithTokenAsync(HttpMethod.Delete, $"{AdminBookingsPath}/{bookingId}", adminToken);
+        await ApiProblemAssert.ReadAsync(cancelled, HttpStatusCode.Conflict, "booking_not_active");
     }
 
     /// <summary>Бронирование без access-токена — <c>401 unauthenticated</c>.</summary>

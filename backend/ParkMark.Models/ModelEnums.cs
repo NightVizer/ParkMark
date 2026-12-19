@@ -19,7 +19,8 @@ public enum BookingStatus
 public enum BookingEndReason
 {
     UserRequested,
-    NoSpots
+    NoSpots,
+    AdminRequested
 }
 
 public enum SpotStatus

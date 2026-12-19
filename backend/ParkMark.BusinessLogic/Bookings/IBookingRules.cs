@@ -1,4 +1,5 @@
 using ParkMark.BusinessLogic.Access;
+using ParkMark.Models;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.BusinessLogic.Bookings;
@@ -42,10 +43,11 @@ public interface IBookingRules
     BookingDecision Extend(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now);
 
     /// <summary>
-    /// Отменяет ожидающую бронь по желанию сотрудника. Так же координация отменяет бронь, когда сотрудник занял место
-    /// через «Занял» или администратор назначил ему место. Повтор для уже окончившейся брони ничего не меняет.
+    /// Отменяет ожидающую бронь по запросу сотрудника или администратора. Координация также применяет это правило,
+    /// когда сотрудник занял место через «Занял» или администратор назначил ему место. Повтор ничего не меняет.
     /// </summary>
-    BookingDecision Cancel(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now);
+    BookingDecision Cancel(Booking booking, BookingSnapshot state, DateTimeOffset dueAt, DateTimeOffset now,
+        BookingEndReason reason = BookingEndReason.UserRequested);
 
     /// <summary>
     /// Обрабатывает срок стадии ожидания: в срок первого часа предлагает продление, по окончании окна ответа или срока
