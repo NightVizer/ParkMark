@@ -125,7 +125,8 @@ public sealed class BookedSpotMapTests(PostgresDatabase database) : IAsyncLifeti
     }
 
     /// <summary>
-    /// Бронь истекла без ответа на предложение продления: место снова <c>Free</c>, карта получила сигнал о нём.
+    /// Бронь ждёт ответа на предложение продления — место всё ещё <c>Booked</c>; бронь истекла без ответа: место снова
+    /// <c>Free</c>, карта получила сигнал о нём.
     /// </summary>
     [Fact]
     public async Task ExpiredBookingFreesBookedSpot()
@@ -136,6 +137,8 @@ public sealed class BookedSpotMapTests(PostgresDatabase database) : IAsyncLifeti
         var heldSpotId = Id(Assert.Single(await SpotsAsync(client, ownerToken), spot => Status(spot) == "Booked"));
         App.Time.SetUtcNow(InputTestApplication.StartTime.AddHours(1));
         await App.ProcessDueDeadlinesAsync();
+        var offeredToken = (await client.LoginAsync("EMP001")).AccessToken();
+        Assert.Equal("Booked", Status(SpotOf(await SpotsAsync(client, offeredToken), heldSpotId)));
         var signals = App.MapUpdates.Updates.Count;
 
         App.Time.SetUtcNow(InputTestApplication.StartTime.AddHours(1).AddMinutes(10));
@@ -146,7 +149,10 @@ public sealed class BookedSpotMapTests(PostgresDatabase database) : IAsyncLifeti
         Assert.Contains(App.MapUpdates.Updates.Skip(signals), update => update.SpotIds.Contains(heldSpotId));
     }
 
-    /// <summary>«Я приехал»: забронированное место становится занятым владельцем, <c>Booked</c> на карте нет.</summary>
+    /// <summary>
+    /// «Я приехал»: забронированное место становится занятым владельцем, <c>Booked</c> на карте нет, карта получила
+    /// сигнал о месте.
+    /// </summary>
     [Fact]
     public async Task ArrivalTurnsBookedSpotOccupied()
     {
@@ -154,6 +160,7 @@ public sealed class BookedSpotMapTests(PostgresDatabase database) : IAsyncLifeti
         var ownerToken = (await client.RegisterAsync("EMP001")).AccessToken();
         var bookingId = await CreateBookingAsync(client, ownerToken);
         var heldSpotId = Id(Assert.Single(await SpotsAsync(client, ownerToken), spot => Status(spot) == "Booked"));
+        var signals = App.MapUpdates.Updates.Count;
 
         using var arrived = await client.SendWithTokenAsync(
             HttpMethod.Post, $"{BookingTests.BookingsPath}/{bookingId}/arrive", ownerToken);
@@ -164,6 +171,7 @@ public sealed class BookedSpotMapTests(PostgresDatabase database) : IAsyncLifeti
         var mine = SpotOf(spots, heldSpotId);
         Assert.Equal("Occupied", Status(mine));
         Assert.True(mine["isMine"]!.GetValue<bool>());
+        Assert.Contains(App.MapUpdates.Updates.Skip(signals), update => update.SpotIds.Contains(heldSpotId));
     }
 
     /// <summary>

@@ -76,6 +76,24 @@ internal sealed class ParkingSnapshot(
     public Floor FloorOf(ParkingSpot spot) =>
         Parking.Floors.Single(floor => floor.Id == spot.FloorId);
 
+    /// <summary>Ожидающая бронь, которая скрыто держит место, или <see langword="null"/>.</summary>
+    public Booking? HeldBy(ParkingSpot spot)
+    {
+        ArgumentNullException.ThrowIfNull(spot);
+
+        return Bookings.FirstOrDefault(booking => booking.IsPendingArrival && booking.HeldSpotId == spot.Id);
+    }
+
+    /// <summary>
+    /// Владелец ожидающей брони, прочитанный в снимок, или <see langword="null"/>, если у брони нет владельца.
+    /// </summary>
+    public User? FindOwner(Booking booking)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+
+        return booking.UserId is { } userId ? _owners.GetValueOrDefault(userId) : null;
+    }
+
     /// <summary>
     /// Факты о месте для правил: скрытое закрепление — ожидающая бронь, держащая место; назначенная бронь — бронь,
     /// по которой место занято.
@@ -84,7 +102,7 @@ internal sealed class ParkingSnapshot(
     {
         ArgumentNullException.ThrowIfNull(spot);
 
-        var held = Bookings.FirstOrDefault(booking => booking.IsPendingArrival && booking.HeldSpotId == spot.Id);
+        var held = HeldBy(spot);
         var assigned = Bookings.FirstOrDefault(booking =>
             booking.Status == BookingStatus.Assigned && booking.AssignedSpotId == spot.Id);
         return new SpotFacts(Parking.Id, spot, held?.Id, assigned?.Id);

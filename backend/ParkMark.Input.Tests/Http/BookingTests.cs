@@ -38,7 +38,7 @@ public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
 
     /// <summary>
     /// Сотрудник бронирует место — <c>201</c>: бронь активна, срок — срок первого часа, продления нет, бронь не
-    /// виртуальная. Места в ответе нет: скрытое закрепление не видно ни полем, ни ID места.
+    /// виртуальная. Места в ответе нет: какое место держит бронь, владелец не узнаёт ни полем, ни ID места.
     /// </summary>
     [Fact]
     public async Task CreateReturnsBookingWithFirstHourDeadlineAndNoSpot()

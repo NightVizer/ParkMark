@@ -1,5 +1,6 @@
 using ParkMark.BusinessLogic.Parking;
 using ParkMark.Coordination.Accounts;
+using ParkMark.Coordination.Bookings;
 using ParkMark.Coordination.Scenarios;
 using ParkMark.DataAccess.Interfaces;
 using ParkMark.DataAccess.Mappings;
@@ -13,7 +14,7 @@ namespace ParkMark.Coordination.ParkingActions;
 /// <see cref="ICapacityRules"/>. Свободное место со скрытым закреплением все видят забронированным (ADR 0003); кто
 /// занимает место и чья бронь его держит, видит только администратор.
 /// </summary>
-internal sealed class SpotViews(IUserRepository users, ISchedulerRepository scheduler, ICapacityRules capacity)
+internal sealed class SpotViews(IUserRepository users, BookingViews bookingViews, ICapacityRules capacity)
 {
     private static readonly IReadOnlyDictionary<SpotTag, string> TagNames = new Dictionary<SpotTag, string>
     {
@@ -55,7 +56,7 @@ internal sealed class SpotViews(IUserRepository users, ISchedulerRepository sche
 
     /// <summary>
     /// Сведения для администратора о местах <paramref name="spots"/>: кто их занимает и чьи брони держат свободные
-    /// места, со сроком текущей стадии брони.
+    /// места, со сроком текущей стадии брони. Владельцы ожидающих броней уже прочитаны в снимок.
     /// </summary>
     public async Task<AdminSpotDetails> ReadAdminDetailsAsync(
         ParkingSnapshot snapshot,
@@ -76,13 +77,12 @@ internal sealed class SpotViews(IUserRepository users, ISchedulerRepository sche
         var heldBookings = new Dictionary<Guid, HeldBookingView>();
         foreach (var spot in list)
         {
-            if (HeldBookingOf(snapshot, spot) is not { UserId: { } ownerId } booking
-                || await users.GetByIdAsync(ownerId, ct) is not { } owner)
+            if (HeldBookingOf(snapshot, spot) is not { } booking || snapshot.FindOwner(booking) is not { } owner)
                 continue;
 
-            var deadline = await scheduler.GetPendingBookingDeadlineAsync(booking.Id, ct);
+            var view = await bookingViews.ReadAsync(booking, snapshot.Parking, ct);
             heldBookings[spot.Id] = new HeldBookingView(
-                booking.Id, owner.Id, owner.EmployeeId, UserNames.FullName(owner), booking.CreatedAt, deadline?.RunAt);
+                booking.Id, owner.Id, owner.EmployeeId, UserNames.FullName(owner), booking.CreatedAt, view.DeadlineAt);
         }
 
         return new AdminSpotDetails(occupants, heldBookings);
@@ -93,9 +93,7 @@ internal sealed class SpotViews(IUserRepository users, ISchedulerRepository sche
     /// закрепления не бывает: «Занял», назначение и закрытие его вытесняют.
     /// </summary>
     private static Booking? HeldBookingOf(ParkingSnapshot snapshot, ParkingSpot spot) =>
-        spot.Status == SpotStatus.Free && spot.IsActive && snapshot.Facts(spot).HeldBookingId is { } bookingId
-            ? snapshot.FindBooking(bookingId)
-            : null;
+        spot.Status == SpotStatus.Free && spot.IsActive ? snapshot.HeldBy(spot) : null;
 }
 
 /// <summary>Сведения о местах, которые видит только администратор.</summary>
