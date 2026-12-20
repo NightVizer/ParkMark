@@ -48,12 +48,15 @@ internal static class ParkingMapping
     /// <summary>Итог «Освободить все» → число освобождённых мест.</summary>
     public static ReleaseAllResponse ToResponse(ReleaseAllView result) => new() { ReleasedCount = result.ReleasedCount };
 
-    /// <summary>Место → место карты; <c>occupant</c> заполнен, только если координация показала его администратору.</summary>
+    /// <summary>
+    /// Место → место карты: свободное место со скрытым закреплением — <c>Booked</c> (ADR 0003); <c>occupant</c> и
+    /// <c>heldBooking</c> заполнены, только если координация показала их администратору.
+    /// </summary>
     public static SpotDto ToDto(SpotView spot) => new()
     {
         Id = spot.Id,
         Number = spot.Number,
-        Status = ContractEnums.ToContract(spot.Status),
+        Status = spot.IsBooked ? SpotStatusDto.Booked : ContractEnums.ToContract(spot.Status),
         IsActive = spot.IsActive,
         Properties = spot.Properties.Select(property => new PropertyDto { Id = property.Id, Name = property.Name }).ToArray(),
         AvailableForMe = spot.AvailableForMe,
@@ -65,6 +68,17 @@ internal static class ParkingMapping
                 EmployeeId = occupant.EmployeeId,
                 FullName = occupant.FullName,
                 OccupiedAt = occupant.OccupiedAt
+            }
+            : null,
+        HeldBooking = spot.HeldBooking is { } held
+            ? new HeldBookingDto
+            {
+                BookingId = held.BookingId,
+                UserId = held.UserId,
+                EmployeeId = held.EmployeeId,
+                FullName = held.FullName,
+                CreatedAt = held.CreatedAt,
+                DeadlineAt = held.DeadlineAt
             }
             : null
     };

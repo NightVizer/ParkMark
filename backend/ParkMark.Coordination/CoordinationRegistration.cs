@@ -41,6 +41,7 @@ public static class CoordinationRegistration
         }
         services.TryAddScoped<ScenarioRunner>();
         services.TryAddScoped<ParkingSnapshotReader>();
+        services.TryAddScoped<MapSignal>();
         services.TryAddScoped<DueTriggerBatch>();
         services.TryAddSingleton<ParkingCalendar>();
         services.TryAddScoped<BookingLifecycle>();

@@ -290,9 +290,12 @@ public sealed class ParkingMapCoordinatorTests(PostgresDatabase database)
         Assert.Equal(SpotStatus.Occupied, seenByEmployee.Status);
     }
 
-    /// <summary>Проверяет, что место со скрытым закреплением чужой брони выглядит свободным и подходящим.</summary>
+    /// <summary>
+    /// Проверяет, что место со скрытым закреплением чужой брони показано забронированным, но остаётся свободным и
+    /// подходящим, входит в N, а чья это бронь, сотрудник не видит (ADR 0003).
+    /// </summary>
     [Fact]
-    public async Task SpotWithHiddenHoldLooksFree()
+    public async Task SpotWithHiddenHoldIsBookedButStaysFree()
     {
         await using var host = await CoordinationTestHost.StartAsync(database);
         var holder = await host.RegisterAsync("EMP001");
@@ -304,6 +307,8 @@ public sealed class ParkingMapCoordinatorTests(PostgresDatabase database)
 
         var spot = Assert.Single(map.Floors.SelectMany(f => f.Spots));
         Assert.Equal(SpotStatus.Free, spot.Status);
+        Assert.True(spot.IsBooked);
+        Assert.Null(spot.HeldBooking);
         Assert.True(spot.AvailableForMe);
         Assert.Null(spot.Occupant);
         Assert.Equal(1, map.AvailableForMe);

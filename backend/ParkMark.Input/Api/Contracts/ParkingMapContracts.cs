@@ -27,6 +27,7 @@ public sealed record SpotDto
     public required bool AvailableForMe { get; init; }
     public required bool IsMine { get; init; }
     public OccupantDto? Occupant { get; init; }
+    public HeldBookingDto? HeldBooking { get; init; }
 }
 
 public sealed record PropertyDto
@@ -41,6 +42,16 @@ public sealed record OccupantDto
     public required string EmployeeId { get; init; }
     public required string FullName { get; init; }
     public required DateTimeOffset OccupiedAt { get; init; }
+}
+
+public sealed record HeldBookingDto
+{
+    public required Guid BookingId { get; init; }
+    public required Guid UserId { get; init; }
+    public required string EmployeeId { get; init; }
+    public required string FullName { get; init; }
+    public required DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? DeadlineAt { get; init; }
 }
 
 public sealed record MyStateDto
@@ -58,12 +69,16 @@ public sealed record SpotRefDto
     public required SpotStatusDto Status { get; init; }
 }
 
-/// <summary>Статус места в контракте. По сети — имя значения строкой.</summary>
+/// <summary>
+/// Статус места в контракте. По сети — имя значения строкой. <c>Booked</c> — свободное место, которое держит
+/// ожидающая бронь (скрытое закрепление); пары в модели у него нет: там место остаётся свободным (ADR 0003).
+/// </summary>
 public enum SpotStatusDto
 {
     Free,
     Occupied,
     Unavailable,
     Mutual,
-    Questioned
+    Questioned,
+    Booked
 }

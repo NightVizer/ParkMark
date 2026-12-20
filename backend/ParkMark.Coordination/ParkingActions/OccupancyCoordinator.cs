@@ -51,7 +51,7 @@ internal sealed class OccupancyCoordinator(
             if (user is null)
                 return Fail(CoordinationErrorCodes.Unauthenticated);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var spot = snapshot.FindSpot(spotId);
             if (spot is null)
                 return Fail(CoordinationErrorCodes.SpotNotFound);
@@ -89,7 +89,7 @@ internal sealed class OccupancyCoordinator(
             if (user is null)
                 return Fail(CoordinationErrorCodes.Unauthenticated);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var spot = snapshot.FindSpot(spotId);
             if (spot is null)
                 return Fail(CoordinationErrorCodes.SpotNotFound);
@@ -135,7 +135,7 @@ internal sealed class OccupancyCoordinator(
             if (user is null)
                 return Fail(CoordinationErrorCodes.Unauthenticated);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var stored = await events.GetByClientEventIdAsync(command.ClientEventId, token);
             if (stored is not null)
                 return Repeat(stored, userId, spotId, action, snapshot, scope.Now);

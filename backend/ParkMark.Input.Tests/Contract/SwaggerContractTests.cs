@@ -195,8 +195,8 @@ public sealed class SwaggerContractTests(ContractApplication application)
     }
 
     /// <summary>
-    /// Статус места на карте и в ссылке на место — строковое перечисление статусов места; результат «Занял»,
-    /// «Освободить» и офлайн-события — строковое перечисление результатов синхронизации.
+    /// Статус места на карте и в ссылке на место — строковое перечисление статусов места, включая <c>Booked</c>
+    /// (ADR 0003); результат «Занял», «Освободить» и офлайн-события — строковое перечисление результатов синхронизации.
     /// </summary>
     [Fact]
     public async Task SpotStatusAndSyncResultAreStringEnums()
@@ -205,7 +205,7 @@ public sealed class SwaggerContractTests(ContractApplication application)
         using var document = await GetOpenApiAsync(client);
         var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
 
-        string[] statuses = ["Free", "Occupied", "Unavailable", "Mutual", "Questioned"];
+        string[] statuses = ["Free", "Occupied", "Unavailable", "Mutual", "Questioned", "Booked"];
         Assert.Equal(statuses, EnumValues(schemas, schemas.GetProperty("SpotDto").GetProperty("properties").GetProperty("status")));
         Assert.Equal(statuses, EnumValues(schemas, schemas.GetProperty("SpotRefDto").GetProperty("properties").GetProperty("status")));
         string[] results = ["Accepted", "Rejected", "Conflict"];

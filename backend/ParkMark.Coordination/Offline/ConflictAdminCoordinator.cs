@@ -82,7 +82,7 @@ internal sealed class ConflictAdminCoordinator(
             if (admin is null)
                 return Fail(CoordinationErrorCodes.Forbidden);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var record = await conflicts.GetAsync(historyId, token);
             if (record is null)
                 return Fail(CoordinationErrorCodes.ConflictNotFound);

@@ -4,7 +4,6 @@ using ParkMark.BusinessLogic.Parking;
 using ParkMark.Coordination.History;
 using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Scenarios;
-using ParkMark.ExternalChannels.Map;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
 
@@ -147,10 +146,8 @@ internal sealed class SpotChangeCoordinator(
     OccupancyQuestionStore questions,
     INotificationOutbox notifications,
     OfflineConflictRechecker rechecker,
-    IMapUpdatePublisher map) : ISpotChangeCoordinator
+    MapSignal mapSignal) : ISpotChangeCoordinator
 {
-    private const string MapSignalKey = "map-updated";
-
     private static readonly IReadOnlySet<Guid> NoneDisplaced = new HashSet<Guid>();
 
     /// <inheritdoc />
@@ -761,9 +758,6 @@ internal sealed class SpotChangeCoordinator(
     }
 
     /// <summary>Отмечает место изменённым и регистрирует один сигнал карты на сценарий со всеми изменёнными местами.</summary>
-    private void PublishAfterCommit(ScenarioScope scope, Guid parkingId, Guid spotId)
-    {
-        scope.AddChangedSpot(spotId);
-        scope.AfterCommitOnce(MapSignalKey, ct => map.PublishAsync(parkingId, scope.ChangedSpotIds.ToArray(), ct));
-    }
+    private void PublishAfterCommit(ScenarioScope scope, Guid parkingId, Guid spotId) =>
+        mapSignal.Publish(scope, parkingId, spotId);
 }

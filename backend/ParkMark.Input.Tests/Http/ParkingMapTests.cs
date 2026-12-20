@@ -104,7 +104,8 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
     }
 
     /// <summary>
-    /// Своя бронь на карте — со сроком первого часа и статусом строкой, но без места: скрытое закрепление не видно.
+    /// Своя бронь на карте — со сроком первого часа и статусом строкой, но без места: какое место держит бронь,
+    /// владелец узнаёт только при «Я приехал».
     /// </summary>
     [Fact]
     public async Task MapShowsMyBookingWithoutSpot()

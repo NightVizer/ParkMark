@@ -44,7 +44,7 @@ internal sealed class BookingCoordinator(
             if (user is null)
                 return ScenarioResult<BookingView>.Fail(CoordinationErrorCodes.Unauthenticated);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var parking = snapshot.Parking;
             // Р13: истёкшие по сроку брони не держат места и не считаются в лимите, даже если задание срока отстало.
             await spotChanges.ApplyDueDeadlinesAsync(scope, snapshot, exceptBookingId: null, token);
@@ -103,7 +103,7 @@ internal sealed class BookingCoordinator(
     public Task<ScenarioResult<BookingView>> ExtendAsync(Guid userId, Guid bookingId, CancellationToken ct) =>
         runner.RunAsync<BookingView>("bookings.extend", async (scope, token) =>
         {
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var booking = await FindOwnBookingAsync(snapshot, userId, bookingId, token);
             if (booking is null)
                 return ScenarioResult<BookingView>.Fail(CoordinationErrorCodes.BookingNotFound);
@@ -146,7 +146,7 @@ internal sealed class BookingCoordinator(
     public Task<ScenarioResult<ArrivalView>> ArriveAsync(Guid userId, Guid bookingId, CancellationToken ct) =>
         runner.RunAsync<ArrivalView>("bookings.arrive", async (scope, token) =>
         {
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var booking = await FindOwnBookingAsync(snapshot, userId, bookingId, token);
             if (booking is null)
                 return ScenarioResult<ArrivalView>.Fail(CoordinationErrorCodes.BookingNotFound);
@@ -232,7 +232,7 @@ internal sealed class BookingCoordinator(
     public Task<ScenarioResult> CancelAsync(Guid userId, Guid bookingId, CancellationToken ct) =>
         runner.RunAsync("bookings.cancel", async (scope, token) =>
         {
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var booking = await FindOwnBookingAsync(snapshot, userId, bookingId, token);
             if (booking is null)
                 return ScenarioResult.Fail(CoordinationErrorCodes.BookingNotFound);
@@ -247,7 +247,7 @@ internal sealed class BookingCoordinator(
             if (await guard.FindAdminAsync(adminId, token) is null)
                 return ScenarioResult.Fail(CoordinationErrorCodes.Forbidden);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var booking = await FindParkingBookingAsync(snapshot, bookingId, token);
             if (booking is null)
                 return ScenarioResult.Fail(CoordinationErrorCodes.BookingNotFound);
@@ -311,7 +311,7 @@ internal sealed class BookingCoordinator(
             if (trigger is null || !trigger.IsDue(scope.Now))
                 return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Skipped);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var booking = snapshot.FindBooking(trigger.TargetId)
                 ?? await bookings.GetByIdAsync(trigger.TargetId, token)
                 ?? throw new InvalidOperationException($"Брони задания напоминания {trigger.Id} нет в БД.");
@@ -348,7 +348,7 @@ internal sealed class BookingCoordinator(
             if (trigger is null || !trigger.IsDue(scope.Now))
                 return ScenarioResult<DueItemOutcome>.Ok(DueItemOutcome.Skipped);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var booking = snapshot.FindBooking(trigger.TargetId)
                 ?? await bookings.GetByIdAsync(trigger.TargetId, token)
                 ?? throw new InvalidOperationException($"Брони задания срока {trigger.Id} нет в БД.");

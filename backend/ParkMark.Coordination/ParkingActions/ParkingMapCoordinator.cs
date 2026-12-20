@@ -10,7 +10,7 @@ namespace ParkMark.Coordination.ParkingActions;
 
 /// <summary>
 /// Карта парковки: читает снимок без транзакции и блокировки. Подходит ли место пользователю и его N решает
-/// <see cref="ICapacityRules"/>; скрытое закрепление на карте не видно.
+/// <see cref="ICapacityRules"/>; свободное место со скрытым закреплением показано забронированным (ADR 0003).
 /// </summary>
 internal sealed class ParkingMapCoordinator(
     ParkingSnapshotReader snapshots,
@@ -30,7 +30,9 @@ internal sealed class ParkingMapCoordinator(
 
         var now = time.GetUtcNow();
         var snapshot = await snapshots.ReadAsync(ct);
-        var occupants = guard.IsAdmin(user) ? await spotViews.ReadOccupantsAsync(snapshot.Spots, ct) : null;
+        var adminDetails = guard.IsAdmin(user)
+            ? await spotViews.ReadAdminDetailsAsync(snapshot, snapshot.Spots, ct)
+            : null;
 
         var floors = snapshot.Parking.Floors
             .OrderBy(floor => floor.Number, StringComparer.Ordinal)
@@ -39,7 +41,7 @@ internal sealed class ParkingMapCoordinator(
                 floor.Number,
                 floor.Spots
                     .OrderBy(spot => spot.Number, StringComparer.Ordinal)
-                    .Select(spot => spotViews.ToView(snapshot, spot, user, occupants))
+                    .Select(spot => spotViews.ToView(snapshot, spot, user, adminDetails))
                     .ToArray()))
             .ToArray();
         var mine = snapshot.OccupiedBy(user.Id);
