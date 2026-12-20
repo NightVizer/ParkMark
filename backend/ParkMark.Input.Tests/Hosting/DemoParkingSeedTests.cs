@@ -7,7 +7,7 @@ namespace ParkMark.Input.Tests.Hosting;
 
 /// <summary>
 /// Демо-парковка из подготовки базы (<c>--prepare-database --seed-demo-parking</c>), как её видит сотрудник на карте.
-/// Схема этажа фронтенда — 99 позиций, место ставится на позицию по номеру; виды мест повторяют макет фронтенда.
+/// Схема этажа фронтенда — 99 позиций, место ставится на позицию по номеру; метки и статусы мест повторяют макет фронтенда.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class DemoParkingSeedTests(PostgresDatabase database)
@@ -41,12 +41,11 @@ public sealed class DemoParkingSeedTests(PostgresDatabase database)
             {
                 var number = int.Parse(spot["number"]!.GetValue<string>());
                 var properties = spot["properties"]!.AsArray().Select(tag => tag!["name"]!.GetValue<string>()).ToArray();
-                var expected = Charging.Contains(number) ? ("Free", "Зарядное место")
-                    : Disability.Contains(number) ? ("Free", "Место для людей с инвалидностью")
-                    : Mutual.Contains(number) ? ("Mutual", null)
-                    : ("Free", (string?)null);
-                Assert.Equal(expected.Item1, spot["status"]!.GetValue<string>());
-                Assert.Equal(expected.Item2 is null ? [] : [expected.Item2], properties);
+                string[] expectedTags = Charging.Contains(number) ? ["Зарядное место"]
+                    : Disability.Contains(number) ? ["Место для людей с инвалидностью"]
+                    : [];
+                Assert.Equal(Mutual.Contains(number) ? "Mutual" : "Free", spot["status"]!.GetValue<string>());
+                Assert.Equal(expectedTags, properties);
             });
         });
     }
