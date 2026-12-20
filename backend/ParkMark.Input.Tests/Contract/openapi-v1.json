@@ -3330,6 +3330,16 @@
               "null",
               "string"
             ]
+          },
+          "heldSpot": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SpotRefDto"
+              }
+            ]
           }
         }
       },

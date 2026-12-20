@@ -94,7 +94,8 @@ public sealed partial class AdminSpotCoordinatorTests(PostgresDatabase database)
 
     /// <summary>
     /// Проверяет, что закрытие места со скрытым закреплением вытесняет его: бронь получает другое свободное место без
-    /// смены статуса и без записи в историю, поэтому следующая бронь уходит в виртуальную очередь.
+    /// смены статуса и без записи в историю, представление брони показывает новое место, поэтому следующая бронь уходит
+    /// в виртуальную очередь.
     /// </summary>
     [Fact]
     public async Task ClosingHeldSpotMovesHoldToAnotherSpot()
@@ -104,12 +105,14 @@ public sealed partial class AdminSpotCoordinatorTests(PostgresDatabase database)
         var newcomer = await _host.RegisterAsync("EMP002");
         var heldSpotId = await _host.AddSpotAsync();
         var booking = await _host.CreateAcceptedBookingAsync(holder.Id);
-        await _host.AddSpotAsync();
+        var otherSpotId = await _host.AddSpotAsync();
 
         var result = await _host.CloseSpotAsync(admin.Id, heldSpotId);
 
         Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
-        Assert.Equal(booking, await _host.GetCurrentBookingAsync(holder.Id));
+        var current = await _host.GetCurrentBookingAsync(holder.Id);
+        Assert.Equal(booking with { HeldSpot = null }, current! with { HeldSpot = null });
+        Assert.Equal(otherSpotId, current.HeldSpot!.SpotId);
         Assert.Single(await _host.GetBookingHistoryAsync(booking.Id));
         Assert.True((await _host.CreateAcceptedBookingAsync(newcomer.Id)).IsVirtual);
     }
@@ -334,7 +337,7 @@ public sealed partial class AdminSpotCoordinatorTests(PostgresDatabase database)
 
     /// <summary>
     /// Проверяет, что назначение места с чужим скрытым закреплением вытесняет его: та бронь получает другое свободное
-    /// место без смены статуса.
+    /// место без смены статуса, и представление брони показывает это место.
     /// </summary>
     [Fact]
     public async Task AssigningHeldSpotDisplacesOtherHold()
@@ -345,12 +348,14 @@ public sealed partial class AdminSpotCoordinatorTests(PostgresDatabase database)
         var newcomer = await _host.RegisterAsync("EMP003");
         var heldSpotId = await _host.AddSpotAsync();
         var booking = await _host.CreateAcceptedBookingAsync(holder.Id);
-        await _host.AddSpotAsync();
+        var otherSpotId = await _host.AddSpotAsync();
 
         var result = await _host.AssignSpotAsync(admin.Id, heldSpotId, recipient.Id);
 
         Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
-        Assert.Equal(booking, await _host.GetCurrentBookingAsync(holder.Id));
+        var current = await _host.GetCurrentBookingAsync(holder.Id);
+        Assert.Equal(booking with { HeldSpot = null }, current! with { HeldSpot = null });
+        Assert.Equal(otherSpotId, current.HeldSpot!.SpotId);
         Assert.True((await _host.CreateAcceptedBookingAsync(newcomer.Id)).IsVirtual);
     }
 

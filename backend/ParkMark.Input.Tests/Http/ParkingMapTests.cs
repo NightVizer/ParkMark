@@ -104,11 +104,11 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
     }
 
     /// <summary>
-    /// Своя бронь на карте — со сроком первого часа и статусом строкой, но без места: какое место держит бронь,
-    /// владелец узнаёт только при «Я приехал».
+    /// Своя бронь на карте — со сроком первого часа, статусом строкой и местом закрепления в <c>heldSpot</c>, как в
+    /// ответе брони (ADR 0003).
     /// </summary>
     [Fact]
-    public async Task MapShowsMyBookingWithoutSpot()
+    public async Task MapShowsMyBookingWithHeldSpot()
     {
         using var client = App.CreateClient();
         var auth = await client.RegisterAsync("EMP001");
@@ -128,8 +128,10 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
         Assert.False(mine["isVirtual"]!.GetValue<bool>());
         Assert.Null(mine["alternativeAddress"]);
         Assert.Equal(
-            ["id", "status", "createdAt", "deadlineAt", "extensionOffered", "isVirtual", "alternativeAddress"],
+            ["id", "status", "createdAt", "deadlineAt", "extensionOffered", "isVirtual", "alternativeAddress", "heldSpot"],
             mine.Select(property => property.Key));
+        Assert.Equal(booking.Data.HeldSpot!.SpotId.ToString(), mine["heldSpot"]!["spotId"]!.GetValue<string>());
+        Assert.Equal("Booked", mine["heldSpot"]!["status"]!.GetValue<string>());
         Assert.Null(map["my"]!["occupiedSpot"]);
         Assert.All(
             map["floors"]!.AsArray().SelectMany(floor => floor!["spots"]!.AsArray()),
