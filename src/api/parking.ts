@@ -1,5 +1,6 @@
 import { ApiError, request } from './client'
 import { withSession } from './session'
+import type { PendingAction, SyncResult } from '@/entities/offline'
 import { getPlanNumber, placeKind } from '@/entities/parkingPlan'
 import type {
   AdminParkingAction,
@@ -14,7 +15,6 @@ export const parkingMapKey = ['parking', 'map'] as const
 type SpotStatusDto = 'Free' | 'Occupied' | 'Unavailable' | 'Mutual' | 'Questioned'
 type BookingStatusDto =
   'Active' | 'ExtensionOffered' | 'Assigned' | 'Completed' | 'Cancelled' | 'Expired'
-type SyncResultDto = 'Accepted' | 'Rejected' | 'Conflict'
 
 type BookingDto = {
   id: string
@@ -290,14 +290,15 @@ export async function answerMoveRequest(spotId: string, willMove: boolean) {
     throw invalidResponse()
 }
 
-export async function changeSpotOccupancy(
-  spotId: string,
-  action: 'occupy' | 'release',
-): Promise<SyncResultDto> {
-  const result = await send(`/spots/${encodeURIComponent(spotId)}/${action}`, 'POST', {
-    clientEventId: crypto.randomUUID(),
-    deviceCreatedAt: new Date().toISOString(),
-  })
+export async function changeSpotOccupancy(event: PendingAction): Promise<SyncResult> {
+  const result = await send(
+    `/spots/${encodeURIComponent(event.spotId)}/${event.action.toLowerCase()}`,
+    'POST',
+    {
+      clientEventId: event.clientEventId,
+      deviceCreatedAt: event.deviceCreatedAt,
+    },
+  )
   if (
     !isRecord(result) ||
     (result.result !== 'Accepted' &&

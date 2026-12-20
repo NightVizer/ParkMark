@@ -3,7 +3,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   arriveAtParking,
   cancelBooking,
-  changeSpotOccupancy,
   createBooking,
   extendBooking,
   parkingMapKey,
@@ -16,12 +15,16 @@ import { isManaged } from '@/entities/parking'
 import type {
   AdminParkingAction,
   Employee,
+  ParkingPlace,
   ParkingApiDialog,
   ParkingRole,
   ParkingSession,
 } from '@/entities/parking'
 import { useAdminParkingAction } from './useAdminParkingAction'
 import { useParkingRealtime } from './useParkingRealtime'
+import { useOfflineParking } from './useOfflineSync'
+import { projectActions, type ManualAction } from '@/entities/offline'
+import { recordAction } from '@/storage/pendingActions'
 
 export function useParkingApi(
   profile: Profile,
@@ -29,20 +32,35 @@ export function useParkingApi(
   notificationSpot?: Notification['spot'],
 ) {
   const queryClient = useQueryClient()
-  const { mapQuery, warning } = useParkingRealtime()
+  const { mapQuery, warning } = useParkingRealtime(profile.id)
+  const { offline, local, count } = useOfflineParking()
+  const cached = local?.cached
+  const canUseCache = offline || count > 0 || mapQuery.isPaused || mapQuery.isError
+  const snapshot =
+    canUseCache && cached && (!mapQuery.data || cached.receivedAt > mapQuery.data.receivedAt)
+      ? cached
+      : mapQuery.data
+  const map = useMemo(
+    () => snapshot && projectActions(snapshot, local?.pending ?? []),
+    [snapshot, local?.pending],
+  )
+  const onlineOnlyDisabled = offline || count > 0 || !local || !mapQuery.data || mapQuery.isError
   const [selectedFloor, setSelectedFloor] = useState<number | string | null>(null)
   const [dialog, setDialog] = useState<ParkingApiDialog>(null)
+  if (
+    onlineOnlyDisabled &&
+    dialog &&
+    ['assign', 'close', 'reopen', 'adminRelease', 'cancelOwn', 'releaseAll'].includes(dialog.type)
+  )
+    setDialog(null)
   const [notice, setNotice] = useState<{ message: string } | null>(null)
 
   const currentUser: Employee = {
     id: profile.employeeId,
     name: [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' '),
   }
-  const floors = mapQuery.data?.floors.map((floor) => floor.number) ?? []
-  const places = useMemo(
-    () => mapQuery.data?.floors.flatMap((item) => item.spots) ?? [],
-    [mapQuery.data],
-  )
+  const floors = map?.floors.map((floor) => floor.number) ?? []
+  const places = useMemo(() => map?.floors.flatMap((item) => item.spots) ?? [], [map])
   const target = selectedFloor === null ? notificationSpot : null
   const highlightedPlace = target
     ? places.find((place) =>
@@ -66,12 +84,12 @@ export function useParkingApi(
   }, [highlightedFloor])
 
   const role: ParkingRole = isAdmin ? 'admin' : 'employee'
-  const booking = mapQuery.data?.my.booking ?? null
+  const booking = map?.my.booking ?? null
   const bookingDeadline =
-    mapQuery.data && booking?.deadlineAt != null
-      ? mapQuery.data.receivedAt + (booking.deadlineAt - mapQuery.data.serverTime)
+    map && booking?.deadlineAt != null
+      ? map.receivedAt + (booking.deadlineAt - map.serverTime)
       : null
-  const occupiedSpot = mapQuery.data?.my.occupiedSpot ?? null
+  const occupiedSpot = map?.my.occupiedSpot ?? null
   const session: ParkingSession = occupiedSpot
     ? { state: 'parked', placeId: occupiedSpot.spotId }
     : booking
@@ -87,6 +105,8 @@ export function useParkingApi(
   const selectedPlace =
     dialog && 'placeId' in dialog ? places.find((place) => place.id === dialog.placeId) : undefined
   const canOccupyManually =
+    !!local &&
+    !(offline && local.storageError) &&
     role === 'employee' &&
     session.state === 'available' &&
     !!selectedPlace &&
@@ -160,22 +180,26 @@ export function useParkingApi(
     onError: handleError,
   })
   const occupancyMutation = useMutation({
-    mutationFn: ({ spotId, action }: { spotId: string; action: 'occupy' | 'release' }) =>
-      changeSpotOccupancy(spotId, action),
-    onSuccess: async (result, variables) => {
+    mutationFn: ({ place, action }: { place: ParkingPlace; action: ManualAction }) => {
+      if (!map) throw new Error('Missing map')
+      return recordAction(profile.id, map.parkingId, place, action, local?.storageError ?? false)
+    },
+    onSuccess: (result, variables) => {
+      setDialog(null)
+      if (result === 'Accepted')
+        showNotice(variables.action === 'Occupy' ? 'Место занято' : 'Место освобождено')
+      else if (local?.storageError)
+        showNotice('Отметка не принята. Проверьте состояние места на карте.')
+    },
+    onError: (error) => {
       setDialog(null)
       showNotice(
-        result === 'Accepted'
-          ? variables.action === 'occupy'
-            ? 'Место занято'
-            : 'Место освобождено'
-          : result === 'Conflict'
-            ? 'Состояние места изменилось. Карта обновлена.'
-            : 'Сервер отклонил действие. Карта обновлена.',
+        error instanceof ApiError
+          ? apiErrorMessage(error)
+          : 'Не удалось сохранить отметку на устройстве. Повторите попытку.',
       )
-      await invalidateMap()
+      void invalidateMap()
     },
-    onError: handleError,
   })
   const admin = useAdminParkingAction((message) => {
     setDialog(null)
@@ -183,13 +207,16 @@ export function useParkingApi(
   })
 
   function reserve() {
-    if (session.state !== 'available' || bookingMutation.isPending) return
+    if (onlineOnlyDisabled || session.state !== 'available' || bookingMutation.isPending) return
     setNotice(null)
     bookingMutation.mutate()
   }
 
   const bookingActionPending =
-    arriveMutation.isPending || cancelMutation.isPending || extendMutation.isPending
+    onlineOnlyDisabled ||
+    arriveMutation.isPending ||
+    cancelMutation.isPending ||
+    extendMutation.isPending
 
   function extend() {
     if (!booking?.extensionOffered || bookingActionPending) return
@@ -231,7 +258,7 @@ export function useParkingApi(
       return
     }
     setNotice(null)
-    occupancyMutation.mutate({ spotId: selectedPlace.id, action: 'occupy' })
+    occupancyMutation.mutate({ place: selectedPlace, action: 'Occupy' })
   }
 
   function release() {
@@ -243,18 +270,25 @@ export function useParkingApi(
       return
     }
     setNotice(null)
-    occupancyMutation.mutate({ spotId, action: 'release' })
+    occupancyMutation.mutate({ place: selectedPlace, action: 'Release' })
   }
 
   function changeSpot(action: AdminParkingAction, reason: string) {
-    if (!isAdmin || admin.pending || !selectedPlace || !isManaged(selectedPlace) || !reason.trim())
+    if (
+      onlineOnlyDisabled ||
+      !isAdmin ||
+      admin.pending ||
+      !selectedPlace ||
+      !isManaged(selectedPlace) ||
+      !reason.trim()
+    )
       return
     setNotice(null)
     admin.submit({ type: 'spot', spotId: selectedPlace.id, action, reason: reason.trim() })
   }
 
   function releaseAll(reason: string) {
-    if (!isAdmin || admin.pending || !reason.trim()) return
+    if (onlineOnlyDisabled || !isAdmin || admin.pending || !reason.trim()) return
     setNotice(null)
     admin.submit({ type: 'releaseAll', reason: reason.trim() })
   }
@@ -266,19 +300,24 @@ export function useParkingApi(
   }
 
   return {
-    map: mapQuery.data,
-    loading: mapQuery.isPending,
+    map,
+    offline,
+    onlineOnlyDisabled,
+    manualDisabled: !local || (offline && local.storageError) || occupancyMutation.isPending,
+    loading: !map && ((mapQuery.isPending && !offline) || !local),
     error:
-      mapQuery.isLoadingError ||
-      (mapQuery.error instanceof ApiError && mapQuery.error.status === 403)
-        ? apiErrorMessage(mapQuery.error)
-        : '',
+      !map && offline
+        ? 'Нет связи с сервером. Сохранённой карты пока нет.'
+        : (mapQuery.isLoadingError && !map) ||
+            (mapQuery.error instanceof ApiError && mapQuery.error.status === 403)
+          ? apiErrorMessage(mapQuery.error)
+          : '',
     warning:
       target && !highlightedPlace
         ? `Место из уведомления не найдено на карте. ${warning}`.trim()
         : warning,
     retry: () => void mapQuery.refetch(),
-    updatedAt: mapQuery.data?.serverTime ?? 0,
+    updatedAt: map?.serverTime ?? 0,
     places,
     floors,
     floor,

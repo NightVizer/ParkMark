@@ -22,11 +22,13 @@ import { ProfilePage } from '@/pages/ProfilePage/ProfilePage'
 import { ParkingPage } from '@/pages/ParkingPage/ParkingPage'
 import { RequireAdmin } from '@/components/RequireAdmin/RequireAdmin'
 import { RequireAuth } from '@/components/RequireAuth/RequireAuth'
+import { useReconnect } from '@/hooks/useNetworkStatus'
 
 export default function App() {
   const status = useSyncExternalStore(subscribeSession, getSessionStatus)
   const session = useSyncExternalStore(subscribeSession, getSession)
   const authenticated = status === 'ready' && session !== null
+  useReconnect(authenticated, status === 'failed')
   useEffect(() => {
     if (status === 'restoring') void refreshSession().catch(() => undefined)
   }, [status])

@@ -3,9 +3,11 @@ import { Card } from '@/UI/Card/Card'
 import { TextField } from '@/UI/TextField/TextField'
 import { useChangePasswordForm } from '@/hooks/useChangePasswordForm'
 import { useAutoDismiss } from '@/hooks/useAutoDismiss'
+import { useNetworkStatus } from '@/hooks/useNetworkStatus'
 import styles from './ChangePasswordForm.module.scss'
 
 export function ChangePasswordForm() {
+  const offline = useNetworkStatus()
   const {
     values,
     errors,
@@ -69,7 +71,8 @@ export function ChangePasswordForm() {
           onBlur={() => blurField('confirmPassword')}
           error={touched.confirmPassword ? errors.confirmPassword : undefined}
         />
-        <Button type="submit" disabled={!canSubmit || pending}>
+        {offline && <p role="status">Сменить пароль можно после восстановления связи.</p>}
+        <Button type="submit" disabled={offline || !canSubmit || pending}>
           {pending ? 'Сохраняем…' : 'Сменить пароль'}
         </Button>
         {serverError && (

@@ -2,25 +2,38 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getParkingMap, parkingMapKey } from '@/api/parking'
 import { subscribeToParking } from '@/api/parkingHub'
+import { cacheParking } from '@/storage/database'
+import { useOfflineParking } from './useOfflineSync'
 
 const fallbackInterval = 30_000
 const batchDelay = 200
 
-export function useParkingRealtime() {
+export function useParkingRealtime(userId: string) {
+  const { offline, count } = useOfflineParking()
+  const wasUnavailable = useRef(offline || count > 0)
   const queryClient = useQueryClient()
   const timer = useRef<number | undefined>(undefined)
   const [connected, setConnected] = useState<boolean | null>(null)
   const mapQuery = useQuery({
     queryKey: parkingMapKey,
-    queryFn: ({ signal }) => {
+    queryFn: async ({ signal }) => {
       window.clearTimeout(timer.current)
       timer.current = undefined
-      return getParkingMap(signal)
+      const map = await getParkingMap(signal)
+      if (!signal.aborted) await cacheParking(userId, map).catch(() => undefined)
+      return map
     },
     refetchInterval: (query) =>
       connected !== true || query.state.status === 'error' ? fallbackInterval : false,
   })
   const parkingId = mapQuery.data?.parkingId
+
+  useEffect(() => {
+    const unavailable = offline || count > 0
+    if (wasUnavailable.current && !unavailable)
+      void queryClient.invalidateQueries({ queryKey: parkingMapKey }, { cancelRefetch: false })
+    wasUnavailable.current = unavailable
+  }, [offline, count, queryClient])
 
   useEffect(() => {
     if (!parkingId) return
@@ -44,8 +57,9 @@ export function useParkingRealtime() {
     }
   }, [parkingId, queryClient])
 
-  const warning =
-    mapQuery.isRefetchError || mapQuery.isPaused
+  const warning = offline
+    ? ''
+    : mapQuery.isRefetchError || mapQuery.isPaused
       ? 'Не удалось обновить карту. Показаны последние полученные данные.'
       : connected === false
         ? 'Нет связи в реальном времени. Проверяем изменения каждые 30 секунд.'

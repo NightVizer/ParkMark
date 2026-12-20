@@ -1,0 +1,23 @@
+.notice {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radius-control);
+  background: #fff8d6;
+  font-size: 14px;
+  line-height: 1.45;
+  strong {
+    font-size: 16px;
+    font-weight: 600;
+  }
+}
+.retry {
+  justify-self: start;
+  border: 0;
+  padding: 6px 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  text-decoration: underline;
+}

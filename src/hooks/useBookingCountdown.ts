@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { parkingMapKey } from '@/api/parking'
+import { useNetworkStatus } from './useNetworkStatus'
 
 export function useBookingCountdown(deadline: number | null) {
   const client = useQueryClient()
+  const offline = useNetworkStatus()
   const [now, setNow] = useState(Date.now)
   const seconds = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000))
   const due = seconds === 0
@@ -20,7 +22,7 @@ export function useBookingCountdown(deadline: number | null) {
   }, [deadline])
 
   useEffect(() => {
-    if (!due) return
+    if (!due || offline) return
     const refresh = () => {
       if (document.hidden) return
       void client.invalidateQueries({ queryKey: parkingMapKey }, { cancelRefetch: false })
@@ -32,7 +34,7 @@ export function useBookingCountdown(deadline: number | null) {
       window.clearInterval(retry)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [client, due])
+  }, [client, due, offline])
 
   return seconds
 }

@@ -8,8 +8,17 @@ export function ParkingActions({ parking }: { parking: ParkingApiController }) {
   const { session, ownPlace } = parking
   return (
     <Card className={styles.panel}>
+      {parking.offline && session.state !== 'parked' && (
+        <p>
+          {session.state === 'booked'
+            ? 'Управлять бронью и подтвердить приезд можно после подключения.'
+            : 'Бронирование доступно только онлайн.'}
+        </p>
+      )}
       {session.state === 'available' ? (
-        <Button onClick={parking.reserve}>Забронировать место</Button>
+        <Button onClick={parking.reserve} disabled={parking.onlineOnlyDisabled}>
+          Забронировать место
+        </Button>
       ) : session.state === 'booked' ? (
         <BookingActions key={parking.map?.my.booking?.deadlineAt} parking={parking} />
       ) : (
@@ -18,7 +27,9 @@ export function ParkingActions({ parking }: { parking: ParkingApiController }) {
             <h2>
               Ваше место — №{ownPlace.number} · {ownPlace.floor} этаж
             </h2>
+            {ownPlace.pendingSync && <p>Ожидает синхронизации</p>}
             <Button
+              disabled={parking.manualDisabled}
               variant="secondary"
               onClick={() => parking.setDialog({ type: 'release', placeId: ownPlace.id })}
             >
@@ -29,7 +40,11 @@ export function ParkingActions({ parking }: { parking: ParkingApiController }) {
       )}
       {parking.role === 'admin' && (
         <div className={styles.admin}>
-          <Button variant="secondary" onClick={() => parking.setDialog({ type: 'releaseAll' })}>
+          <Button
+            disabled={parking.onlineOnlyDisabled}
+            variant="secondary"
+            onClick={() => parking.setDialog({ type: 'releaseAll' })}
+          >
             Освободить все места
           </Button>
         </div>

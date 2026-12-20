@@ -36,7 +36,7 @@ export function PlaceInfoDialog({
       <p className={styles.status}>
         {managed ? statusLabels[place.status] : 'Статус не отслеживается'}
       </p>
-      <p className={styles.muted}>{freshness}</p>
+      <p className={styles.muted}>{place.pendingSync ? 'Ожидает синхронизации' : freshness}</p>
       <strong>{details.title}</strong>
       <p className={styles.muted}>{details.description}</p>
       {place.reason && <p className={styles.muted}>Причина: {place.reason}</p>}

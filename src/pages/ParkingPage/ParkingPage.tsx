@@ -1,6 +1,7 @@
 import { useLocation, useNavigationType } from 'react-router'
 import type { Notification } from '@/entities/notification'
 import { ParkingHeader } from '@/components/ParkingHeader/ParkingHeader'
+import { OfflineNotice } from '@/components/OfflineNotice/OfflineNotice'
 import { ParkingMap, ParkingMapLoader } from '@/components/ParkingMap/ParkingMap'
 import { ParkingActions } from '@/components/ParkingActions/ParkingActions'
 import { ParkingApiDialogs } from '@/components/ParkingDialogs/ParkingApiDialogs'
@@ -17,6 +18,7 @@ export function ParkingPage() {
   return (
     <main className={styles.page}>
       <ParkingHeader />
+      <OfflineNotice />
       <ParkingContent />
     </main>
   )

@@ -1,5 +1,6 @@
 import { ApiError, request } from './client'
 import { queryClient } from './queryClient'
+import { isOffline } from './network'
 import { lockSession, readSession, watchSession, writeSession } from './sessionStore'
 import type { StoredSession } from './sessionStore'
 
@@ -34,6 +35,9 @@ function notify(next: typeof status) {
 }
 export function getSession() {
   return tokens
+}
+export function getSessionId() {
+  return stored?.id
 }
 export function getActiveSession() {
   return tokens && Date.parse(tokens.accessTokenExpiresAt) > Date.now() ? tokens : null
@@ -137,7 +141,7 @@ export function refreshSession(): Promise<TokenPair> {
   if (!stored) return Promise.reject(new ApiError(401, 'unauthenticated'))
   const previous = tokens
   const owner = generation
-  if (!getActiveSession()) notify('restoring')
+  if (!previous) notify('restoring')
   pending = withRefreshToken(async ({ id, refreshToken }) => {
     try {
       const result = await request(
@@ -156,6 +160,9 @@ export function refreshSession(): Promise<TokenPair> {
           (error.status === 401 || error.code === 'invalid_response')
         ) {
           clearSession()
+        } else if (previous && isOffline()) {
+          clearTimeout(timer)
+          timer = setTimeout(() => void refreshSession().catch(() => undefined), 30000)
         } else if (previous && getActiveSession()) {
           scheduleRefresh(Date.parse(previous.accessTokenExpiresAt))
         } else {

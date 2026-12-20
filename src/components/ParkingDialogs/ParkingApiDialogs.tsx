@@ -15,7 +15,12 @@ export function ParkingApiDialogs({ parking }: { parking: ParkingApiController }
   const { dialog, selectedPlace, closeDialog } = parking
   if (!dialog) return null
   const adminPlace =
-    parking.role === 'admin' && selectedPlace && isManaged(selectedPlace) ? selectedPlace : null
+    !parking.onlineOnlyDisabled &&
+    parking.role === 'admin' &&
+    selectedPlace &&
+    isManaged(selectedPlace)
+      ? selectedPlace
+      : null
   const adminProps = {
     onClose: closeDialog,
     pending: parking.adminPending,

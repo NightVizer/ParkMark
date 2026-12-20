@@ -1,4 +1,5 @@
 import { Modal } from '@/UI/Modal/Modal'
+import { useNetworkStatus } from '@/hooks/useNetworkStatus'
 import { Button } from '@/UI/Button/Button'
 import type { ParkingPlace } from '@/entities/parking'
 import styles from './dialogs.module.scss'
@@ -12,6 +13,7 @@ export function ReleasePlaceDialog({
   onClose: () => void
   onConfirm: () => void
 }) {
+  const offline = useNetworkStatus()
   return (
     <Modal title={`Место №${place.number} занято`} onClose={onClose}>
       <p className={styles.employee}>
@@ -19,6 +21,7 @@ export function ReleasePlaceDialog({
         <br />
         ID {place.employee?.id ?? '—'}
       </p>
+      {offline && <p>Отправим отметку об освобождении места, когда появится связь.</p>}
       <Button variant="danger" onClick={onConfirm}>
         Освободить место
       </Button>

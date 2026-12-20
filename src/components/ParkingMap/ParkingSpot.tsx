@@ -30,9 +30,10 @@ export function ParkingSpot({ place, mine, selected, highlighted, onSelect }: Pr
       data-kind={kind}
       data-status={status}
       data-mine={mine}
+      data-pending={place.pendingSync}
       data-selected={selected}
       aria-current={highlighted ? 'location' : undefined}
-      aria-label={`Место №${number}, ${mine ? 'Ваше место' : label}`}
+      aria-label={`Место №${number}, ${mine ? 'Ваше место' : label}${place.pendingSync ? ', ожидает синхронизации' : ''}`}
       aria-haspopup="dialog"
       onClick={() => onSelect(place)}
     >

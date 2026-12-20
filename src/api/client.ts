@@ -1,3 +1,5 @@
+import { setUnavailable } from './network'
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -15,6 +17,7 @@ export async function request(
   options: { method?: string; accessToken?: string; signal?: AbortSignal } = {},
 ): Promise<unknown> {
   const baseUrl = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/$/, '')
+  const timeout = AbortSignal.timeout(15000)
   const response = await fetch(`${baseUrl}${path}`, {
     method: options.method ?? 'POST',
     headers: {
@@ -22,8 +25,21 @@ export async function request(
       ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
     },
     body: JSON.stringify(body),
-    signal: options.signal,
+    signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+  }).catch((error: unknown) => {
+    if (!options.signal?.aborted || options.signal.reason?.name === 'TimeoutError')
+      setUnavailable(true)
+    throw error
   })
+  if (response.status >= 500 && response.status !== 501) setUnavailable(true)
+  else if (
+    response.ok &&
+    (path === '/parking/map' ||
+      path === '/me' ||
+      path === '/auth/refresh' ||
+      path === '/offline-sync')
+  )
+    setUnavailable(false)
   if (response.status === 204) return
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {

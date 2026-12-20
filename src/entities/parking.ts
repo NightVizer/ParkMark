@@ -14,6 +14,7 @@ export type ParkingPlace = {
   isActive?: boolean
   availableForMe?: boolean
   isMine?: boolean
+  pendingSync?: boolean
 }
 export type ParkingSession =
   { state: 'available' } | { state: 'booked' } | { state: 'parked'; placeId: string }

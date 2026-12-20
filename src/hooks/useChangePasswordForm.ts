@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { isOffline } from '@/api/network'
 import { changePassword } from '@/api/accounts'
 import { ApiError, apiErrorMessage } from '@/api/client'
 
@@ -50,6 +51,7 @@ export function useChangePasswordForm() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (isOffline()) return
     if (activeRequest.current) return
     setTouched({ currentPassword: true, newPassword: true, confirmPassword: true })
     if (!canSubmit) {

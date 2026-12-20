@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { apiErrorMessage } from '@/api/client'
 import { useMoveRequest } from '@/hooks/useMoveRequest'
+import { useNetworkStatus } from '@/hooks/useNetworkStatus'
 import { Button } from '@/UI/Button/Button'
 import { Loader } from '@/UI/Loader/Loader'
 import { Modal } from '@/UI/Modal/Modal'
@@ -21,6 +22,7 @@ type MoveRequestActionsProps = {
 export function MoveRequestActions({ notificationId, spotId, number }: MoveRequestActionsProps) {
   const [confirming, setConfirming] = useState(false)
   const { request, answer } = useMoveRequest(notificationId, spotId)
+  const offline = useNetworkStatus()
   const requestStatus = answer.data ?? request.data
 
   if (requestStatus && requestStatus !== 'Pending')
@@ -31,6 +33,12 @@ export function MoveRequestActions({ notificationId, spotId, number }: MoveReque
       </div>
     )
 
+  if (offline)
+    return (
+      <p role="status" className={styles.result}>
+        Ответить можно после восстановления связи.
+      </p>
+    )
   if (request.isPending) return <Loader label="Проверка запроса" />
   if (request.isError && !request.data)
     return (
