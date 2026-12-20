@@ -1,9 +1,18 @@
 import { Card } from '@/UI/Card/Card'
+import { Loader } from '@/UI/Loader/Loader'
 import styles from './ProfileInfo.module.scss'
 
 type ProfileInfoProps = {
   fullName: string
   id: string
+}
+
+export function ProfileInfoLoader() {
+  return (
+    <Card className={styles.card}>
+      <Loader label="Загрузка профиля" />
+    </Card>
+  )
 }
 
 export function ProfileInfo({ fullName, id }: ProfileInfoProps) {

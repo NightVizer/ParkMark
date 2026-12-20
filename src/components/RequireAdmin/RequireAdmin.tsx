@@ -1,10 +1,11 @@
 import { Link, Navigate, Outlet } from 'react-router'
 import { Button } from '@/UI/Button/Button'
+import { Loader } from '@/UI/Loader/Loader'
 import { useProfile } from '@/hooks/useProfile'
 
 export function RequireAdmin() {
   const { loading, error, isAdmin, retry } = useProfile()
-  if (loading) return <p role="status">Проверяем доступ…</p>
+  if (loading) return <Loader label="Проверка доступа" fullScreen />
   if (error)
     return (
       <section aria-label="Проверка доступа">

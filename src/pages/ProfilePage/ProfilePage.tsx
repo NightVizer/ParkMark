@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { Button } from '@/UI/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
-import { ProfileInfo } from '@/components/ProfileInfo/ProfileInfo'
+import { ProfileInfo, ProfileInfoLoader } from '@/components/ProfileInfo/ProfileInfo'
 import styles from './ProfilePage.module.scss'
 import { logout } from '@/api/accounts'
 import { useProfile } from '@/hooks/useProfile'
@@ -15,7 +15,7 @@ export function ProfilePage() {
   return (
     <main className={styles.page}>
       <PageHeader title="Профиль" backTo="/parking" />
-      {loading && <p role="status">Загружаем профиль…</p>}
+      {loading && <ProfileInfoLoader />}
       {error && (
         <div>
           <p role="alert">{error}</p>

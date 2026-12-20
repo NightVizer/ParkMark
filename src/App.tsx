@@ -9,6 +9,7 @@ import {
 import { subscribeToNotifications } from '@/api/notificationsHub'
 import { queryClient } from '@/api/queryClient'
 import { Button } from '@/UI/Button/Button'
+import { Loader } from '@/UI/Loader/Loader'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { ChangePasswordPage } from '@/pages/ChangePasswordPage/ChangePasswordPage'
 import { HistoryEventPage } from '@/pages/HistoryEventPage/HistoryEventPage'
@@ -36,7 +37,7 @@ export default function App() {
     })
   }, [authenticated])
 
-  if (status === 'restoring') return <p role="status">Восстанавливаем сессию…</p>
+  if (status === 'restoring') return <Loader label="Восстановление сессии" fullScreen />
   if (status === 'failed')
     return (
       <main>

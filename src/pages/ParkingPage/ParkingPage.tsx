@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import type { Notification } from '@/entities/notification'
 import { ParkingHeader } from '@/components/ParkingHeader/ParkingHeader'
-import { ParkingMap } from '@/components/ParkingMap/ParkingMap'
+import { ParkingMap, ParkingMapLoader } from '@/components/ParkingMap/ParkingMap'
 import { ParkingActions } from '@/components/ParkingActions/ParkingActions'
 import { ParkingDialogs } from '@/components/ParkingDialogs/ParkingDialogs'
 import { ParkingApiDialogs } from '@/components/ParkingDialogs/ParkingApiDialogs'
@@ -19,45 +19,38 @@ import { useDataFreshness } from '@/hooks/useDataFreshness'
 import styles from './ParkingPage.module.scss'
 
 export function ParkingPage({ demo = false }: { demo?: boolean }) {
-  const { profile, isAdmin, error, retry } = useProfile()
-  if (!profile)
-    return (
-      <main className={styles.page}>
-        <ParkingHeader />
-        {error ? (
-          <>
-            <p role="alert">{error}</p>
-            <Button onClick={retry}>Повторить</Button>
-          </>
-        ) : (
-          <p role="status">Загружаем профиль…</p>
-        )}
-      </main>
-    )
   return (
-    <ParkingContent
-      key={profile.id + profile.role}
-      profile={profile}
-      isAdmin={isAdmin}
-      demo={demo}
-    />
+    <main className={styles.page}>
+      <ParkingHeader />
+      <ParkingContent demo={demo} />
+    </main>
   )
 }
 
-function ParkingContent({
-  profile,
-  isAdmin,
-  demo,
-}: {
-  profile: Profile
-  isAdmin: boolean
-  demo: boolean
-}) {
-  return demo ? (
-    <ParkingDemoContent profile={profile} isAdmin={isAdmin} />
-  ) : (
-    <ParkingApiContent profile={profile} isAdmin={isAdmin} />
+function ParkingLoading() {
+  return (
+    <>
+      <Select label="Этаж парковки" hideLabel disabled>
+        <option>Этаж парковки</option>
+      </Select>
+      <ParkingMapLoader />
+    </>
   )
+}
+
+function ParkingContent({ demo }: { demo: boolean }) {
+  const { profile, isAdmin, error, retry } = useProfile()
+  if (error)
+    return (
+      <>
+        <p role="alert">{error}</p>
+        <Button onClick={retry}>Повторить</Button>
+      </>
+    )
+  if (!profile) return <ParkingLoading />
+
+  const Content = demo ? ParkingDemoContent : ParkingApiContent
+  return <Content key={profile.id + profile.role} profile={profile} isAdmin={isAdmin} />
 }
 
 function ParkingDemoContent({ profile, isAdmin }: { profile: Profile; isAdmin: boolean }) {
@@ -87,28 +80,20 @@ function ParkingApiContent({ profile, isAdmin }: { profile: Profile; isAdmin: bo
   const { state } = useLocation() as { state: { notificationSpot?: Notification['spot'] } | null }
   const notificationSpot = useNavigationType() === 'PUSH' ? state?.notificationSpot : undefined
   const parking = useParkingApi(profile, isAdmin, notificationSpot)
-  if (parking.loading)
-    return (
-      <main className={styles.page}>
-        <ParkingHeader />
-        <p role="status">Загружаем карту парковки…</p>
-      </main>
-    )
+  if (parking.loading) return <ParkingLoading />
   if (parking.error || !parking.map)
     return (
-      <main className={styles.page}>
-        <ParkingHeader />
+      <>
         <p role="alert">{parking.error || 'Не удалось загрузить карту парковки.'}</p>
         <Button onClick={parking.retry}>Повторить</Button>
-      </main>
+      </>
     )
   if (!parking.floors.length)
     return (
-      <main className={styles.page}>
-        <ParkingHeader />
+      <>
         <p role="alert">Для парковки не настроены этажи.</p>
         <Button onClick={parking.retry}>Повторить</Button>
-      </main>
+      </>
     )
 
   return (
@@ -140,8 +125,7 @@ function ParkingContentView({
   const freshness = useDataFreshness(updatedAt)
   const noticeRef = useAutoDismiss(parking.notice, parking.clearNotice)
   return (
-    <main className={styles.page}>
-      <ParkingHeader />
+    <>
       <Select
         label="Этаж парковки"
         hideLabel
@@ -170,6 +154,6 @@ function ParkingContentView({
       </div>
       {demoControls}
       {dialogs}
-    </main>
+    </>
   )
 }

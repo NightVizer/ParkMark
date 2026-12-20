@@ -1,0 +1,31 @@
+.loader {
+  display: grid;
+  place-items: center;
+
+  &::before {
+    width: 40px;
+    height: 40px;
+    border: 4px solid var(--color-accent);
+    border-top-color: var(--color-text);
+    border-radius: 50%;
+    animation: spin 0.85s linear infinite;
+    content: '';
+  }
+}
+
+.fullScreen {
+  composes: loader;
+  min-height: 100svh;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader::before {
+    animation: none;
+  }
+}

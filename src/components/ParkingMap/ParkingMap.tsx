@@ -1,10 +1,19 @@
 import { isManaged, statusLabels, type ParkingActionsController } from '@/entities/parking'
 import { Button } from '@/UI/Button/Button'
+import { Loader } from '@/UI/Loader/Loader'
 import { Select } from '@/UI/Select/Select'
 import { getPlanNumber, planHeight, planWidth } from '@/entities/parkingPlan'
 import { useMapViewport } from '@/hooks/useMapViewport'
 import { ParkingPlan } from './ParkingPlan'
 import styles from './ParkingMap.module.scss'
+
+export function ParkingMapLoader() {
+  return (
+    <div className={styles.loading}>
+      <Loader label="Загрузка карты парковки" />
+    </div>
+  )
+}
 
 export function ParkingMap({ parking }: { parking: ParkingActionsController }) {
   const { viewport, view, zoom } = useMapViewport()

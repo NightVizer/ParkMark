@@ -1,18 +1,29 @@
+$viewport-height: 348px;
+$controls-height: 44px;
+$controls-top: 16px;
+$controls-bottom: 12px;
+
 .map {
   overflow: hidden;
   border-radius: 24px;
   background: #f6f7f8;
 }
 
+.loading {
+  composes: map;
+  display: grid;
+  min-height: $viewport-height + $controls-height + $controls-top + $controls-bottom;
+}
+
 .controls {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 16px 16px 12px;
+  padding: $controls-top 16px $controls-bottom;
 
   button {
     width: 52px;
-    min-height: 44px;
+    min-height: $controls-height;
     padding: 0;
     flex-shrink: 0;
 
@@ -33,7 +44,7 @@
 
 .viewport {
   position: relative;
-  height: 348px;
+  height: $viewport-height;
   overflow: clip;
   touch-action: none;
   user-select: none;
