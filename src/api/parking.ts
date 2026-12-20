@@ -12,7 +12,7 @@ import type {
 
 export const parkingMapKey = ['parking', 'map'] as const
 
-type SpotStatusDto = 'Free' | 'Occupied' | 'Unavailable' | 'Mutual' | 'Questioned'
+type SpotStatusDto = 'Free' | 'Booked' | 'Occupied' | 'Unavailable' | 'Mutual' | 'Questioned'
 type BookingStatusDto =
   'Active' | 'ExtensionOffered' | 'Assigned' | 'Completed' | 'Cancelled' | 'Expired'
 
@@ -107,6 +107,7 @@ function parseSpotReference(value: unknown): SpotReferenceDto {
 function isSpotStatus(value: unknown): value is SpotStatusDto {
   return (
     value === 'Free' ||
+    value === 'Booked' ||
     value === 'Occupied' ||
     value === 'Unavailable' ||
     value === 'Mutual' ||
@@ -119,6 +120,8 @@ function toPlaceStatus(status: SpotStatusDto): PlaceStatus {
     case 'Free':
     case 'Mutual':
       return 'free'
+    case 'Booked':
+      return 'reserved'
     case 'Occupied':
     case 'Questioned':
       return 'occupied'

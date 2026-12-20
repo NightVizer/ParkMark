@@ -147,11 +147,13 @@ export function recordAction(
   place: ParkingPlace,
   action: ManualAction,
   storageUnavailable: boolean,
+  bookingId?: string,
 ) {
   const entry = {
     userId,
     parkingId,
     action,
+    bookingId,
     spotId: place.id,
     number: String(place.number),
     floor: String(place.floor),

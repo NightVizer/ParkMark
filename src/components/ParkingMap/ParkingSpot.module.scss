@@ -37,9 +37,12 @@
   }
 
   &[data-status='reserved'] {
-    background: #fff8d6;
-    outline: 1.5px dashed var(--color-text-muted);
-    outline-offset: -1.5px;
+    background: #ffdd2d38;
+    box-shadow: none;
+    outline: 1.1px dashed var(--color-text-faint);
+    outline-offset: -1.1px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
   }
 
   &[data-mine='true'] {

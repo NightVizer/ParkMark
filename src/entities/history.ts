@@ -79,6 +79,7 @@ const placeStates: Record<string, string> = {
   free: 'Свободно',
   occupied: 'Занято',
   reserved: 'Забронировано',
+  booked: 'Забронировано',
   closed: 'Временно недоступно',
   unavailable: 'Временно недоступно',
 }

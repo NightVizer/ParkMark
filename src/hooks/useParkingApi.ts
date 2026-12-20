@@ -117,11 +117,12 @@ export function useParkingApi(
     !!local &&
     local.cancellation?.status !== 'pending' &&
     !(offline && local.storageError) &&
-    role === 'employee' &&
-    session.state === 'available' &&
+    session.state !== 'parked' &&
     !!selectedPlace &&
     isManaged(selectedPlace) &&
-    selectedPlace.status === 'free' &&
+    selectedPlace.isActive &&
+    (selectedPlace.status === 'reserved' ||
+      (selectedPlace.status === 'free' && role === 'employee')) &&
     selectedPlace.availableForMe &&
     !selectedPlace.isMine
 
@@ -201,7 +202,14 @@ export function useParkingApi(
   const occupancyMutation = useMutation({
     mutationFn: ({ place, action }: { place: ParkingPlace; action: ManualAction }) => {
       if (!map) throw new Error('Missing map')
-      return recordAction(profile.id, map.parkingId, place, action, local?.storageError ?? false)
+      return recordAction(
+        profile.id,
+        map.parkingId,
+        place,
+        action,
+        local?.storageError ?? false,
+        booking?.id,
+      )
     },
     onSuccess: (result, variables) => {
       setDialog(null)
@@ -210,7 +218,19 @@ export function useParkingApi(
       else if (local?.storageError)
         showNotice('Отметка не принята. Проверьте состояние места на карте.')
     },
-    onError: (error) => {
+    onError: (error, { place, action }) => {
+      if (
+        action === 'Occupy' &&
+        error instanceof ApiError &&
+        (error.code === 'spot_not_free' || error.code === 'spot_not_allowed')
+      ) {
+        setDialog({
+          type: error.code === 'spot_not_allowed' ? 'restricted' : 'manualConflict',
+          placeId: place.id,
+        })
+        void invalidateMap()
+        return
+      }
       setDialog(null)
       showNotice(
         error instanceof ApiError
@@ -271,7 +291,10 @@ export function useParkingApi(
     if (!selectedPlace || occupancyMutation.isPending) return
     if (!canOccupyManually) {
       setDialog({
-        type: selectedPlace.status === 'free' ? 'restricted' : 'manualConflict',
+        type:
+          selectedPlace.status === 'free' || selectedPlace.status === 'reserved'
+            ? 'restricted'
+            : 'manualConflict',
         placeId: selectedPlace.id,
       })
       return

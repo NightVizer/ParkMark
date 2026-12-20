@@ -8,6 +8,7 @@ import styles from './dialogs.module.scss'
 type Props = {
   place: ParkingPlace
   role: ParkingRole
+  hasBooking?: boolean
   onClose: () => void
   onOccupyWithoutBooking?: () => void
   onAssign?: () => void
@@ -19,6 +20,7 @@ type Props = {
 export function PlaceInfoDialog({
   place,
   role,
+  hasBooking = false,
   onClose,
   onOccupyWithoutBooking,
   onAssign,
@@ -40,7 +42,11 @@ export function PlaceInfoDialog({
       <strong>{details.title}</strong>
       <p className={styles.muted}>{details.description}</p>
       {place.reason && <p className={styles.muted}>Причина: {place.reason}</p>}
-      {onOccupyWithoutBooking && <Button onClick={onOccupyWithoutBooking}>Занял без брони</Button>}
+      {onOccupyWithoutBooking && (
+        <Button onClick={onOccupyWithoutBooking}>
+          {hasBooking || place.status === 'reserved' ? 'Занял это место' : 'Занял без брони'}
+        </Button>
+      )}
       {role === 'admin' && managed && (
         <>
           {place.employee && (

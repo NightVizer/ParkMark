@@ -13,6 +13,7 @@ export type PendingAction = {
   deviceCreatedAt: string
   action: ManualAction
   spotId: string
+  bookingId?: string
 }
 
 export type ActionResult = {
@@ -30,16 +31,18 @@ export function projectActions(
 ): ParkingMap {
   if (!actions.length) return map
   const changes = new Map<string, ManualAction>()
-  let occupiedSpot = map.my.occupiedSpot
+  let { occupiedSpot, booking } = map.my
   for (const event of actions) {
     if (event.parkingId !== map.parkingId) continue
     changes.set(event.spotId, event.action)
-    if (event.action === 'Occupy') occupiedSpot = { spotId: event.spotId }
-    else if (occupiedSpot?.spotId === event.spotId) occupiedSpot = null
+    if (event.action === 'Occupy') {
+      occupiedSpot = { spotId: event.spotId }
+      if (event.bookingId === booking?.id) booking = null
+    } else if (occupiedSpot?.spotId === event.spotId) occupiedSpot = null
   }
   return {
     ...map,
-    my: { ...map.my, occupiedSpot },
+    my: { ...map.my, booking, occupiedSpot },
     floors: map.floors.map((floor) => ({
       ...floor,
       spots: floor.spots.map((spot) => {

@@ -34,6 +34,7 @@ export function ParkingApiDialogs({ parking }: { parking: ParkingApiController }
         <PlaceInfoDialog
           place={selectedPlace}
           role={parking.role}
+          hasBooking={parking.session.state === 'booked'}
           onClose={closeDialog}
           onAssign={
             adminPlace
@@ -123,6 +124,7 @@ export function ParkingApiDialogs({ parking }: { parking: ParkingApiController }
       return selectedPlace ? (
         <ManualParkingDialog
           place={selectedPlace}
+          hasBooking={parking.session.state === 'booked'}
           onClose={closeDialog}
           onConfirm={parking.occupy}
         />
