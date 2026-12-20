@@ -5,7 +5,9 @@ import {
   cancelBooking,
   changeSpotOccupancy,
   createBooking,
+  extendBooking,
   parkingMapKey,
+  type ParkingMap,
 } from '@/api/parking'
 import { ApiError, apiErrorMessage } from '@/api/client'
 import type { Notification } from '@/entities/notification'
@@ -65,6 +67,10 @@ export function useParkingApi(
 
   const role: ParkingRole = isAdmin ? 'admin' : 'employee'
   const booking = mapQuery.data?.my.booking ?? null
+  const bookingDeadline =
+    mapQuery.data && booking?.deadlineAt != null
+      ? mapQuery.data.receivedAt + (booking.deadlineAt - mapQuery.data.serverTime)
+      : null
   const occupiedSpot = mapQuery.data?.my.occupiedSpot ?? null
   const session: ParkingSession = occupiedSpot
     ? { state: 'parked', placeId: occupiedSpot.spotId }
@@ -110,6 +116,30 @@ export function useParkingApi(
       await invalidateMap()
     },
     onError: handleError,
+  })
+  const extendMutation = useMutation({
+    mutationFn: extendBooking,
+    onSuccess: (extended) => {
+      queryClient.setQueryData<ParkingMap>(parkingMapKey, (map) =>
+        map?.my.booking?.id === extended.id
+          ? { ...map, my: { ...map.my, booking: extended } }
+          : map,
+      )
+      showNotice('Бронь продлена')
+    },
+    onError: (error) => {
+      if (error instanceof ApiError) {
+        if (error.code === 'extension_already_used') return showNotice('Вы уже продлили бронь')
+        if (error.code === 'extension_not_offered') return showNotice('Продление сейчас недоступно')
+        if (error.code === 'booking_not_active' || error.code === 'booking_not_found')
+          return showNotice('Бронь больше не действует')
+      }
+      handleError(error)
+    },
+    onSettled: () => {
+      void invalidateMap()
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    },
   })
   const arriveMutation = useMutation({
     mutationFn: arriveAtParking,
@@ -158,12 +188,25 @@ export function useParkingApi(
     bookingMutation.mutate()
   }
 
+  const bookingActionPending =
+    arriveMutation.isPending || cancelMutation.isPending || extendMutation.isPending
+
+  function extend() {
+    if (!booking?.extensionOffered || bookingActionPending) return
+    if (bookingDeadline !== null && Date.now() >= bookingDeadline) {
+      void invalidateMap()
+      return
+    }
+    setNotice(null)
+    extendMutation.mutate(booking.id)
+  }
+
   function arrive() {
     if (!booking) {
       showNotice('Текущая бронь не найдена. Обновите карту.')
       return
     }
-    if (arriveMutation.isPending) return
+    if (bookingActionPending) return
     setNotice(null)
     arriveMutation.mutate(booking.id)
   }
@@ -173,7 +216,7 @@ export function useParkingApi(
       showNotice('Текущая бронь не найдена. Обновите карту.')
       return
     }
-    if (cancelMutation.isPending) return
+    if (bookingActionPending) return
     setNotice(null)
     cancelMutation.mutate(booking.id)
   }
@@ -243,6 +286,11 @@ export function useParkingApi(
     role,
     currentUser,
     session,
+    bookingDeadline,
+    extensionOffered: booking?.extensionOffered ?? false,
+    extending: extendMutation.isPending,
+    bookingActionPending,
+    extend,
     dialog,
     setDialog: changeDialog,
     closeDialog: () => changeDialog(null),

@@ -19,6 +19,8 @@ type SyncResultDto = 'Accepted' | 'Rejected' | 'Conflict'
 type BookingDto = {
   id: string
   status: BookingStatusDto
+  deadlineAt: number | null
+  extensionOffered: boolean
 }
 
 type SpotReferenceDto = {
@@ -33,6 +35,7 @@ type ParkingSpotDto = ParkingPlace & {
 export type ParkingMap = {
   parkingId: string
   serverTime: number
+  receivedAt: number
   availableForMe: number
   floors: { id: string; number: string; spots: ParkingSpotDto[] }[]
   my: {
@@ -78,7 +81,12 @@ function parseBooking(value: unknown): BookingDto {
   )
     throw invalidResponse()
 
-  return { id: value.id, status: value.status }
+  return {
+    id: value.id,
+    status: value.status,
+    deadlineAt: value.deadlineAt == null ? null : Date.parse(value.deadlineAt),
+    extensionOffered: value.extensionOffered,
+  }
 }
 
 function parseSpotReference(value: unknown): SpotReferenceDto {
@@ -215,6 +223,7 @@ function parseParkingMap(value: unknown): ParkingMap {
   return {
     parkingId: value.parkingId,
     serverTime: updatedAt,
+    receivedAt: Date.now(),
     availableForMe: value.availableForMe,
     floors,
     my: { booking, occupiedSpot },
@@ -241,6 +250,14 @@ export async function getParkingMap(signal: AbortSignal): Promise<ParkingMap> {
 
 export async function createBooking(): Promise<void> {
   parseBooking(await send('/bookings', 'POST'))
+}
+
+export async function extendBooking(bookingId: string) {
+  const booking = parseBooking(
+    await send(`/bookings/${encodeURIComponent(bookingId)}/extend`, 'POST'),
+  )
+  if (booking.id !== bookingId) throw invalidResponse()
+  return booking
 }
 
 export async function arriveAtParking(bookingId: string): Promise<void> {

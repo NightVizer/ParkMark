@@ -1,25 +1,17 @@
 import { Button } from '@/UI/Button/Button'
 import { Card } from '@/UI/Card/Card'
-import type { ParkingActionsController } from '@/entities/parking'
+import type { ParkingApiController } from '@/hooks/useParkingApi'
+import { BookingActions } from './BookingActions'
 import styles from './ParkingActions.module.scss'
 
-export function ParkingActions({ parking }: { parking: ParkingActionsController }) {
+export function ParkingActions({ parking }: { parking: ParkingApiController }) {
   const { session, ownPlace } = parking
   return (
     <Card className={styles.panel}>
       {session.state === 'available' ? (
         <Button onClick={parking.reserve}>Забронировать место</Button>
       ) : session.state === 'booked' ? (
-        <>
-          <h2>Место забронировано</h2>
-          <p>Номер места появится после нажатия «Я приехал».</p>
-          <div className={styles.row}>
-            <Button onClick={parking.arrive}>Я приехал</Button>
-            <Button variant="secondary" onClick={() => parking.setDialog({ type: 'cancelOwn' })}>
-              Отменить бронь
-            </Button>
-          </div>
-        </>
+        <BookingActions key={parking.map?.my.booking?.deadlineAt} parking={parking} />
       ) : (
         ownPlace && (
           <>
