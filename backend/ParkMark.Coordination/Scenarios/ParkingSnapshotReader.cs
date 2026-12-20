@@ -10,13 +10,38 @@ internal sealed class ParkingSnapshotReader(
     IBookingRepository bookings,
     IUserRepository users,
     ParkingCalendar calendar,
+    MapSignal mapSignal,
     IOptions<CoordinationOptions> options)
 {
     /// <summary>
     /// Читает для пишущего сценария парковку с этажами и местами, её ожидающие и назначенные брони и владельцев
     /// ожидающих броней. В транзакции сценария сущности отслеживаются, и их изменения сохраняются при фиксации.
+    /// Перед фиксацией места, чьё скрытое закрепление сценарий поставил, снял или перенёс, попадают в сигнал карты:
+    /// все видят такое место забронированным (ADR 0003).
     /// </summary>
-    public Task<ParkingSnapshot> ReadForChangeAsync(CancellationToken ct) => ReadCoreAsync(ct);
+    public async Task<ParkingSnapshot> ReadForChangeAsync(ScenarioScope scope, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        var snapshot = await ReadCoreAsync(ct);
+        var heldBefore = snapshot.Bookings.ToDictionary(booking => booking.Id, booking => booking.HeldSpotId);
+        scope.BeforeCommit(_ =>
+        {
+            foreach (var booking in snapshot.Bookings)
+            {
+                var before = heldBefore.GetValueOrDefault(booking.Id);
+                if (before == booking.HeldSpotId)
+                    continue;
+                if (before is { } releasedSpotId)
+                    mapSignal.Publish(scope, snapshot.Parking.Id, releasedSpotId);
+                if (booking.HeldSpotId is { } heldSpotId)
+                    mapSignal.Publish(scope, snapshot.Parking.Id, heldSpotId);
+            }
+
+            return Task.CompletedTask;
+        });
+        return snapshot;
+    }
 
     /// <summary>
     /// Читает снимок только для показа, без транзакции и блокировки, например для карты. Снимок может не совпасть

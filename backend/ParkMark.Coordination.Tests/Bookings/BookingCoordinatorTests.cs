@@ -33,7 +33,8 @@ public sealed partial class BookingCoordinatorTests(PostgresDatabase database) :
 
     /// <summary>
     /// Проверяет, что бронь при свободном месте принимается со скрытым закреплением: она не виртуальная, создана во
-    /// время сценария, срок — первый час; запасного адреса у неё нет, а место на карте по-прежнему выглядит свободным.
+    /// время сценария, срок — первый час; запасного адреса у неё нет, а место на карте забронировано, но остаётся
+    /// свободным и подходящим.
     /// </summary>
     [Fact]
     public async Task BookingWithFreeSpotIsAcceptedWithHiddenHold()
@@ -54,6 +55,7 @@ public sealed partial class BookingCoordinatorTests(PostgresDatabase database) :
         Assert.Equal(FirstDeadline, booking.DeadlineAt);
         var spot = await _host.GetSpotAsync(other.Id, spotId);
         Assert.Equal(SpotStatus.Free, spot.Status);
+        Assert.True(spot.IsBooked);
         Assert.True(spot.AvailableForMe);
     }
 

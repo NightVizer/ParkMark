@@ -38,19 +38,19 @@ public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
 
     /// <summary>
     /// Сотрудник бронирует место — <c>201</c>: бронь активна, срок — срок первого часа, продления нет, бронь не
-    /// виртуальная. Места в ответе нет: скрытое закрепление не видно ни полем, ни ID места.
+    /// виртуальная. В <c>heldSpot</c> — место скрытого закрепления с этажом и статусом <c>Booked</c>: приложение хранит
+    /// его, чтобы «Я приехал» работал без связи (ADR 0003).
     /// </summary>
     [Fact]
-    public async Task CreateReturnsBookingWithFirstHourDeadlineAndNoSpot()
+    public async Task CreateReturnsBookingWithFirstHourDeadlineAndHeldSpot()
     {
         var spot = new ParkingSpot("1-1");
-        await App.AddFloorAsync("1", spot);
+        var floorId = await App.AddFloorAsync("1", spot);
         using var client = App.CreateClient();
         var token = (await client.RegisterAsync("EMP001")).AccessToken();
 
         using var response = await client.SendWithTokenAsync(HttpMethod.Post, BookingsPath, token);
 
-        var text = await response.Content.ReadAsStringAsync();
         var booking = (await response.ReadJsonAsync(HttpStatusCode.Created)).AsObject();
         Assert.NotEqual(Guid.Empty, Guid.Parse(booking["id"]!.GetValue<string>()));
         Assert.Equal("Active", booking["status"]!.GetValue<string>());
@@ -60,13 +60,21 @@ public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
         Assert.False(booking["isVirtual"]!.GetValue<bool>());
         Assert.Null(booking["alternativeAddress"]);
         Assert.Equal(
-            ["id", "status", "createdAt", "deadlineAt", "extensionOffered", "isVirtual", "alternativeAddress"],
+            ["id", "status", "createdAt", "deadlineAt", "extensionOffered", "isVirtual", "alternativeAddress", "heldSpot"],
             booking.Select(property => property.Key));
-        Assert.DoesNotContain(spot.Id.ToString(), text, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("\"1-1\"", text);
+        var held = booking["heldSpot"]!.AsObject();
+        Assert.Equal(["spotId", "number", "floorId", "floorNumber", "status"], held.Select(property => property.Key));
+        Assert.Equal(spot.Id.ToString(), held["spotId"]!.GetValue<string>());
+        Assert.Equal("1-1", held["number"]!.GetValue<string>());
+        Assert.Equal(floorId.ToString(), held["floorId"]!.GetValue<string>());
+        Assert.Equal("1", held["floorNumber"]!.GetValue<string>());
+        Assert.Equal("Booked", held["status"]!.GetValue<string>());
     }
 
-    /// <summary>Без свободного незакреплённого места бронь попадает в виртуальную очередь с адресом запасной парковки.</summary>
+    /// <summary>
+    /// Без свободного незакреплённого места бронь попадает в виртуальную очередь с адресом запасной парковки и без места
+    /// закрепления.
+    /// </summary>
     [Fact]
     public async Task BookingWithoutUnheldSpotIsVirtualWithAlternativeAddress()
     {
@@ -78,6 +86,8 @@ public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
 
         Assert.True(booking["isVirtual"]!.GetValue<bool>());
         Assert.Equal(InputTestApplication.AlternativeAddress, booking["alternativeAddress"]!.GetValue<string>());
+        Assert.True(booking.AsObject().ContainsKey("heldSpot"));
+        Assert.Null(booking["heldSpot"]);
     }
 
     /// <summary>«Мест нет» при создании — <c>409 no_spots</c> с адресом запасной парковки.</summary>
@@ -123,12 +133,13 @@ public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
 
     /// <summary>
     /// После срока первого часа бронь показывает предложение продления; продление — <c>200</c>: бронь снова активна
-    /// и ждёт ещё час от ответа.
+    /// и ждёт ещё час от ответа. Место закрепления при этом прежнее.
     /// </summary>
     [Fact]
     public async Task ExtendAfterOfferReturnsExtendedBooking()
     {
-        await App.AddFloorAsync("1", new ParkingSpot("1-1"));
+        var spot = new ParkingSpot("1-1");
+        await App.AddFloorAsync("1", spot);
         using var client = App.CreateClient();
         var token = (await client.RegisterAsync("EMP001")).AccessToken();
         var id = (await CreateBookingAsync(client, token))["id"]!.GetValue<string>();
@@ -140,6 +151,7 @@ public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
         var offered = await offeredResponse.ReadJsonAsync(HttpStatusCode.OK);
         Assert.Equal("ExtensionOffered", offered["status"]!.GetValue<string>());
         Assert.True(offered["extensionOffered"]!.GetValue<bool>());
+        Assert.Equal(spot.Id.ToString(), offered["heldSpot"]!["spotId"]!.GetValue<string>());
         App.Time.Advance(TimeSpan.FromMinutes(5));
 
         using var response = await client.SendWithTokenAsync(HttpMethod.Post, $"{BookingsPath}/{id}/extend", token);
@@ -149,6 +161,8 @@ public sealed class BookingTests(PostgresDatabase database) : IAsyncLifetime
         Assert.Equal("Active", extended["status"]!.GetValue<string>());
         Assert.False(extended["extensionOffered"]!.GetValue<bool>());
         Assert.Equal(FirstDeadline.AddMinutes(5).AddHours(1), extended["deadlineAt"]!.GetTime());
+        Assert.Equal(spot.Id.ToString(), extended["heldSpot"]!["spotId"]!.GetValue<string>());
+        Assert.Equal("Booked", extended["heldSpot"]!["status"]!.GetValue<string>());
     }
 
     /// <summary>Продление до предложения — <c>409 extension_not_offered</c>.</summary>

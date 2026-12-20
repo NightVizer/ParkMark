@@ -96,7 +96,7 @@ public sealed partial class OccupancyCoordinatorTests
     /// <summary>
     /// Проверяет, что «Занял» на месте чужого скрытого закрепления переносит ту бронь на другое подходящее
     /// незакреплённое место: бронь не становится виртуальной, её статус не меняется, в историю это не пишется,
-    /// а новое место уже закреплено — следующая бронь уходит в очередь.
+    /// представление брони показывает новое место, и оно уже закреплено — следующая бронь уходит в очередь.
     /// </summary>
     [Fact]
     public async Task OccupyingSpotHeldByOtherBookingMovesHoldToAnotherSpot()
@@ -107,13 +107,15 @@ public sealed partial class OccupancyCoordinatorTests
         await _host.AddPushSubscriptionAsync(holder.Id);
         var heldSpotId = await _host.AddSpotAsync();
         var booking = await _host.CreateAcceptedBookingAsync(holder.Id);
-        await _host.AddSpotAsync();
+        var otherSpotId = await _host.AddSpotAsync();
         _host.SetTime(Start.AddMinutes(10));
 
         var result = await _host.OccupyAsync(occupant.Id, heldSpotId);
 
         Assert.Equal(ScenarioOutcome.Succeeded, result.Outcome);
-        Assert.Equal(booking, await _host.GetCurrentBookingAsync(holder.Id));
+        var current = await _host.GetCurrentBookingAsync(holder.Id);
+        Assert.Equal(booking with { HeldSpot = null }, current! with { HeldSpot = null });
+        Assert.Equal(otherSpotId, current.HeldSpot!.SpotId);
         Assert.Single(await _host.GetBookingHistoryAsync(booking.Id));
         Assert.Empty(_host.PushesTo(holder.Id));
         Assert.True((await _host.CreateAcceptedBookingAsync(newcomer.Id)).IsVirtual);

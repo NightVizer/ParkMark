@@ -159,13 +159,13 @@ internal sealed class AccountCoordinator(
 
     /// <inheritdoc />
     public Task<ScenarioResult> ChangeOwnTagAsync(Guid userId, UserTag tag, bool enable, CancellationToken ct) =>
-        runner.RunAsync("accounts.change-own-tag", async (_, token) =>
+        runner.RunAsync("accounts.change-own-tag", async (scope, token) =>
         {
             var user = await users.GetByIdAsync(userId, token);
             if (user is null)
                 return ScenarioResult.Fail(CoordinationErrorCodes.Unauthenticated);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var decision = tagRules.ChangeOwnTag(snapshot.Actor(user), tag, enable);
             switch (decision.Outcome)
             {

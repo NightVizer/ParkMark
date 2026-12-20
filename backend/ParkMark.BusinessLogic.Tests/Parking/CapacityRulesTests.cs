@@ -179,7 +179,7 @@ public sealed class CapacityRulesTests
         Assert.True(_rules.IsUsableBy(TestUsers.Create(), TestSpots.Free("A1", SpotTag.ElectricVehicleCharging)));
     }
 
-    /// <summary>Проверяет, что скрытое закрепление чужой брони не делает место неподходящим: закрепление не видно.</summary>
+    /// <summary>Проверяет, что скрытое закрепление чужой брони не делает место неподходящим.</summary>
     [Fact]
     public void SpotHeldByAnotherBookingIsUsable()
     {

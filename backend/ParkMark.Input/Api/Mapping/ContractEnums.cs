@@ -57,7 +57,10 @@ internal static class ContractEnums
         _ => throw Unknown(status)
     };
 
-    /// <summary>Статус места контракта → статус места модели.</summary>
+    /// <summary>
+    /// Статус места контракта → статус места модели. У <c>Booked</c> пары нет: это способ показать свободное место, а
+    /// не состояние модели (ADR 0003).
+    /// </summary>
     public static SpotStatus ToModel(SpotStatusDto status) => status switch
     {
         SpotStatusDto.Free => SpotStatus.Free,

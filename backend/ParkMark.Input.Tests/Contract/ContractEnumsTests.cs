@@ -7,9 +7,16 @@ namespace ParkMark.Input.Tests.Contract;
 /// <summary>
 /// Статическая проверка перечислений контракта: у каждого значения перечисления модели есть пара в контракте, у
 /// каждого значения контракта — пара в модели, и перевод обратим. Новое значение модели не попадёт в API незаметно.
+/// Исключение — значения только для показа, перечисленные в <see cref="ContractOnly"/>.
 /// </summary>
 public sealed class ContractEnumsTests
 {
+    /// <summary>
+    /// Значения контракта без пары в модели: <c>Booked</c> — свободное место со скрытым закреплением, показанное на
+    /// карте как забронированное (ADR 0003); в модели место остаётся <c>Free</c>.
+    /// </summary>
+    private static readonly HashSet<object> ContractOnly = [ParkMark.Input.Api.Contracts.SpotStatusDto.Booked];
+
     /// <summary>Пары «перечисление модели → перечисление контракта», объявленные в <see cref="ContractEnums"/>.</summary>
     public static TheoryData<Type, Type> Pairs()
     {
@@ -56,9 +63,10 @@ public sealed class ContractEnumsTests
 
         foreach (var value in Enum.GetValues(model))
             Assert.Equal(value, toModel.Invoke(null, [toContract.Invoke(null, [value])]));
-        foreach (var value in Enum.GetValues(contract))
+        var paired = Enum.GetValues(contract).Cast<object>().Where(value => !ContractOnly.Contains(value)).ToArray();
+        foreach (var value in paired)
             Assert.Equal(value, toContract.Invoke(null, [toModel.Invoke(null, [value])]));
-        Assert.Equal(Enum.GetValues(model).Length, Enum.GetValues(contract).Length);
+        Assert.Equal(Enum.GetValues(model).Length, paired.Length);
     }
 
     private static IEnumerable<MethodInfo> ToContractMethods() =>

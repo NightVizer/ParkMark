@@ -4,7 +4,6 @@ using ParkMark.BusinessLogic.Parking;
 using ParkMark.Coordination.History;
 using ParkMark.Coordination.Notifications;
 using ParkMark.Coordination.Scenarios;
-using ParkMark.ExternalChannels.Map;
 using ParkMark.Models;
 using ParkMark.Models.Entity;
 
@@ -109,9 +108,9 @@ internal interface ISpotChangeCoordinator
 
     /// <summary>
     /// Отмена или истечение брони сняли её скрытое закрепление: освободившееся место получает первая подходящая бронь
-    /// виртуальной очереди. Закрепление скрыто, поэтому статус брони не меняется, в историю это не пишется, а карта не
-    /// меняется. Сначала применяются наступившие сроки ожидающих броней (Р7): бронь с прошедшим сроком истекает, а не
-    /// получает место.
+    /// виртуальной очереди. Статус брони не меняется и в историю это не пишется; карта получает сигнал о месте при
+    /// фиксации, как при любой смене закрепления (ADR 0003). Сначала применяются наступившие сроки ожидающих броней
+    /// (Р7): бронь с прошедшим сроком истекает, а не получает место.
     /// </summary>
     Task ReleaseHoldAsync(ScenarioScope scope, ParkingSnapshot snapshot, CancellationToken ct);
 
@@ -147,10 +146,8 @@ internal sealed class SpotChangeCoordinator(
     OccupancyQuestionStore questions,
     INotificationOutbox notifications,
     OfflineConflictRechecker rechecker,
-    IMapUpdatePublisher map) : ISpotChangeCoordinator
+    MapSignal mapSignal) : ISpotChangeCoordinator
 {
-    private const string MapSignalKey = "map-updated";
-
     private static readonly IReadOnlySet<Guid> NoneDisplaced = new HashSet<Guid>();
 
     /// <inheritdoc />
@@ -201,7 +198,7 @@ internal sealed class SpotChangeCoordinator(
         };
 
         var historyId = await record(spot, previous, action);
-        PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+        mapSignal.Publish(scope, snapshot.Parking.Id, spot.Id);
 
         IReadOnlyList<Guid> completed = decision.Outcome == SpotRuleOutcome.Release && assignedBookingId is { } assignedId
             ? [assignedId]
@@ -282,7 +279,7 @@ internal sealed class SpotChangeCoordinator(
 
         var historyId = await history.RecordArrivalAsync(
             scope, snapshot.Parking.Id, spot, previous, booking.Id, user.Id, ct);
-        PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+        mapSignal.Publish(scope, snapshot.Parking.Id, spot.Id);
 
         var holdReleased = previousHeldSpotId is { } heldSpotId && heldSpotId != spot.Id;
         holdReleased |= await RebalanceAsync(scope, snapshot, NoneDisplaced, RebalanceTrigger.ManualOccupy, ct);
@@ -360,7 +357,7 @@ internal sealed class SpotChangeCoordinator(
             new AdminHistoryEvent(spot, previous, affected, reason, admin.Id, eventKey, action),
             ct);
         await notifications.AddForAdminCorrectionAsync(scope, decision, questionId: null, eventKey, historyId, ct);
-        PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+        mapSignal.Publish(scope, snapshot.Parking.Id, spot.Id);
 
         await ApplyConsequencesAsync(scope, snapshot, new SpotChangeSet(
             [spot],
@@ -411,7 +408,7 @@ internal sealed class SpotChangeCoordinator(
             scope, snapshot.Parking.Id, spot, previous, question.Id, owner.Id, ct);
         await notifications.AddForAdminCorrectionAsync(
             scope, decision, questionId: null, EventKeys.AdminReply(question.Id), historyId, ct);
-        PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+        mapSignal.Publish(scope, snapshot.Parking.Id, spot.Id);
 
         await ApplyConsequencesAsync(scope, snapshot, new SpotChangeSet(
             [spot],
@@ -452,7 +449,7 @@ internal sealed class SpotChangeCoordinator(
         if (spot.Status == previous)
             return new SpotChangeResult(historyId, []);
 
-        PublishAfterCommit(scope, parkingId, spot.Id);
+        mapSignal.Publish(scope, parkingId, spot.Id);
         return new SpotChangeResult(historyId, [spot.Id]);
     }
 
@@ -498,7 +495,7 @@ internal sealed class SpotChangeCoordinator(
         if (spot.Status == previous)
             return new SpotChangeResult(historyId, []);
 
-        PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+        mapSignal.Publish(scope, snapshot.Parking.Id, spot.Id);
         if (decision.Outcome == NightOccupancyOutcome.Release)
             await ApplyConsequencesAsync(scope, snapshot, new SpotChangeSet(
                 [spot],
@@ -567,7 +564,7 @@ internal sealed class SpotChangeCoordinator(
             var ownSpotRelease = AdminCorrectionDecision.ReleaseAll([spotId], reason, [ownerId], []);
             await notifications.AddForAdminCorrectionAsync(
                 scope, ownSpotRelease, questionId: null, eventKey, historyId, ct);
-            PublishAfterCommit(scope, snapshot.Parking.Id, spot.Id);
+            mapSignal.Publish(scope, snapshot.Parking.Id, spot.Id);
             released.Add(spot);
         }
 
@@ -760,10 +757,4 @@ internal sealed class SpotChangeCoordinator(
         return HistoryActionType.SpotReleased;
     }
 
-    /// <summary>Отмечает место изменённым и регистрирует один сигнал карты на сценарий со всеми изменёнными местами.</summary>
-    private void PublishAfterCommit(ScenarioScope scope, Guid parkingId, Guid spotId)
-    {
-        scope.AddChangedSpot(spotId);
-        scope.AfterCommitOnce(MapSignalKey, ct => map.PublishAsync(parkingId, scope.ChangedSpotIds.ToArray(), ct));
-    }
 }

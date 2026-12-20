@@ -9,6 +9,7 @@ public sealed record BookingResponse
     public required bool ExtensionOffered { get; init; }
     public required bool IsVirtual { get; init; }
     public string? AlternativeAddress { get; init; }
+    public SpotRefDto? HeldSpot { get; init; }
 }
 
 public sealed record ArrivalResponse

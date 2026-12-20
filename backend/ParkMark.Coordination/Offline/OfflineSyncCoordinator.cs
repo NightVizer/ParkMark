@@ -68,7 +68,7 @@ internal sealed class OfflineSyncCoordinator(
             // ключ, поэтому отметка не сохраняется.
             return Outcome(command, SyncResult.Rejected, CoordinationErrorCodes.Forbidden);
 
-        var snapshot = await snapshots.ReadForChangeAsync(ct);
+        var snapshot = await snapshots.ReadForChangeAsync(scope, ct);
         var stored = await events.GetByClientEventIdAsync(command.ClientEventId, ct);
         if (stored is not null)
             return Repeat(stored, userId, command);

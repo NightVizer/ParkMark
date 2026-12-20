@@ -73,7 +73,7 @@ internal sealed class AdminSpotCoordinator(
             if (admin is null)
                 return ScenarioResult<ReleaseAllView>.Fail(denial!);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var decision = rules.PlanReleaseAll(options.Value.ParkingId, reason, snapshot.AllFacts());
             if (decision.Outcome != AdminCorrectionOutcome.ReleaseAll)
                 return ScenarioResult<ReleaseAllView>.Fail(CoordinationErrorCodes.ValidationFailed);
@@ -96,7 +96,7 @@ internal sealed class AdminSpotCoordinator(
             if (admin is null)
                 return Fail(denial!);
 
-            var snapshot = await snapshots.ReadForChangeAsync(token);
+            var snapshot = await snapshots.ReadForChangeAsync(scope, token);
             var spot = snapshot.FindSpot(spotId);
             if (spot is null)
                 return Fail(CoordinationErrorCodes.SpotNotFound);
@@ -146,9 +146,9 @@ internal sealed class AdminSpotCoordinator(
         bool ownerNotified,
         CancellationToken ct)
     {
-        var occupants = await spotViews.ReadOccupantsAsync([spot], ct);
+        var adminDetails = await spotViews.ReadAdminDetailsAsync(snapshot, [spot], ct);
         return ScenarioResult<AdminSpotActionView>.Ok(
-            new AdminSpotActionView(spotViews.ToView(snapshot, spot, admin, occupants), historyId, ownerNotified));
+            new AdminSpotActionView(spotViews.ToView(snapshot, spot, admin, adminDetails), historyId, ownerNotified));
     }
 
     private static ScenarioResult<AdminSpotActionView> Fail(string code) =>

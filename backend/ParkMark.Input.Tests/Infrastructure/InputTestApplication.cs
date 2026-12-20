@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -10,6 +11,7 @@ using ParkMark.DataAccess.Interfaces;
 using ParkMark.DataAccess.Transactions;
 using ParkMark.ExternalChannels.Map;
 using ParkMark.ExternalChannels.Push;
+using ParkMark.Input.Hosting;
 using ParkMark.Models.Entity;
 
 namespace ParkMark.Input.Tests.Infrastructure;
@@ -85,6 +87,17 @@ public sealed class InputTestApplication : WebApplicationFactory<Program>
             throw;
         }
     }
+
+    /// <summary>
+    /// Поднимает приложение на новой чистой базе без парковки: только миграции. Парковку MVP с ID
+    /// <see cref="ParkingId"/> тест создаёт сам, например подготовкой базы с демо-парковкой.
+    /// </summary>
+    public static async Task<InputTestApplication> StartWithoutParkingAsync(PostgresDatabase database) =>
+        new(await database.CreateDatabaseAsync(), configure: null, settings: null);
+
+    /// <summary>Выполняет подготовку базы, как <c>--prepare-database</c>, с настройками этого приложения.</summary>
+    public Task PrepareDatabaseAsync(bool seedDemoParking) =>
+        DatabasePreparation.RunAsync(Services, Services.GetRequiredService<IConfiguration>(), seedDemoParking);
 
     /// <summary>Вызывает службу приложения в отдельной области DI, например чтобы подготовить данные сценарием.</summary>
     public async Task<TResult> CallAsync<TService, TResult>(Func<TService, Task<TResult>> call)
