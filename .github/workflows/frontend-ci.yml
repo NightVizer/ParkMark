@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -42,3 +42,49 @@ jobs:
 
       - name: Build and check types
         run: npm run build
+
+      - name: Pack checked build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/frontend'
+        run: tar -czf "$RUNNER_TEMP/web.tgz" -C dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/frontend'
+        with:
+          name: web
+          path: ${{ runner.temp }}/web.tgz
+          retention-days: 3
+          compression-level: 0
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/frontend'
+    runs-on: ubuntu-latest
+    environment: parkmark-web
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+      - name: Deploy verified web build
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo 'A newer commit supersedes this build.'
+            exit 0
+          fi
+          umask 077
+          key=$(mktemp)
+          hosts=$(mktemp)
+          trap 'rm -f "$key" "$hosts"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$hosts"
+          unset DEPLOY_KEY GH_TOKEN
+          ssh -T -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=30 \
+            -o ServerAliveInterval=15 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$hosts" \
+            "pmwebpush@$DEPLOY_HOST" "$GITHUB_SHA" < web.tgz
