@@ -132,7 +132,7 @@ internal sealed class NotificationCoordinator(
 
     /// <summary>
     /// Ссылки уведомления на бронь и место — из деталей записи истории, через которую уведомление связано с исходом.
-    /// У брони место показывается только назначенное: какое место держит бронь до прибытия, сотрудник не знает.
+    /// У брони место показывается только назначенное: место закрепления до прибытия интерфейс не показывает (ADR 0003).
     /// Парковка читается один раз на ответ.
     /// </summary>
     private sealed class LinkResolver(
@@ -168,13 +168,7 @@ internal sealed class NotificationCoordinator(
 
             _parking ??= await parkings.GetByIdAsync(parkingId, ct)
                 ?? throw new InvalidOperationException($"Парковки MVP {parkingId} нет в БД.");
-            foreach (var floor in _parking.Floors)
-            {
-                if (floor.Spots.FirstOrDefault(spot => spot.Id == id) is { } spot)
-                    return new SpotRefView(spot.Id, spot.Number, floor.Id, floor.Number, spot.Status);
-            }
-
-            return null;
+            return SpotRefView.Find(_parking, id);
         }
     }
 }

@@ -32,8 +32,7 @@ public sealed class HeldSpotTests(PostgresDatabase database) : IAsyncLifetime
     }
 
     /// <summary>
-    /// Другой сотрудник занял место закрепления через «Занял»: текущая бронь показывает уже другое место, и именно его
-    /// карта показывает как <c>Booked</c>.
+    /// Другой сотрудник занял место закрепления через «Занял»: текущая бронь показывает уже другое место.
     /// </summary>
     [Fact]
     public async Task CurrentShowsNewSpotAfterHoldMoved()
@@ -42,13 +41,13 @@ public sealed class HeldSpotTests(PostgresDatabase database) : IAsyncLifetime
         var ownerToken = (await client.RegisterAsync("EMP001")).AccessToken();
         var otherToken = (await client.RegisterAsync("EMP002")).AccessToken();
         var heldSpotId = HeldSpotId(await CreateBookingAsync(client, ownerToken));
-        var otherSpotId = heldSpotId == _first.Id ? _second.Id : _first.Id;
+        var otherSpot = heldSpotId == _first.Id ? _second : _first;
 
         await client.OccupyAsync(App, otherToken, heldSpotId);
 
         var current = await CurrentAsync(client, ownerToken);
-        Assert.Equal(otherSpotId, HeldSpotId(current));
-        Assert.Equal(otherSpotId == _first.Id ? "1-1" : "1-2", current["heldSpot"]!["number"]!.GetValue<string>());
+        Assert.Equal(otherSpot.Id, HeldSpotId(current));
+        Assert.Equal(otherSpot.Number, current["heldSpot"]!["number"]!.GetValue<string>());
     }
 
     /// <summary>
@@ -78,14 +77,15 @@ public sealed class HeldSpotTests(PostgresDatabase database) : IAsyncLifetime
 
     /// <summary>
     /// «Я приехал» без связи: приложение отправляет офлайн-«Занял» на место закрепления. Действие принято, место занято
-    /// владельцем, его бронь отменена — текущей брони нет.
+    /// владельцем, его бронь отменена, а не назначена: текущей брони нет, «Я приехал» по ней — <c>409 booking_not_active</c>.
     /// </summary>
     [Fact]
     public async Task OfflineOccupyOnHeldSpotOccupiesItAndCancelsBooking()
     {
         using var client = App.CreateClient();
         var ownerToken = (await client.RegisterAsync("EMP001")).AccessToken();
-        var heldSpotId = HeldSpotId(await CreateBookingAsync(client, ownerToken));
+        var booking = await CreateBookingAsync(client, ownerToken);
+        var heldSpotId = HeldSpotId(booking);
 
         using var response = await client.SubmitOfflineAsync(ownerToken, App.OfflineEvent(1, "Occupy", heldSpotId));
 
@@ -93,6 +93,9 @@ public sealed class HeldSpotTests(PostgresDatabase database) : IAsyncLifetime
         Assert.Equal("Accepted", result!["result"]!.GetValue<string>());
         using var current = await client.SendWithTokenAsync(HttpMethod.Get, BookingTests.CurrentPath, ownerToken);
         Assert.Equal(HttpStatusCode.NoContent, current.StatusCode);
+        using var arrived = await client.SendWithTokenAsync(
+            HttpMethod.Post, $"{BookingTests.BookingsPath}/{booking["id"]!.GetValue<string>()}/arrive", ownerToken);
+        await ApiProblemAssert.ReadAsync(arrived, HttpStatusCode.Conflict, "booking_not_active");
         using var occupyTaken = await client.SendSpotActionAsync(
             (await client.RegisterAsync("EMP002")).AccessToken(), heldSpotId, "occupy", App.ManualAction());
         await ApiProblemAssert.ReadAsync(occupyTaken, HttpStatusCode.Conflict, "spot_not_free");

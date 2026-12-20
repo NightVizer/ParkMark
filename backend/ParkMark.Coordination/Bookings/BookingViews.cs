@@ -35,7 +35,9 @@ internal sealed class BookingViews(ISchedulerRepository scheduler)
 
         var isVirtual = booking.IsPendingArrival && booking.HeldSpotId is null;
         var heldSpot = booking.IsPendingArrival && booking.HeldSpotId is { } heldSpotId
-            ? HeldSpotOf(parking, heldSpotId, booking.Id)
+            ? SpotRefView.Find(parking, heldSpotId)
+                ?? throw new InvalidOperationException(
+                    $"Места {heldSpotId} закрепления брони {booking.Id} нет на парковке {parking.Id}.")
             : null;
         return new BookingView(
             booking.Id,
@@ -46,16 +48,5 @@ internal sealed class BookingViews(ISchedulerRepository scheduler)
             isVirtual,
             isVirtual ? parking.AlternativeAddress : null,
             heldSpot);
-    }
-
-    private static SpotRefView HeldSpotOf(Parking parking, Guid spotId, Guid bookingId)
-    {
-        foreach (var floor in parking.Floors)
-        {
-            if (floor.Spots.FirstOrDefault(spot => spot.Id == spotId) is { } spot)
-                return new SpotRefView(spot.Id, spot.Number, floor.Id, floor.Number, spot.Status);
-        }
-
-        throw new InvalidOperationException($"Места {spotId} закрепления брони {bookingId} нет на парковке {parking.Id}.");
     }
 }

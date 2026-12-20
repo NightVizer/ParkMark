@@ -130,7 +130,10 @@ public sealed class ParkingMapTests(PostgresDatabase database) : IAsyncLifetime
         Assert.Equal(
             ["id", "status", "createdAt", "deadlineAt", "extensionOffered", "isVirtual", "alternativeAddress", "heldSpot"],
             mine.Select(property => property.Key));
-        Assert.Equal(booking.Data.HeldSpot!.SpotId.ToString(), mine["heldSpot"]!["spotId"]!.GetValue<string>());
+        var booked = Assert.Single(
+            map["floors"]!.AsArray().SelectMany(floor => floor!["spots"]!.AsArray()),
+            spot => spot!["status"]!.GetValue<string>() == "Booked");
+        Assert.Equal(booked!["id"]!.GetValue<string>(), mine["heldSpot"]!["spotId"]!.GetValue<string>());
         Assert.Equal("Booked", mine["heldSpot"]!["status"]!.GetValue<string>());
         Assert.Null(map["my"]!["occupiedSpot"]);
         Assert.All(
