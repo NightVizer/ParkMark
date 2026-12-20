@@ -4,6 +4,7 @@ import { ApiError, apiErrorMessage } from '@/api/client'
 import { formatNotificationDate } from '@/entities/notification'
 import { useNotification } from '@/hooks/useNotifications'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { MoveRequestActions } from '@/components/MoveRequestActions/MoveRequestActions'
 import styles from './NotificationDetailPage.module.scss'
 
 export function NotificationDetailPage() {
@@ -11,6 +12,7 @@ export function NotificationDetailPage() {
   const navigate = useNavigate()
   const { query, readFailed, retryRead } = useNotification(notificationId)
   const notification = query.data
+  const isMoveRequest = notification?.type === 'MoveRequested'
   const notFound = query.error instanceof ApiError && query.error.status === 404
 
   return (
@@ -36,6 +38,14 @@ export function NotificationDetailPage() {
             <p>{notification.body}</p>
             {notification.reason && <p>Причина: {notification.reason}</p>}
           </div>
+          {isMoveRequest && notification.spot?.spotId && (
+            <MoveRequestActions
+              key={notification.id}
+              notificationId={notification.id}
+              spotId={notification.spot.spotId}
+              number={notification.spot.number}
+            />
+          )}
         </article>
       )}
       {readFailed && notification?.unread && !notFound && (
@@ -50,6 +60,7 @@ export function NotificationDetailPage() {
         {notification && !notFound && (
           <Button
             className={styles.mapButton}
+            variant={isMoveRequest ? 'secondary' : 'primary'}
             onClick={() =>
               void navigate('/parking', { state: { notificationSpot: notification.spot } })
             }

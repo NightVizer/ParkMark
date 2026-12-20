@@ -1,0 +1,29 @@
+.actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.result,
+.error {
+  margin: 4px 0 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.result {
+  background: var(--color-control);
+
+  &[data-status='Accepted'] {
+    background: #e7f7ed;
+    color: #17673a;
+  }
+}
+
+.error {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}

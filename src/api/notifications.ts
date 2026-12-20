@@ -16,6 +16,7 @@ function parseSpot(value: unknown) {
     throw new ApiError(200, 'invalid_response')
   return {
     spotId: typeof value.spotId === 'string' ? value.spotId : undefined,
+    status: typeof value.status === 'string' ? value.status : undefined,
     number: value.number,
     floorNumber: value.floorNumber,
   }
@@ -23,10 +24,11 @@ function parseSpot(value: unknown) {
 
 function parseNotification(value: unknown): Notification {
   if (!isRecord(value)) throw new ApiError(200, 'invalid_response')
-  const { id, title, body, createdAt, readAt, reason, spot } = value
+  const { id, type, title, body, createdAt, readAt, reason, spot } = value
   if (
     typeof id !== 'string' ||
     !id ||
+    typeof type !== 'string' ||
     typeof title !== 'string' ||
     typeof body !== 'string' ||
     !isDate(createdAt) ||
@@ -37,6 +39,7 @@ function parseNotification(value: unknown): Notification {
 
   return {
     id,
+    type,
     title,
     body,
     createdAt,
@@ -66,6 +69,26 @@ export async function getNotifications(
   )
     throw new ApiError(200, 'invalid_response')
   return { items: result.items.map(parseNotification), nextCursor: result.nextCursor || null }
+}
+
+export async function isCurrentMoveRequest(id: string, spotId: string, signal: AbortSignal) {
+  const cursors = new Set<string>()
+  let cursor: string | null = null
+  do {
+    const page = await getNotifications(cursor, signal)
+    for (const item of page.items) {
+      if (item.spot?.spotId !== spotId) continue
+      if (item.type === 'SpotReleased') return false
+      if (item.type === 'MoveRequested')
+        return (
+          item.id === id && (item.spot.status === 'Occupied' || item.spot.status === 'Questioned')
+        )
+    }
+    cursor = page.nextCursor
+    if (cursor && cursors.has(cursor)) throw new ApiError(200, 'invalid_response')
+    if (cursor) cursors.add(cursor)
+  } while (cursor)
+  return false
 }
 
 export async function getNotification(id: string, signal: AbortSignal) {

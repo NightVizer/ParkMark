@@ -65,7 +65,6 @@ export default function App() {
               <Route index element={<HistoryPage />} />
               <Route path=":eventId" element={<HistoryEventPage />} />
             </Route>
-            <Route path="/parking/demo" element={<ParkingPage demo />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

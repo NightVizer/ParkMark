@@ -260,6 +260,19 @@ export async function cancelBooking(bookingId: string): Promise<void> {
   await send(`/bookings/${encodeURIComponent(bookingId)}`, 'DELETE')
 }
 
+export async function answerMoveRequest(spotId: string, willMove: boolean) {
+  const result = await send(`/spots/${encodeURIComponent(spotId)}/move-answer`, 'POST', {
+    willMove,
+  })
+  if (
+    !isRecord(result) ||
+    result.result !== 'Accepted' ||
+    !isDate(result.serverTime) ||
+    parseSpotReference(result.spot).spotId !== spotId
+  )
+    throw invalidResponse()
+}
+
 export async function changeSpotOccupancy(
   spotId: string,
   action: 'occupy' | 'release',

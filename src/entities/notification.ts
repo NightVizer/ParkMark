@@ -1,11 +1,14 @@
+export type MoveRequestStatus = 'Pending' | 'Accepted' | 'Declined' | 'Expired'
+
 export type Notification = {
   id: string
+  type: string
   title: string
   body: string
   createdAt: string
   unread: boolean
   reason?: string | null
-  spot?: { spotId?: string; number: string; floorNumber: string } | null
+  spot?: { spotId?: string; number: string; floorNumber: string; status?: string } | null
 }
 
 export type NotificationPage = {

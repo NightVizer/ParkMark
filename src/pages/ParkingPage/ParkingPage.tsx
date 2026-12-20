@@ -1,28 +1,23 @@
-import type { ReactNode } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import type { Notification } from '@/entities/notification'
 import { ParkingHeader } from '@/components/ParkingHeader/ParkingHeader'
 import { ParkingMap, ParkingMapLoader } from '@/components/ParkingMap/ParkingMap'
 import { ParkingActions } from '@/components/ParkingActions/ParkingActions'
-import { ParkingDialogs } from '@/components/ParkingDialogs/ParkingDialogs'
 import { ParkingApiDialogs } from '@/components/ParkingDialogs/ParkingApiDialogs'
-import { ParkingDemoControls } from '@/components/ParkingDemoControls/ParkingDemoControls'
 import { useProfile } from '@/hooks/useProfile'
-import { useParkingApi } from '@/hooks/useParkingApi'
-import type { ParkingActionsController } from '@/entities/parking'
+import { useParkingApi, type ParkingApiController } from '@/hooks/useParkingApi'
 import type { Profile } from '@/entities/profile'
 import { Button } from '@/UI/Button/Button'
 import { Select } from '@/UI/Select/Select'
-import { useParkingDemo } from '@/hooks/useParkingDemo'
 import { useAutoDismiss } from '@/hooks/useAutoDismiss'
 import { useDataFreshness } from '@/hooks/useDataFreshness'
 import styles from './ParkingPage.module.scss'
 
-export function ParkingPage({ demo = false }: { demo?: boolean }) {
+export function ParkingPage() {
   return (
     <main className={styles.page}>
       <ParkingHeader />
-      <ParkingContent demo={demo} />
+      <ParkingContent />
     </main>
   )
 }
@@ -38,7 +33,7 @@ function ParkingLoading() {
   )
 }
 
-function ParkingContent({ demo }: { demo: boolean }) {
+function ParkingContent() {
   const { profile, isAdmin, error, retry } = useProfile()
   if (error)
     return (
@@ -49,31 +44,7 @@ function ParkingContent({ demo }: { demo: boolean }) {
     )
   if (!profile) return <ParkingLoading />
 
-  const Content = demo ? ParkingDemoContent : ParkingApiContent
-  return <Content key={profile.id + profile.role} profile={profile} isAdmin={isAdmin} />
-}
-
-function ParkingDemoContent({ profile, isAdmin }: { profile: Profile; isAdmin: boolean }) {
-  const parking = useParkingDemo(isAdmin ? 'admin' : 'employee', {
-    id: profile.employeeId,
-    tags: profile.tags,
-    name: [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' '),
-  })
-  const updatedAt = Math.max(
-    ...parking.places
-      .filter((place) => String(place.floor) === String(parking.floor))
-      .map((place) => place.updatedAt),
-  )
-  const floorOptions = [...new Set(parking.places.map((place) => place.floor))]
-  return (
-    <ParkingContentView
-      parking={parking}
-      updatedAt={updatedAt}
-      floorOptions={floorOptions}
-      demoControls={<ParkingDemoControls parking={parking} />}
-      dialogs={<ParkingDialogs parking={parking} />}
-    />
-  )
+  return <ParkingApiContent key={profile.id + profile.role} profile={profile} isAdmin={isAdmin} />
 }
 
 function ParkingApiContent({ profile, isAdmin }: { profile: Profile; isAdmin: boolean }) {
@@ -96,32 +67,11 @@ function ParkingApiContent({ profile, isAdmin }: { profile: Profile; isAdmin: bo
       </>
     )
 
-  return (
-    <ParkingContentView
-      parking={parking}
-      updatedAt={parking.updatedAt}
-      warning={parking.warning}
-      floorOptions={parking.floors}
-      dialogs={<ParkingApiDialogs parking={parking} />}
-    />
-  )
+  return <ParkingContentView parking={parking} />
 }
 
-function ParkingContentView({
-  parking,
-  updatedAt,
-  warning,
-  floorOptions,
-  demoControls,
-  dialogs,
-}: {
-  parking: ParkingActionsController
-  updatedAt: number
-  warning?: string
-  floorOptions: (number | string)[]
-  demoControls?: ReactNode
-  dialogs: ReactNode
-}) {
+function ParkingContentView({ parking }: { parking: ParkingApiController }) {
+  const { updatedAt, warning, floors: floorOptions } = parking
   const freshness = useDataFreshness(updatedAt)
   const noticeRef = useAutoDismiss(parking.notice, parking.clearNotice)
   return (
@@ -152,8 +102,7 @@ function ParkingContentView({
       <div ref={noticeRef} role="status" className={styles.notice}>
         {parking.notice?.message}
       </div>
-      {demoControls}
-      {dialogs}
+      <ParkingApiDialogs parking={parking} />
     </>
   )
 }
