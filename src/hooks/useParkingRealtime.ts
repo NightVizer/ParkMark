@@ -3,12 +3,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getParkingMap, parkingMapKey } from '@/api/parking'
 import { subscribeToParking } from '@/api/parkingHub'
 import { cacheParking } from '@/storage/database'
+import { getSessionId } from '@/api/session'
 import { useOfflineParking } from './useOfflineSync'
 
 const fallbackInterval = 30_000
 const batchDelay = 200
 
-export function useParkingRealtime(userId: string) {
+export function useParkingRealtime(userId: string, isAdmin: boolean) {
   const { offline, count } = useOfflineParking()
   const wasUnavailable = useRef(offline || count > 0)
   const queryClient = useQueryClient()
@@ -16,11 +17,14 @@ export function useParkingRealtime(userId: string) {
   const [connected, setConnected] = useState<boolean | null>(null)
   const mapQuery = useQuery({
     queryKey: parkingMapKey,
+    enabled: !offline,
     queryFn: async ({ signal }) => {
       window.clearTimeout(timer.current)
       timer.current = undefined
+      const sessionId = getSessionId()
       const map = await getParkingMap(signal)
-      if (!signal.aborted) await cacheParking(userId, map).catch(() => undefined)
+      if (!signal.aborted && sessionId === getSessionId())
+        await cacheParking(userId, map, sessionId, isAdmin).catch(() => undefined)
       return map
     },
     refetchInterval: (query) =>
@@ -36,7 +40,7 @@ export function useParkingRealtime(userId: string) {
   }, [offline, count, queryClient])
 
   useEffect(() => {
-    if (!parkingId) return
+    if (!parkingId || offline) return
     function scheduleUpdate() {
       if (timer.current !== undefined) return
       timer.current = window.setTimeout(() => {
@@ -55,7 +59,7 @@ export function useParkingRealtime(userId: string) {
       timer.current = undefined
       disconnect()
     }
-  }, [parkingId, queryClient])
+  }, [parkingId, queryClient, offline])
 
   const warning = offline
     ? ''

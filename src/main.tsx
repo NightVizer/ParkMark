@@ -5,6 +5,7 @@ import { queryClient } from './api/queryClient'
 
 import App from './App'
 import './UI/styles/globals.scss'
+import './storage/appShell'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Не найден корневой элемент приложения')

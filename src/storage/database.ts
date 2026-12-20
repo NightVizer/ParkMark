@@ -2,12 +2,14 @@ import Dexie, { type EntityTable } from 'dexie'
 import type { ParkingMap } from '@/api/parking'
 import type { PendingAction, SyncIssue } from '@/entities/offline'
 
-type Snapshot = { userId: string; map: ParkingMap }
+type Snapshot = { userId: string; map: ParkingMap; sessionId?: string; isAdmin?: boolean }
+type BookingCancellation = { userId: string; bookingId: string; status: 'pending' | 'rejected' }
 
 export const hasIndexedDB = Boolean(Dexie.dependencies.indexedDB)
 
 export const db = new Dexie('parkmark-offline') as Dexie & {
   parkingCache: EntityTable<Snapshot, 'userId'>
+  bookingCancellations: EntityTable<BookingCancellation, 'userId'>
   pendingActions: EntityTable<PendingAction, 'sequence'>
   syncResults: EntityTable<SyncIssue, 'clientEventId'>
 }
@@ -18,16 +20,32 @@ db.version(1).stores({
   syncResults: 'clientEventId, userId',
 })
 
-export async function cacheParking(userId: string, map: ParkingMap) {
-  if (!hasIndexedDB) return
+db.version(2).stores({ bookingCancellations: 'userId' })
+
+export async function cachedOwner(sessionId: string) {
+  if (!hasIndexedDB) return null
+  const saved = await db.parkingCache.filter((item) => item.sessionId === sessionId).first()
+  return saved ? { id: saved.userId, isAdmin: saved.isAdmin === true } : null
+}
+
+export async function cacheParking(
+  userId: string,
+  map: ParkingMap,
+  sessionId: string | undefined,
+  isAdmin: boolean,
+) {
+  if (!hasIndexedDB || !sessionId) return
   const floors = map.floors.map((floor) => ({
     ...floor,
     spots: floor.spots.map((spot) => ({ ...spot, employee: undefined })),
   }))
-  await db.transaction('rw', db.parkingCache, async () => {
+  await db.transaction('rw', db.parkingCache, db.bookingCancellations, async () => {
     const previous = await db.parkingCache.get(userId)
-    if (!previous || previous.map.receivedAt <= map.receivedAt)
-      await db.parkingCache.put({ userId, map: { ...map, floors } })
+    if (previous && previous.map.receivedAt > map.receivedAt) return
+    await db.parkingCache.put({ userId, sessionId, isAdmin, map: { ...map, floors } })
+    const cancellation = await db.bookingCancellations.get(userId)
+    if (cancellation?.status === 'rejected' && cancellation.bookingId !== map.my.booking?.id)
+      await db.bookingCancellations.delete(userId)
   })
 }
 

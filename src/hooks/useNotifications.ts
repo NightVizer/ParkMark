@@ -8,6 +8,7 @@ import {
   markNotificationRead,
 } from '@/api/notifications'
 import type { Notification, NotificationPage } from '@/entities/notification'
+import { useNetworkStatus } from './useNetworkStatus'
 
 const listKey = ['notifications', 'list'] as const
 const countKey = ['notifications', 'unread-count'] as const
@@ -25,7 +26,9 @@ export function useNotifications() {
 }
 
 export function useUnreadCount() {
+  const offline = useNetworkStatus()
   return useQuery({
+    enabled: !offline,
     queryKey: countKey,
     queryFn: ({ signal }) => getUnreadCount(signal),
     refetchInterval: 60_000,

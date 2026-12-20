@@ -8,7 +8,6 @@ import {
 } from '@/api/session'
 import { subscribeToNotifications } from '@/api/notificationsHub'
 import { queryClient } from '@/api/queryClient'
-import { Button } from '@/UI/Button/Button'
 import { Loader } from '@/UI/Loader/Loader'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { ChangePasswordPage } from '@/pages/ChangePasswordPage/ChangePasswordPage'
@@ -16,18 +15,21 @@ import { HistoryEventPage } from '@/pages/HistoryEventPage/HistoryEventPage'
 import { HistoryPage } from '@/pages/HistoryPage/HistoryPage'
 import { HistoryLayout } from '@/components/HistoryLayout/HistoryLayout'
 import { LoginPage } from '@/pages/LoginPage/LoginPage'
+import { SessionErrorPage } from '@/pages/SessionErrorPage/SessionErrorPage'
 import { NotificationDetailPage } from '@/pages/NotificationDetailPage/NotificationDetailPage'
 import { NotificationsPage } from '@/pages/NotificationsPage/NotificationsPage'
 import { ProfilePage } from '@/pages/ProfilePage/ProfilePage'
 import { ParkingPage } from '@/pages/ParkingPage/ParkingPage'
 import { RequireAdmin } from '@/components/RequireAdmin/RequireAdmin'
 import { RequireAuth } from '@/components/RequireAuth/RequireAuth'
-import { useReconnect } from '@/hooks/useNetworkStatus'
+import { checkConnection, useNetworkStatus, useReconnect } from '@/hooks/useNetworkStatus'
+import { CachedParking } from '@/components/RequireAuth/CachedParking'
 
 export default function App() {
   const status = useSyncExternalStore(subscribeSession, getSessionStatus)
   const session = useSyncExternalStore(subscribeSession, getSession)
   const authenticated = status === 'ready' && session !== null
+  const offline = useNetworkStatus()
   useReconnect(authenticated, status === 'failed')
   useEffect(() => {
     if (status === 'restoring') void refreshSession().catch(() => undefined)
@@ -40,16 +42,14 @@ export default function App() {
   }, [authenticated])
 
   if (status === 'restoring') return <Loader label="Восстановление сессии" fullScreen />
-  if (status === 'failed')
+  if (status === 'failed' && offline)
     return (
-      <main>
-        <p role="alert">Не удалось восстановить сессию. Проверьте соединение.</p>
-        <Button onClick={() => void refreshSession().catch(() => undefined)}>Повторить</Button>
-        <Button variant="secondary" onClick={clearSession}>
-          Войти заново
-        </Button>
-      </main>
+      <BrowserRouter>
+        <CachedParking />
+      </BrowserRouter>
     )
+  if (status === 'failed')
+    return <SessionErrorPage onRetry={checkConnection} onLogin={clearSession} />
   const entry = session ? <Navigate to="/parking" replace /> : <LoginPage />
   return (
     <BrowserRouter>

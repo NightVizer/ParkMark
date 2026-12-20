@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   arriveAtParking,
-  cancelBooking,
   createBooking,
   extendBooking,
   parkingMapKey,
@@ -24,15 +23,15 @@ import { useAdminParkingAction } from './useAdminParkingAction'
 import { useParkingRealtime } from './useParkingRealtime'
 import { useOfflineParking } from './useOfflineSync'
 import { projectActions, type ManualAction } from '@/entities/offline'
-import { recordAction } from '@/storage/pendingActions'
+import { recordAction, requestCancellation } from '@/storage/pendingActions'
 
 export function useParkingApi(
-  profile: Profile,
+  profile: Profile | Pick<Profile, 'id'>,
   isAdmin: boolean,
   notificationSpot?: Notification['spot'],
 ) {
   const queryClient = useQueryClient()
-  const { mapQuery, warning } = useParkingRealtime(profile.id)
+  const { mapQuery, warning } = useParkingRealtime(profile.id, isAdmin)
   const { offline, local, count } = useOfflineParking()
   const cached = local?.cached
   const canUseCache = offline || count > 0 || mapQuery.isPaused || mapQuery.isError
@@ -50,15 +49,18 @@ export function useParkingApi(
   if (
     onlineOnlyDisabled &&
     dialog &&
-    ['assign', 'close', 'reopen', 'adminRelease', 'cancelOwn', 'releaseAll'].includes(dialog.type)
+    ['assign', 'close', 'reopen', 'adminRelease', 'releaseAll'].includes(dialog.type)
   )
     setDialog(null)
   const [notice, setNotice] = useState<{ message: string } | null>(null)
 
-  const currentUser: Employee = {
-    id: profile.employeeId,
-    name: [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' '),
-  }
+  const currentUser: Employee =
+    'employeeId' in profile
+      ? {
+          id: profile.employeeId,
+          name: [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' '),
+        }
+      : { id: '', name: 'Вы' }
   const floors = map?.floors.map((floor) => floor.number) ?? []
   const places = useMemo(() => map?.floors.flatMap((item) => item.spots) ?? [], [map])
   const target = selectedFloor === null ? notificationSpot : null
@@ -85,6 +87,13 @@ export function useParkingApi(
 
   const role: ParkingRole = isAdmin ? 'admin' : 'employee'
   const booking = map?.my.booking ?? null
+  const cancellation =
+    booking && local?.cancellation?.bookingId === booking.id ? local.cancellation.status : undefined
+  if (
+    dialog?.type === 'cancelOwn' &&
+    (dialog.bookingId !== booking?.id || cancellation === 'pending')
+  )
+    setDialog(null)
   const bookingDeadline =
     map && booking?.deadlineAt != null
       ? map.receivedAt + (booking.deadlineAt - map.serverTime)
@@ -106,6 +115,7 @@ export function useParkingApi(
     dialog && 'placeId' in dialog ? places.find((place) => place.id === dialog.placeId) : undefined
   const canOccupyManually =
     !!local &&
+    local.cancellation?.status !== 'pending' &&
     !(offline && local.storageError) &&
     role === 'employee' &&
     session.state === 'available' &&
@@ -171,13 +181,22 @@ export function useParkingApi(
     onError: handleError,
   })
   const cancelMutation = useMutation({
-    mutationFn: cancelBooking,
-    onSuccess: async () => {
+    mutationFn: (bookingId: string) => requestCancellation(profile.id, bookingId),
+    onSuccess: async (result) => {
       setDialog(null)
+      if (result === 'queued') return
       showNotice('Бронь отменена')
       await invalidateMap()
     },
-    onError: handleError,
+    onError: (error) => {
+      setDialog(null)
+      showNotice(
+        error instanceof ApiError
+          ? apiErrorMessage(error)
+          : 'Не удалось сохранить отмену брони. Попробуйте ещё раз.',
+      )
+      void invalidateMap()
+    },
   })
   const occupancyMutation = useMutation({
     mutationFn: ({ place, action }: { place: ParkingPlace; action: ManualAction }) => {
@@ -212,11 +231,15 @@ export function useParkingApi(
     bookingMutation.mutate()
   }
 
-  const bookingActionPending =
-    onlineOnlyDisabled ||
-    arriveMutation.isPending ||
-    cancelMutation.isPending ||
-    extendMutation.isPending
+  const bookingBusy =
+    arriveMutation.isPending || cancelMutation.isPending || extendMutation.isPending
+  const bookingActionPending = onlineOnlyDisabled || bookingBusy
+  const cancelDisabled =
+    bookingBusy ||
+    !booking ||
+    !local ||
+    count > 0 ||
+    (offline ? local.storageError : onlineOnlyDisabled)
 
   function extend() {
     if (!booking?.extensionOffered || bookingActionPending) return
@@ -239,13 +262,9 @@ export function useParkingApi(
   }
 
   function cancelOwn() {
-    if (!booking) {
-      showNotice('Текущая бронь не найдена. Обновите карту.')
-      return
-    }
-    if (bookingActionPending) return
+    if (dialog?.type !== 'cancelOwn' || dialog.bookingId !== booking?.id || cancelDisabled) return
     setNotice(null)
-    cancelMutation.mutate(booking.id)
+    cancelMutation.mutate(dialog.bookingId)
   }
 
   function occupy() {
@@ -329,6 +348,11 @@ export function useParkingApi(
     extensionOffered: booking?.extensionOffered ?? false,
     extending: extendMutation.isPending,
     bookingActionPending,
+    cancelDisabled,
+    cancellation,
+    openCancellation: () => {
+      if (booking && !cancelDisabled) setDialog({ type: 'cancelOwn', bookingId: booking.id })
+    },
     extend,
     dialog,
     setDialog: changeDialog,

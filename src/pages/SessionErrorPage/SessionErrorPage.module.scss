@@ -1,0 +1,75 @@
+.page {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 28px 16px;
+  background:
+    radial-gradient(ellipse 440px 390px at calc(50% + 175px) 0, #ffdd2d45, transparent),
+    radial-gradient(ellipse 400px 360px at calc(50% - 220px) 100%, #ffdd2d24, transparent), #fafbfc;
+}
+
+.content {
+  width: min(100%, 424px);
+  min-width: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 28px;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+
+.content .card {
+  padding: 28px clamp(20px, 6vw, 32px) clamp(22px, 6vw, 32px);
+  text-align: center;
+
+  h1 {
+    margin: 0;
+    font-size: clamp(21px, 6.6vw, 28px);
+    line-height: 1.16;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  p {
+    margin: 12px 0 0;
+    color: var(--color-text-muted);
+    font-size: 16px;
+    line-height: 1.45;
+    text-wrap: balance;
+  }
+}
+
+.illustration {
+  display: block;
+  width: min(100%, 252px);
+  margin: 0 auto 22px;
+  mask-image: linear-gradient(to right, transparent, black 24% 76%, transparent);
+}
+
+.actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+  button {
+    gap: 8px;
+  }
+}
+
+@media (max-height: 620px) {
+  .page {
+    padding-block: 16px;
+  }
+  .brand {
+    margin-bottom: 16px;
+  }
+  .illustration {
+    width: 164px;
+    margin-bottom: 12px;
+  }
+}

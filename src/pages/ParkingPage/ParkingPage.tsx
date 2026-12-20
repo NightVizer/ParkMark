@@ -14,12 +14,16 @@ import { useAutoDismiss } from '@/hooks/useAutoDismiss'
 import { useDataFreshness } from '@/hooks/useDataFreshness'
 import styles from './ParkingPage.module.scss'
 
-export function ParkingPage() {
+export function ParkingPage({ cachedOwner }: { cachedOwner?: { id: string; isAdmin: boolean } }) {
   return (
     <main className={styles.page}>
       <ParkingHeader />
       <OfflineNotice />
-      <ParkingContent />
+      {cachedOwner ? (
+        <ParkingApiContent profile={cachedOwner} isAdmin={cachedOwner.isAdmin} />
+      ) : (
+        <ParkingContent />
+      )}
     </main>
   )
 }
@@ -49,7 +53,13 @@ function ParkingContent() {
   return <ParkingApiContent key={profile.id + profile.role} profile={profile} isAdmin={isAdmin} />
 }
 
-function ParkingApiContent({ profile, isAdmin }: { profile: Profile; isAdmin: boolean }) {
+function ParkingApiContent({
+  profile,
+  isAdmin,
+}: {
+  profile: Profile | Pick<Profile, 'id'>
+  isAdmin: boolean
+}) {
   const { state } = useLocation() as { state: { notificationSpot?: Notification['spot'] } | null }
   const notificationSpot = useNavigationType() === 'PUSH' ? state?.notificationSpot : undefined
   const parking = useParkingApi(profile, isAdmin, notificationSpot)

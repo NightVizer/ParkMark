@@ -40,7 +40,8 @@ export type ParkingActionDialog =
       type: 'info' | 'manual' | 'restricted' | 'conflict' | 'manualConflict' | 'release'
       placeId: string
     }
-  | { type: 'cancelOwn' | 'releaseAll' }
+  | { type: 'cancelOwn'; bookingId: string }
+  | { type: 'releaseAll' }
   | null
 export type ParkingApiDialog =
   ParkingActionDialog | { type: 'assign' | 'adminRelease' | 'close' | 'reopen'; placeId: string }

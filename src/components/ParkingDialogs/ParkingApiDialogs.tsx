@@ -99,7 +99,14 @@ export function ParkingApiDialogs({ parking }: { parking: ParkingApiController }
         />
       ) : null
     case 'cancelOwn':
-      return <CancelBookingDialog onClose={closeDialog} onConfirm={parking.cancelOwn} />
+      return (
+        <CancelBookingDialog
+          onClose={closeDialog}
+          onConfirm={parking.cancelOwn}
+          offline={parking.offline}
+          disabled={parking.cancelDisabled}
+        />
+      )
     case 'releaseAll':
       return parking.role === 'admin' ? (
         <ReleaseAllDialog {...adminProps} onConfirm={parking.releaseAll} />

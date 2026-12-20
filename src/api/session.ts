@@ -1,6 +1,6 @@
 import { ApiError, request } from './client'
 import { queryClient } from './queryClient'
-import { isOffline } from './network'
+import { isOffline, setUnavailable } from './network'
 import { lockSession, readSession, watchSession, writeSession } from './sessionStore'
 import type { StoredSession } from './sessionStore'
 
@@ -141,9 +141,13 @@ export function refreshSession(): Promise<TokenPair> {
   if (!stored) return Promise.reject(new ApiError(401, 'unauthenticated'))
   const previous = tokens
   const owner = generation
-  if (!previous) notify('restoring')
+  if (!previous && status !== 'failed') notify('restoring')
   pending = withRefreshToken(async ({ id, refreshToken }) => {
     try {
+      if (!navigator.onLine) {
+        setUnavailable(true)
+        throw new TypeError('Offline')
+      }
       const result = await request(
         '/auth/refresh',
         { refreshToken },

@@ -9,7 +9,7 @@ export function OfflineNotice() {
       {offline && <strong>Нет связи с сервером</strong>}
       {offline && <span>Показана последняя сохранённая карта.</span>}
       {local?.storageError && (
-        <span>Хранилище недоступно. Сохранить отметки без связи не получится.</span>
+        <span>Хранилище недоступно. Без связи нельзя сохранить отметки и отменить бронь.</span>
       )}
       {count > 0 && (
         <span>

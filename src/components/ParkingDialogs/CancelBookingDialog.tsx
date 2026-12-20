@@ -5,10 +5,14 @@ import styles from './dialogs.module.scss'
 
 export function CancelBookingDialog({
   place,
+  offline = false,
+  disabled = false,
   onClose,
   onConfirm,
 }: {
   place?: ParkingPlace
+  offline?: boolean
+  disabled?: boolean
   onClose: () => void
   onConfirm: () => void
 }) {
@@ -25,10 +29,12 @@ export function CancelBookingDialog({
         </p>
       ) : (
         <p className={styles.muted}>
-          Бронь будет отменена. При необходимости вы сможете забронировать место снова.
+          {offline
+            ? 'Сохраним запрос на устройстве и отправим его, когда появится связь. До этого бронь может оставаться активной.'
+            : 'Бронь будет отменена. При необходимости вы сможете забронировать место снова.'}
         </p>
       )}
-      <Button variant="danger" onClick={onConfirm}>
+      <Button variant="danger" onClick={onConfirm} disabled={disabled}>
         Отменить бронь
       </Button>
       <Button variant="secondary" onClick={onClose}>

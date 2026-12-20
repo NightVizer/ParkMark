@@ -13,10 +13,31 @@ export function BookingActions({ parking }: { parking: ParkingApiController }) {
   const canExtend = parking.extensionOffered && seconds !== 0
   const pending = parking.bookingActionPending
 
+  if (parking.cancellation === 'pending')
+    return (
+      <>
+        <h2 role="status">
+          {parking.offline ? 'Отмена ожидает отправки' : 'Ожидаем подтверждения отмены'}
+        </h2>
+        <p>
+          {parking.offline
+            ? 'Отправим запрос, когда появится связь. До этого бронь может оставаться активной.'
+            : 'Обновим карту после ответа сервера.'}
+        </p>
+      </>
+    )
+
   return (
     <>
       <h2>{canExtend ? 'Продлить бронь?' : 'Место забронировано'}</h2>
-      <p>Номер места появится после нажатия «Я приехал».</p>
+      {parking.cancellation === 'rejected' && (
+        <p role="alert">Сервер отклонил отмену брони. Попробуйте ещё раз.</p>
+      )}
+      <p>
+        {parking.offline
+          ? 'Чтобы подтвердить приезд и узнать номер места, подключитесь к интернету.'
+          : 'Номер места появится после нажатия «Я приехал».'}
+      </p>
       {seconds !== null && (
         <div className={styles.countdown} data-offer={parking.extensionOffered}>
           <span>{parking.extensionOffered ? 'До отмены брони' : 'До окончания брони'}</span>
@@ -38,8 +59,8 @@ export function BookingActions({ parking }: { parking: ParkingApiController }) {
         </Button>
         <Button
           variant="secondary"
-          onClick={() => parking.setDialog({ type: 'cancelOwn' })}
-          disabled={pending}
+          onClick={parking.openCancellation}
+          disabled={parking.cancelDisabled}
         >
           Отменить бронь
         </Button>

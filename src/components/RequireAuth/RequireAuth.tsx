@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { Navigate, Outlet } from 'react-router'
+import { Navigate, Outlet, useMatch } from 'react-router'
+import { CachedParking, OfflineSection } from './CachedParking'
 import { getSession, subscribeSession } from '@/api/session'
 import { useProfile } from '@/hooks/useProfile'
 import { OfflineContext, useOfflineSync } from '@/hooks/useOfflineSync'
@@ -13,6 +14,9 @@ export function RequireAuth() {
 function AuthenticatedContent() {
   const { profile } = useProfile()
   const sync = useOfflineSync(profile?.id)
+  const parking = useMatch('/parking')
+  if (sync.offline && !parking) return <OfflineSection />
+  if (sync.offline && !profile) return <CachedParking />
   const issue = sync.local?.issues[0]
   return (
     <OfflineContext.Provider value={sync}>

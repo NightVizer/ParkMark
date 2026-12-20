@@ -8,12 +8,8 @@ export function ParkingActions({ parking }: { parking: ParkingApiController }) {
   const { session, ownPlace } = parking
   return (
     <Card className={styles.panel}>
-      {parking.offline && session.state !== 'parked' && (
-        <p>
-          {session.state === 'booked'
-            ? 'Управлять бронью и подтвердить приезд можно после подключения.'
-            : 'Бронирование доступно только онлайн.'}
-        </p>
+      {parking.offline && session.state === 'available' && (
+        <p>Бронирование доступно только онлайн.</p>
       )}
       {session.state === 'available' ? (
         <Button onClick={parking.reserve} disabled={parking.onlineOnlyDisabled}>

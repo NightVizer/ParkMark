@@ -5,7 +5,14 @@ import { flushActions } from '@/storage/pendingActions'
 import { useNetworkStatus } from './useNetworkStatus'
 
 function unavailable(userId: string) {
-  return { userId, pending: [], issues: [], cached: undefined, storageError: true }
+  return {
+    userId,
+    pending: [],
+    issues: [],
+    cached: undefined,
+    cancellation: undefined,
+    storageError: true,
+  }
 }
 
 async function readLocal(userId: string) {
@@ -15,8 +22,10 @@ async function readLocal(userId: string) {
       db.pendingActions,
       db.syncResults,
       db.parkingCache,
+      db.bookingCancellations,
       async () => ({
         userId,
+        cancellation: await db.bookingCancellations.get(userId),
         pending: await pendingActions(userId),
         issues: await db.syncResults.where('userId').equals(userId).sortBy('sequence'),
         cached: (await db.parkingCache.get(userId))?.map,
@@ -28,15 +37,15 @@ async function readLocal(userId: string) {
   }
 }
 
-export function useOfflineSync(userId?: string) {
-  const offline = useNetworkStatus()
+export function useOfflineSync(userId?: string, cacheOnly = false) {
+  const offline = useNetworkStatus() || cacheOnly
   const saved = useLiveQuery(
     () => (userId && hasIndexedDB ? readLocal(userId) : undefined),
     [userId],
   )
   const local =
     userId && !hasIndexedDB ? unavailable(userId) : saved?.userId === userId ? saved : undefined
-  const count = local?.pending.length ?? 0
+  const count = (local?.pending.length ?? 0) + (local?.cancellation?.status === 'pending' ? 1 : 0)
   const [failure, setFailure] = useState<string>()
   const [attempt, setAttempt] = useState(0)
   const retry = () => setAttempt((n) => n + 1)
