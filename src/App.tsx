@@ -6,6 +6,8 @@ import {
   refreshSession,
   subscribeSession,
 } from '@/api/session'
+import { subscribeToNotifications } from '@/api/notificationsHub'
+import { queryClient } from '@/api/queryClient'
 import { Button } from '@/UI/Button/Button'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { ChangePasswordPage } from '@/pages/ChangePasswordPage/ChangePasswordPage'
@@ -23,9 +25,16 @@ import { RequireAuth } from '@/components/RequireAuth/RequireAuth'
 export default function App() {
   const status = useSyncExternalStore(subscribeSession, getSessionStatus)
   const session = useSyncExternalStore(subscribeSession, getSession)
+  const authenticated = status === 'ready' && session !== null
   useEffect(() => {
     if (status === 'restoring') void refreshSession().catch(() => undefined)
   }, [status])
+  useEffect(() => {
+    if (!authenticated) return
+    return subscribeToNotifications(() => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    })
+  }, [authenticated])
 
   if (status === 'restoring') return <p role="status">Восстанавливаем сессию…</p>
   if (status === 'failed')
