@@ -1,5 +1,8 @@
-# В репозиторий входят только backend и frontend.
+# Код приложения и проверки GitHub Actions.
 /*
+!/.github/
+/.github/*
+!/.github/workflows/
 !/backend/
 !/frontend/
 
