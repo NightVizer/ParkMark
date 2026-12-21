@@ -7,6 +7,7 @@ export type Notification = {
   body: string
   createdAt: string
   unread: boolean
+  bookingId?: string
   reason?: string | null
   spot?: { spotId?: string; number: string; floorNumber: string; status?: string } | null
 }

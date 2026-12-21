@@ -1,0 +1,22 @@
+.filters {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  min-inline-size: min(244px, 100%);
+  select {
+    height: 46px;
+  }
+}
+.dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  input {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 359px) {
+  .dates {
+    grid-template-columns: 1fr;
+  }
+}

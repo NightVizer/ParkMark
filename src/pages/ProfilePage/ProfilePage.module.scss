@@ -40,6 +40,18 @@
 .actions {
   display: grid;
   gap: 24px;
+
+  &:has(h2) {
+    gap: 12px;
+  }
+  h2 {
+    font-size: 17px;
+    font-weight: 600;
+    margin: 0;
+    &:not(:first-child) {
+      margin-top: 12px;
+    }
+  }
 }
 
 .logout {

@@ -28,7 +28,7 @@ async function performAction(command: Command) {
     case 'assign':
       return action.targetUserId ? 'Место назначено сотруднику' : 'Место занято'
     case 'release':
-      return ownerNotified
+      return !action.doNotAskOwner && ownerNotified
         ? 'Владельцу отправлен запрос на освобождение места'
         : 'Место освобождено'
     case 'close':

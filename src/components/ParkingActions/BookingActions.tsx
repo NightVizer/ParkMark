@@ -10,7 +10,8 @@ function formatCountdown(seconds: number) {
 
 export function BookingActions({ parking }: { parking: ParkingApiController }) {
   const seconds = useBookingCountdown(parking.bookingDeadline)
-  const canExtend = parking.extensionOffered && seconds !== 0
+  const expired = seconds === 0
+  const canExtend = parking.extensionOffered && !expired
   const pending = parking.bookingActionPending
 
   if (parking.cancellation === 'pending')
@@ -34,9 +35,13 @@ export function BookingActions({ parking }: { parking: ParkingApiController }) {
         <p role="alert">Сервер отклонил отмену брони. Попробуйте ещё раз.</p>
       )}
       <p>
-        {parking.offline
-          ? 'Чтобы подтвердить приезд и узнать номер места, подключитесь к интернету.'
-          : 'Номер места появится после нажатия «Я приехал».'}
+        {expired
+          ? parking.offline
+            ? 'Время истекло. Подключитесь к интернету, чтобы проверить бронь.'
+            : 'Время истекло. Проверяем статус брони…'
+          : parking.offline
+            ? 'Чтобы подтвердить приезд и узнать номер места, подключитесь к интернету.'
+            : 'Номер места появится после нажатия «Я приехал».'}
       </p>
       {seconds !== null && (
         <div className={styles.countdown} data-offer={parking.extensionOffered}>
@@ -53,7 +58,7 @@ export function BookingActions({ parking }: { parking: ParkingApiController }) {
         <Button
           variant={canExtend ? 'secondary' : 'primary'}
           onClick={parking.arrive}
-          disabled={pending}
+          disabled={pending || expired}
         >
           Я приехал
         </Button>

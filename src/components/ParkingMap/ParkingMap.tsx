@@ -16,7 +16,7 @@ export function ParkingMapLoader() {
 }
 
 export function ParkingMap({ parking }: { parking: ParkingActionsController }) {
-  const { viewport, view, zoom } = useMapViewport()
+  const { viewport, view, zoom } = useMapViewport(parking.highlightedPlace?.id)
   const { x, y, scale } = view
   const places = parking.places.filter((place) => place.floor === parking.floor)
   const unmapped = places.filter((place) => !getPlanNumber(place.number, place.floor))
@@ -50,9 +50,7 @@ export function ParkingMap({ parking }: { parking: ParkingActionsController }) {
       {unmapped.length > 0 && (
         <div className={styles.unmapped}>
           {unmapped.some((place) => place.id === parking.highlightedPlace?.id) && (
-            <p role="status">
-              Место №{parking.highlightedPlace?.number} из уведомления находится вне схемы.
-            </p>
+            <p role="status">Место №{parking.highlightedPlace?.number} находится вне схемы.</p>
           )}
           <Select
             label="Места вне схемы"

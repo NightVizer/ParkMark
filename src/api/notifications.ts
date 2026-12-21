@@ -44,6 +44,7 @@ function parseNotification(value: unknown): Notification {
     body,
     createdAt,
     reason,
+    bookingId: typeof value.bookingId === 'string' ? value.bookingId : undefined,
     unread: readAt == null,
     spot: parseSpot(spot),
   }

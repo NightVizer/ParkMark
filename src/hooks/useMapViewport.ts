@@ -34,7 +34,22 @@ function gesture(points: Map<number, Point>) {
   }
 }
 
-export function useMapViewport() {
+function initialView(element: HTMLElement): View {
+  const target = element.querySelector<HTMLElement>('[aria-current="location"]')
+  if (!target) return { ...center, scale: fitScale(element) }
+
+  element.scrollIntoView({ block: 'nearest' })
+  const scale = 1.75
+  const x = (planWidth - target.offsetWidth) / 2 - target.offsetLeft
+  const y = (planHeight - target.offsetHeight) / 2 - target.offsetTop
+  return {
+    scale,
+    x: offset(x * scale, planWidth * scale, element.clientWidth),
+    y: offset(y * scale, planHeight * scale, element.clientHeight),
+  }
+}
+
+export function useMapViewport(highlightedId?: string) {
   const viewport = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ ...center, scale: 0.43 })
 
@@ -45,26 +60,18 @@ export function useMapViewport() {
 
   useEffect(() => {
     const element = viewport.current
+    if (!element || !highlightedId) return
+    const frame = requestAnimationFrame(() => setView(initialView(element)))
+    return () => cancelAnimationFrame(frame)
+  }, [highlightedId])
+
+  useEffect(() => {
+    const element = viewport.current
     if (!element) return
     const points = new Map<number, Point>()
     let dragging = false
 
-    const resize = new ResizeObserver(() => {
-      const target = element.querySelector<HTMLElement>('[aria-current="location"]')
-      if (!target) {
-        setView({ ...center, scale: fitScale(element) })
-        return
-      }
-      element.scrollIntoView({ block: 'nearest' })
-      const scale = 1.75
-      const x = (planWidth - target.offsetWidth) / 2 - target.offsetLeft
-      const y = (planHeight - target.offsetHeight) / 2 - target.offsetTop
-      setView({
-        scale,
-        x: offset(x * scale, planWidth * scale, element.clientWidth),
-        y: offset(y * scale, planHeight * scale, element.clientHeight),
-      })
-    })
+    const resize = new ResizeObserver(() => setView(initialView(element)))
     resize.observe(element)
 
     const point = (event: MouseEvent) => {

@@ -11,6 +11,7 @@ import { queryClient } from '@/api/queryClient'
 import { Loader } from '@/UI/Loader/Loader'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { ChangePasswordPage } from '@/pages/ChangePasswordPage/ChangePasswordPage'
+import { AnalyticsPage } from '@/pages/AnalyticsPage/AnalyticsPage'
 import { HistoryEventPage } from '@/pages/HistoryEventPage/HistoryEventPage'
 import { HistoryPage } from '@/pages/HistoryPage/HistoryPage'
 import { HistoryLayout } from '@/components/HistoryLayout/HistoryLayout'
@@ -63,6 +64,7 @@ export default function App() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/notifications/:notificationId" element={<NotificationDetailPage />} />
           <Route element={<RequireAdmin />}>
+            <Route path="/analytics" element={<AnalyticsPage />} />
             <Route path="/history" element={<HistoryLayout />}>
               <Route index element={<HistoryPage />} />
               <Route path=":eventId" element={<HistoryEventPage />} />

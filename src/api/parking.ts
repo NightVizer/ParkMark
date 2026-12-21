@@ -21,6 +21,7 @@ type BookingDto = {
   status: BookingStatusDto
   deadlineAt: number | null
   extensionOffered: boolean
+  alternativeAddress?: string
 }
 
 type SpotReferenceDto = {
@@ -86,10 +87,11 @@ function parseBooking(value: unknown): BookingDto {
     status: value.status,
     deadlineAt: value.deadlineAt == null ? null : Date.parse(value.deadlineAt),
     extensionOffered: value.extensionOffered,
+    alternativeAddress: value.alternativeAddress?.trim(),
   }
 }
 
-function parseSpotReference(value: unknown): SpotReferenceDto {
+function parseSpotReference(value: unknown) {
   if (
     !isRecord(value) ||
     typeof value.spotId !== 'string' ||
@@ -101,7 +103,7 @@ function parseSpotReference(value: unknown): SpotReferenceDto {
   )
     throw invalidResponse()
 
-  return { spotId: value.spotId }
+  return { spotId: value.spotId, floorNumber: value.floorNumber, number: value.number }
 }
 
 function isSpotStatus(value: unknown): value is SpotStatusDto {
@@ -272,17 +274,16 @@ export async function extendBooking(bookingId: string) {
   return booking
 }
 
-export async function arriveAtParking(bookingId: string): Promise<void> {
+export async function arriveAtParking(bookingId: string) {
   const result = await send(`/bookings/${encodeURIComponent(bookingId)}/arrive`, 'POST')
   if (
     !isRecord(result) ||
-    typeof result.bookingId !== 'string' ||
-    !result.bookingId ||
+    result.bookingId !== bookingId ||
     typeof result.assignedAt !== 'string' ||
     !isDate(result.assignedAt)
   )
     throw invalidResponse()
-  parseSpotReference(result.spot)
+  return parseSpotReference(result.spot)
 }
 
 export async function cancelBooking(bookingId: string): Promise<void> {

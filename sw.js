@@ -2,7 +2,7 @@ const prefix = 'parkmark-shell-'
 const cacheName = prefix + (self.parkmark?.version ?? 'dev')
 const files = new Set(self.parkmark?.files ?? [])
 const devAsset = /^\/(src\/|node_modules\/|@vite\/|@react-refresh$|@id\/)/
-const appPage = /^\/(?:$|(?:parking|login|profile|notifications|history)(?:\/|$))/
+const appPage = /^\/(?:$|(?:parking|login|profile|notifications|history|analytics)(?:\/|$))/
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

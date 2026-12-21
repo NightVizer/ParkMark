@@ -3,11 +3,13 @@ import { setUnavailable } from './network'
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
-  constructor(status: number, code: string) {
+  readonly alternativeAddress?: string
+  constructor(status: number, code: string, alternativeAddress?: string) {
     super(code)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.alternativeAddress = alternativeAddress
   }
 }
 
@@ -31,15 +33,7 @@ export async function request(
       setUnavailable(true)
     throw error
   })
-  if (response.status >= 500 && response.status !== 501) setUnavailable(true)
-  else if (
-    response.ok &&
-    (path === '/parking/map' ||
-      path === '/me' ||
-      path === '/auth/refresh' ||
-      path === '/offline-sync')
-  )
-    setUnavailable(false)
+  setUnavailable(false)
   if (response.status === 204) return
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
@@ -47,7 +41,14 @@ export async function request(
       data && typeof data === 'object' && 'code' in data && typeof data.code === 'string'
         ? data.code
         : 'unknown_error'
-    throw new ApiError(response.status, code)
+    const address =
+      data &&
+      typeof data === 'object' &&
+      'alternativeAddress' in data &&
+      typeof data.alternativeAddress === 'string'
+        ? data.alternativeAddress.trim()
+        : undefined
+    throw new ApiError(response.status, code, address)
   }
   return data
 }
@@ -56,6 +57,7 @@ export function apiErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError))
     return 'Не удалось связаться с сервером. Проверьте соединение и попробуйте ещё раз.'
   if (error.status === 501) return 'Эта операция пока не реализована на сервере.'
+  if (error.status >= 500) return 'Ошибка сервера. Попробуйте позже.'
   if (error.status === 429) return 'Слишком много попыток. Повторите позже.'
   if (error.code === 'wrong_current_password') return 'Неверный текущий пароль'
   if (error.code === 'invalid_credentials') return 'Неверный ID или пароль'

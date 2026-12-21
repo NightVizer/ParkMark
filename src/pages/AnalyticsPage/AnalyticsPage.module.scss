@@ -1,0 +1,133 @@
+.page {
+  min-height: 100svh;
+  background: radial-gradient(ellipse 620px 280px at 85% -60px, #ffdd2d4f, transparent), #f6f7f9;
+  font-variant-numeric: tabular-nums;
+}
+.content {
+  width: min(100%, 1320px);
+  margin: auto;
+  padding: 28px 32px 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.top,
+.heading,
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.top,
+.period {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+.brand {
+  color: var(--color-text);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  gap: 0;
+  > span {
+    transform: scale(0.7);
+    transform-origin: left;
+    margin-right: -6px;
+  }
+}
+.heading {
+  align-items: flex-start;
+  h1 {
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    font-size: 28px;
+  }
+  select,
+  input,
+  button {
+    background-color: #ebeef1;
+  }
+}
+.period {
+  margin: -10px 0 0;
+}
+.content .panel {
+  min-width: 0;
+  padding: 24px;
+  box-shadow:
+    0 0 0 1px #3333330d,
+    0 5px 14px #33333305;
+  h2 {
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    margin: 0;
+  }
+  p {
+    color: var(--color-text-muted);
+    font-size: 14px;
+    line-height: 1.45;
+    margin: 3px 0 0;
+  }
+}
+.problem {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  button {
+    max-width: 220px;
+  }
+}
+.validation {
+  color: var(--color-danger);
+  margin: 0;
+}
+@media (max-width: 780px) {
+  .content {
+    padding: 12px 16px 36px;
+    gap: 14px;
+  }
+  .content .panel {
+    padding: 16px;
+    border-radius: 18px;
+    h2 {
+      font-size: 17px;
+    }
+    p {
+      font-size: 13px;
+    }
+  }
+  .heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    h1 {
+      font-size: 22px;
+    }
+  }
+  .brand {
+    font-size: 18px;
+  }
+  .top,
+  .period {
+    font-size: 12px;
+  }
+  .period {
+    margin-top: -6px;
+  }
+}
+@media (max-width: 370px) {
+  .top {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .content {
+    padding-inline: 10px;
+  }
+  .content .panel {
+    padding: 12px;
+  }
+  .heading h1 {
+    font-size: 20px;
+  }
+}

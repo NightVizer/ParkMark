@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   arriveAtParking,
@@ -8,6 +8,7 @@ import {
   type ParkingMap,
 } from '@/api/parking'
 import { ApiError, apiErrorMessage } from '@/api/client'
+import { getNotifications } from '@/api/notifications'
 import type { Notification } from '@/entities/notification'
 import type { Profile } from '@/entities/profile'
 import { isManaged } from '@/entities/parking'
@@ -24,6 +25,15 @@ import { useParkingRealtime } from './useParkingRealtime'
 import { useOfflineParking } from './useOfflineSync'
 import { projectActions, type ManualAction } from '@/entities/offline'
 import { recordAction, requestCancellation } from '@/storage/pendingActions'
+
+function noSpotsMessage(cancelled: boolean, address?: string) {
+  const message = cancelled ? 'Мест нет. Бронь отменена.' : 'Мест нет.'
+  const alternative =
+    !address || address === 'Адрес запасной парковки не задан'
+      ? 'Адрес запасной парковки не задан.'
+      : 'Запасная парковка — ' + address
+  return message + ' ' + alternative
+}
 
 export function useParkingApi(
   profile: Profile | Pick<Profile, 'id'>,
@@ -45,6 +55,7 @@ export function useParkingApi(
   )
   const onlineOnlyDisabled = offline || count > 0 || !local || !mapQuery.data || mapQuery.isError
   const [selectedFloor, setSelectedFloor] = useState<number | string | null>(null)
+  const [focusedSpot, setFocusedSpot] = useState(notificationSpot)
   const [dialog, setDialog] = useState<ParkingApiDialog>(null)
   if (
     onlineOnlyDisabled &&
@@ -63,7 +74,7 @@ export function useParkingApi(
       : { id: '', name: 'Вы' }
   const floors = map?.floors.map((floor) => floor.number) ?? []
   const places = useMemo(() => map?.floors.flatMap((item) => item.spots) ?? [], [map])
-  const target = selectedFloor === null ? notificationSpot : null
+  const target = selectedFloor === null ? focusedSpot : null
   const highlightedPlace = target
     ? places.find((place) =>
         target.spotId
@@ -74,7 +85,7 @@ export function useParkingApi(
   const highlightedFloor = highlightedPlace?.floor
   const floor =
     highlightedFloor ??
-    floors.find((value) => String(value) === String(selectedFloor)) ??
+    floors.find((value) => String(value) === String(selectedFloor ?? target?.floorNumber)) ??
     floors[0] ??
     ''
 
@@ -99,6 +110,30 @@ export function useParkingApi(
       ? map.receivedAt + (booking.deadlineAt - map.serverTime)
       : null
   const occupiedSpot = map?.my.occupiedSpot ?? null
+  const confirmedBooking = mapQuery.data?.my.booking
+  const confirmedOccupancy = mapQuery.data?.my.occupiedSpot
+  const previousBooking = useRef<ParkingMap['my']['booking']>(null)
+  useEffect(() => {
+    if (offline || confirmedBooking === undefined) return
+    const previous = previousBooking.current
+    previousBooking.current = confirmedBooking
+    if (!previous || confirmedBooking || confirmedOccupancy) return
+
+    const controller = new AbortController()
+    void getNotifications(null, controller.signal)
+      .then(({ items }) => {
+        const ended = items.find(
+          (item) => item.type === 'BookingEnded' && item.bookingId === previous.id,
+        )
+        if (controller.signal.aborted || ended?.reason !== 'Мест нет') return
+        const message = previous.alternativeAddress
+          ? noSpotsMessage(true, previous.alternativeAddress)
+          : ended.body
+        setNotice({ message })
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [confirmedBooking, confirmedOccupancy, offline])
   const session: ParkingSession = occupiedSpot
     ? { state: 'parked', placeId: occupiedSpot.spotId }
     : booking
@@ -147,6 +182,23 @@ export function useParkingApi(
     return queryClient.invalidateQueries({ queryKey: parkingMapKey })
   }
 
+  function handleBookingError(error: unknown, action: 'reserve' | 'arrive') {
+    if (
+      action === 'arrive' &&
+      error instanceof ApiError &&
+      (error.code === 'booking_not_active' || error.code === 'booking_not_found')
+    ) {
+      setNotice((current) => current ?? { message: 'Бронь больше не действует.' })
+      return invalidateMap()
+    }
+    if (!(error instanceof ApiError) || error.code !== 'no_spots') return handleError(error)
+
+    setDialog(null)
+    if (action === 'arrive') previousBooking.current = null
+    showNotice(noSpotsMessage(action === 'arrive', error.alternativeAddress))
+    return invalidateMap()
+  }
+
   const bookingMutation = useMutation({
     mutationFn: createBooking,
     onSuccess: async () => {
@@ -154,7 +206,7 @@ export function useParkingApi(
       showNotice('Место забронировано')
       await invalidateMap()
     },
-    onError: handleError,
+    onError: (error) => handleBookingError(error, 'reserve'),
   })
   const extendMutation = useMutation({
     mutationFn: extendBooking,
@@ -182,17 +234,20 @@ export function useParkingApi(
   })
   const arriveMutation = useMutation({
     mutationFn: arriveAtParking,
-    onSuccess: async () => {
+    onSuccess: async (spot) => {
       setDialog(null)
+      setFocusedSpot(spot)
+      setSelectedFloor(null)
       showNotice('Прибытие подтверждено')
       await invalidateMap()
     },
-    onError: handleError,
+    onError: (error) => handleBookingError(error, 'arrive'),
   })
   const cancelMutation = useMutation({
     mutationFn: (bookingId: string) => requestCancellation(profile.id, bookingId),
     onSuccess: async (result) => {
       setDialog(null)
+      previousBooking.current = null
       if (result === 'queued') return
       showNotice('Бронь отменена')
       await invalidateMap()
@@ -269,12 +324,17 @@ export function useParkingApi(
     count > 0 ||
     (offline ? local.storageError : onlineOnlyDisabled)
 
-  function extend() {
-    if (!booking?.extensionOffered || bookingActionPending) return
+  function canConfirmBooking() {
+    if (bookingActionPending) return false
     if (bookingDeadline !== null && Date.now() >= bookingDeadline) {
       void invalidateMap()
-      return
+      return false
     }
+    return true
+  }
+
+  function extend() {
+    if (!booking?.extensionOffered || !canConfirmBooking()) return
     setNotice(null)
     extendMutation.mutate(booking.id)
   }
@@ -284,7 +344,7 @@ export function useParkingApi(
       showNotice('Текущая бронь не найдена. Обновите карту.')
       return
     }
-    if (bookingActionPending) return
+    if (!canConfirmBooking()) return
     setNotice(null)
     arriveMutation.mutate(booking.id)
   }
@@ -371,7 +431,7 @@ export function useParkingApi(
           : '',
     warning:
       target && !highlightedPlace
-        ? `Место из уведомления не найдено на карте. ${warning}`.trim()
+        ? `Место №${target.number} не найдено на карте. ${warning}`.trim()
         : warning,
     retry: () => void mapQuery.refetch(),
     updatedAt: map?.serverTime ?? 0,
