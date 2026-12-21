@@ -1,15 +1,23 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { ParkingMap } from '@/api/parking'
+import type { BookingSpot, ParkingMap } from '@/api/parking'
 import type { PendingAction, SyncIssue } from '@/entities/offline'
 
 type Snapshot = { userId: string; map: ParkingMap; sessionId?: string; isAdmin?: boolean }
 type BookingCancellation = { userId: string; bookingId: string; status: 'pending' | 'rejected' }
+export type BookingArrival = {
+  userId: string
+  bookingId: string
+  spot: BookingSpot
+  status: 'pending' | 'changed' | 'rejected'
+  message?: string
+}
 
 export const hasIndexedDB = Boolean(Dexie.dependencies.indexedDB)
 
 export const db = new Dexie('parkmark-offline') as Dexie & {
   parkingCache: EntityTable<Snapshot, 'userId'>
   bookingCancellations: EntityTable<BookingCancellation, 'userId'>
+  bookingArrivals: EntityTable<BookingArrival, 'userId'>
   pendingActions: EntityTable<PendingAction, 'sequence'>
   syncResults: EntityTable<SyncIssue, 'clientEventId'>
 }
@@ -21,6 +29,7 @@ db.version(1).stores({
 })
 
 db.version(2).stores({ bookingCancellations: 'userId' })
+db.version(3).stores({ bookingArrivals: 'userId' })
 
 export async function cachedOwner(sessionId: string) {
   if (!hasIndexedDB) return null

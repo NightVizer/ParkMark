@@ -5,7 +5,22 @@ import { BookingActions } from './BookingActions'
 import styles from './ParkingActions.module.scss'
 
 export function ParkingActions({ parking }: { parking: ParkingApiController }) {
-  const { session, ownPlace } = parking
+  const { session, ownPlace, pendingArrival } = parking
+  if (pendingArrival) {
+    return (
+      <Card className={styles.panel}>
+        <h2>
+          Ваше место — №{pendingArrival.number} · {pendingArrival.floorNumber} этаж
+        </h2>
+        <p role="status">
+          {parking.offline
+            ? 'По сохранённым данным. Отправим отметку о приезде, когда появится связь.'
+            : 'Ожидаем подтверждения приезда от сервера.'}
+        </p>
+        <p>После синхронизации место может измениться.</p>
+      </Card>
+    )
+  }
   return (
     <Card className={styles.panel}>
       {parking.offline && session.state === 'available' && (

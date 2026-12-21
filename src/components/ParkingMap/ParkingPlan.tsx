@@ -52,7 +52,7 @@ export const ParkingPlan = memo(function ParkingPlan({
         <ParkingSpot
           key={place.id}
           place={place}
-          mine={place.id === parking.ownPlace?.id}
+          mine={place.id === parking.ownPlace?.id || place.id === parking.pendingArrival?.spotId}
           selected={place.id === parking.selectedPlace?.id}
           highlighted={place.id === parking.highlightedPlace?.id}
           onSelect={selectPlace}

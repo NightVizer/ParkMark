@@ -63,6 +63,7 @@ export type ParkingActionsController = {
   ownPlace?: ParkingPlace
   selectedPlace?: ParkingPlace
   highlightedPlace?: ParkingPlace
+  pendingArrival?: { spotId: string }
   setDialog: (dialog: ParkingActionDialog) => void
   notice: { message: string } | null
   clearNotice: () => void

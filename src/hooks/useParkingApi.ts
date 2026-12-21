@@ -8,6 +8,8 @@ import {
   type ParkingMap,
 } from '@/api/parking'
 import { ApiError, apiErrorMessage } from '@/api/client'
+import { isOffline } from '@/api/network'
+import { getSessionId } from '@/api/session'
 import { getNotifications } from '@/api/notifications'
 import type { Notification } from '@/entities/notification'
 import type { Profile } from '@/entities/profile'
@@ -24,7 +26,8 @@ import { useAdminParkingAction } from './useAdminParkingAction'
 import { useParkingRealtime } from './useParkingRealtime'
 import { useOfflineParking } from './useOfflineSync'
 import { projectActions, type ManualAction } from '@/entities/offline'
-import { recordAction, requestCancellation } from '@/storage/pendingActions'
+import { cacheParking, db } from '@/storage/database'
+import { queueArrival, recordAction, requestCancellation } from '@/storage/pendingActions'
 
 function noSpotsMessage(cancelled: boolean, address?: string) {
   const message = cancelled ? 'Мест нет. Бронь отменена.' : 'Мест нет.'
@@ -43,6 +46,8 @@ export function useParkingApi(
   const queryClient = useQueryClient()
   const { mapQuery, warning } = useParkingRealtime(profile.id, isAdmin)
   const { offline, local, count } = useOfflineParking()
+  const arrival = local?.arrival
+  const pendingArrival = arrival?.status === 'pending' ? arrival.spot : undefined
   const cached = local?.cached
   const canUseCache = offline || count > 0 || mapQuery.isPaused || mapQuery.isError
   const snapshot =
@@ -74,7 +79,8 @@ export function useParkingApi(
       : { id: '', name: 'Вы' }
   const floors = map?.floors.map((floor) => floor.number) ?? []
   const places = useMemo(() => map?.floors.flatMap((item) => item.spots) ?? [], [map])
-  const target = selectedFloor === null ? focusedSpot : null
+  const arrivalTarget = arrival?.status === 'changed' ? arrival.spot : pendingArrival
+  const target = selectedFloor === null ? (arrivalTarget ?? focusedSpot) : null
   const highlightedPlace = target
     ? places.find((place) =>
         target.spotId
@@ -86,6 +92,7 @@ export function useParkingApi(
   const floor =
     highlightedFloor ??
     floors.find((value) => String(value) === String(selectedFloor ?? target?.floorNumber)) ??
+    places.find((place) => place.id === map?.my.occupiedSpot?.spotId)?.floor ??
     floors[0] ??
     ''
 
@@ -158,6 +165,7 @@ export function useParkingApi(
   if (dialog?.type === 'adminCancel' && dialog.bookingId !== adminBookingId) setDialog(null)
   const canOccupyManually =
     !!local &&
+    !pendingArrival &&
     local.cancellation?.status !== 'pending' &&
     !(offline && local.storageError) &&
     session.state !== 'parked' &&
@@ -201,8 +209,16 @@ export function useParkingApi(
 
   const bookingMutation = useMutation({
     mutationFn: createBooking,
-    onSuccess: async () => {
+    onSuccess: async (created) => {
       setDialog(null)
+      const current = queryClient.getQueryData<ParkingMap>(parkingMapKey)
+      if (current && !current.my.booking && !current.my.occupiedSpot) {
+        const updated = { ...current, my: { ...current.my, booking: created } }
+        await cacheParking(profile.id, updated, getSessionId(), isAdmin).catch(() => undefined)
+        queryClient.setQueryData<ParkingMap>(parkingMapKey, (value) =>
+          value === current ? updated : value,
+        )
+      }
       showNotice('Место забронировано')
       await invalidateMap()
     },
@@ -233,15 +249,32 @@ export function useParkingApi(
     },
   })
   const arriveMutation = useMutation({
-    mutationFn: arriveAtParking,
+    mutationFn: async (bookingId: string) => {
+      if (!offline) {
+        try {
+          return await arriveAtParking(bookingId)
+        } catch (error) {
+          if (error instanceof ApiError || !isOffline() || !booking?.heldSpot) throw error
+        }
+      }
+      await queueArrival(profile.id, bookingId)
+      return null
+    },
     onSuccess: async (spot) => {
       setDialog(null)
       setFocusedSpot(spot)
       setSelectedFloor(null)
+      if (!spot) return
       showNotice('Прибытие подтверждено')
       await invalidateMap()
     },
-    onError: (error) => handleBookingError(error, 'arrive'),
+    onError: (error) => {
+      if (isOffline() && !(error instanceof ApiError)) {
+        showNotice('Не удалось сохранить приезд. Проверьте бронь после подключения.')
+        return
+      }
+      return handleBookingError(error, 'arrive')
+    },
   })
   const cancelMutation = useMutation({
     mutationFn: (bookingId: string) => requestCancellation(profile.id, bookingId),
@@ -317,6 +350,15 @@ export function useParkingApi(
   const bookingBusy =
     arriveMutation.isPending || cancelMutation.isPending || extendMutation.isPending
   const bookingActionPending = onlineOnlyDisabled || bookingBusy
+  const canArriveOffline =
+    !!booking?.heldSpot &&
+    bookingDeadline !== null &&
+    !!local &&
+    !local.storageError &&
+    !count &&
+    !bookingBusy &&
+    !occupancyMutation.isPending
+  const arrivalDisabled = offline ? !canArriveOffline : bookingActionPending
   const cancelDisabled =
     bookingBusy ||
     !booking ||
@@ -324,8 +366,8 @@ export function useParkingApi(
     count > 0 ||
     (offline ? local.storageError : onlineOnlyDisabled)
 
-  function canConfirmBooking() {
-    if (bookingActionPending) return false
+  function canConfirmBooking(disabled: boolean) {
+    if (disabled) return false
     if (bookingDeadline !== null && Date.now() >= bookingDeadline) {
       void invalidateMap()
       return false
@@ -334,7 +376,7 @@ export function useParkingApi(
   }
 
   function extend() {
-    if (!booking?.extensionOffered || !canConfirmBooking()) return
+    if (!booking?.extensionOffered || !canConfirmBooking(bookingActionPending)) return
     setNotice(null)
     extendMutation.mutate(booking.id)
   }
@@ -344,7 +386,7 @@ export function useParkingApi(
       showNotice('Текущая бронь не найдена. Обновите карту.')
       return
     }
-    if (!canConfirmBooking()) return
+    if (!canConfirmBooking(arrivalDisabled)) return
     setNotice(null)
     arriveMutation.mutate(booking.id)
   }
@@ -446,6 +488,17 @@ export function useParkingApi(
     extensionOffered: booking?.extensionOffered ?? false,
     extending: extendMutation.isPending,
     bookingActionPending,
+    arrivalDisabled,
+    pendingArrival,
+    arrivalResult: arrival && arrival.status !== 'pending' ? arrival : undefined,
+    dismissArrival: async () => {
+      if (!arrival || arrival.status === 'pending') return
+      if (arrival.status === 'changed') {
+        setFocusedSpot(arrival.spot)
+        setSelectedFloor(null)
+      }
+      await db.bookingArrivals.delete(profile.id)
+    },
     cancelDisabled,
     cancellation,
     openCancellation: () => {

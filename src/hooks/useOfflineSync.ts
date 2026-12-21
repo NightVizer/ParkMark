@@ -11,6 +11,7 @@ function unavailable(userId: string) {
     issues: [],
     cached: undefined,
     cancellation: undefined,
+    arrival: undefined,
     storageError: true,
   }
 }
@@ -19,12 +20,16 @@ async function readLocal(userId: string) {
   try {
     return await db.transaction(
       'r',
-      db.pendingActions,
-      db.syncResults,
-      db.parkingCache,
-      db.bookingCancellations,
+      [
+        db.pendingActions,
+        db.syncResults,
+        db.parkingCache,
+        db.bookingCancellations,
+        db.bookingArrivals,
+      ],
       async () => ({
         userId,
+        arrival: await db.bookingArrivals.get(userId),
         cancellation: await db.bookingCancellations.get(userId),
         pending: await pendingActions(userId),
         issues: await db.syncResults.where('userId').equals(userId).sortBy('sequence'),
@@ -45,7 +50,10 @@ export function useOfflineSync(userId?: string, cacheOnly = false) {
   )
   const local =
     userId && !hasIndexedDB ? unavailable(userId) : saved?.userId === userId ? saved : undefined
-  const count = (local?.pending.length ?? 0) + (local?.cancellation?.status === 'pending' ? 1 : 0)
+  const count =
+    (local?.pending.length ?? 0) +
+    Number(local?.cancellation?.status === 'pending') +
+    Number(local?.arrival?.status === 'pending')
   const [failure, setFailure] = useState<string>()
   const [attempt, setAttempt] = useState(0)
   const retry = () => setAttempt((n) => n + 1)

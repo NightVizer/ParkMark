@@ -1,7 +1,13 @@
 import { ApiError } from '@/api/client'
 import { isOffline } from '@/api/network'
 import { syncOfflineActions } from '@/api/offlineSync'
-import { cancelBooking, changeSpotOccupancy, parkingMapKey, type ParkingMap } from '@/api/parking'
+import {
+  arriveAtParking,
+  cancelBooking,
+  changeSpotOccupancy,
+  parkingMapKey,
+  type ParkingMap,
+} from '@/api/parking'
 import { getSessionId, getSessionStatus } from '@/api/session'
 import { readSession } from '@/api/sessionStore'
 import { queryClient } from '@/api/queryClient'
@@ -9,7 +15,7 @@ import type { Profile } from '@/entities/profile'
 import type { ActionResult, ManualAction, PendingAction } from '@/entities/offline'
 import { projectActions } from '@/entities/offline'
 import type { ParkingPlace } from '@/entities/parking'
-import { db, pendingActions } from './database'
+import { db, pendingActions, type BookingArrival } from './database'
 
 let localLock = Promise.resolve()
 
@@ -55,8 +61,81 @@ function isPermanentError(error: unknown): error is ApiError {
   )
 }
 
+async function checkPendingArrival(userId: string) {
+  if ((await db.bookingArrivals.get(userId))?.status === 'pending')
+    throw new Error('Arrival pending')
+}
+
+export function queueArrival(userId: string, bookingId: string) {
+  return exclusive(userId, () =>
+    db.transaction(
+      'rw',
+      [db.bookingArrivals, db.parkingCache, db.bookingCancellations, db.pendingActions],
+      async () => {
+        await checkLocalOwner(userId)
+        const map = (await db.parkingCache.get(userId))?.map
+        const booking = map?.my.booking
+        if (
+          !map ||
+          !booking?.heldSpot ||
+          booking.id !== bookingId ||
+          map.my.occupiedSpot ||
+          booking.deadlineAt == null ||
+          Date.now() >= map.receivedAt + booking.deadlineAt - map.serverTime ||
+          (await db.bookingCancellations.get(userId))?.status === 'pending' ||
+          (await pendingActions(userId)).length
+        ) {
+          throw new Error('Booking unavailable')
+        }
+        await checkPendingArrival(userId)
+        await db.bookingArrivals.put({
+          userId,
+          bookingId,
+          spot: booking.heldSpot,
+          status: 'pending',
+        })
+      },
+    ),
+  )
+}
+
+async function flushArrival(userId: string) {
+  const arrival = await db.bookingArrivals.get(userId)
+  if (arrival?.status !== 'pending' || isOffline()) return
+  checkOwner(userId)
+  let outcome: BookingArrival | undefined
+  try {
+    const spot = await arriveAtParking(arrival.bookingId)
+    if (spot.spotId !== arrival.spot.spotId) {
+      outcome = {
+        ...arrival,
+        status: 'changed',
+        spot,
+        message: `Вместо места №${arrival.spot.number} на этаже ${arrival.spot.floorNumber} вам назначено место №${spot.number} на этаже ${spot.floorNumber}.`,
+      }
+    }
+  } catch (error) {
+    if (!isPermanentError(error)) throw error
+    const message =
+      error.code === 'no_spots'
+        ? 'Мест нет. Бронь отменена.' +
+          (error.alternativeAddress ? ' ' + error.alternativeAddress : '')
+        : ['booking_not_active', 'booking_not_found'].includes(error.code)
+          ? 'Бронь больше не действует. Проверьте состояние места на карте.'
+          : 'Сервер отклонил отметку о приезде. Проверьте состояние места на карте.'
+    outcome = { ...arrival, status: 'rejected', message }
+  }
+  if (queryClient.getQueryData<Profile>(['profile'])?.id === userId) {
+    await queryClient.invalidateQueries({ queryKey: parkingMapKey })
+    void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+  }
+  if (outcome) await db.bookingArrivals.put(outcome)
+  else await db.bookingArrivals.delete(userId)
+}
+
 export function requestCancellation(userId: string, bookingId: string) {
   return exclusive(userId, async () => {
+    if (db.isOpen()) await checkPendingArrival(userId)
     if (!isOffline()) {
       checkOwner(userId)
       try {
@@ -169,14 +248,21 @@ export function recordAction(
       void queryClient.invalidateQueries({ queryKey: parkingMapKey })
       return result
     }
-    const sequence = await db.transaction('rw', db.pendingActions, db.parkingCache, async () => {
-      if (localOnly) await checkLocalOwner(userId)
-      const existing = await pendingActions(userId)
-      const last = existing.at(-1)
-      if (last?.action === action && last.spotId === place.id) return null
-      const id = await db.pendingActions.add(entry)
-      return existing.length ? null : id
-    })
+    const sequence = await db.transaction(
+      'rw',
+      db.pendingActions,
+      db.parkingCache,
+      db.bookingArrivals,
+      async () => {
+        if (localOnly) await checkLocalOwner(userId)
+        await checkPendingArrival(userId)
+        const existing = await pendingActions(userId)
+        const last = existing.at(-1)
+        if (last?.action === action && last.spotId === place.id) return null
+        const id = await db.pendingActions.add(entry)
+        return existing.length ? null : id
+      },
+    )
     if (sequence === null || localOnly || isOffline()) return 'Queued' as const
     const event = { ...entry, sequence }
     checkOwner(userId)
@@ -197,6 +283,7 @@ export function recordAction(
 
 export function flushActions(userId: string) {
   return exclusive(userId, async () => {
+    await flushArrival(userId)
     await flushCancellation(userId)
     const batch = (await pendingActions(userId)).slice(0, 50)
     if (!batch.length || isOffline()) return

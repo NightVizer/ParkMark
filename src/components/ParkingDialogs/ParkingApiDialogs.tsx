@@ -10,9 +10,26 @@ import { ParkingConflictDialog } from './ParkingConflictDialog'
 import { ReleaseAllDialog } from './ReleaseAllDialog'
 import { ReleasePlaceDialog } from './ReleasePlaceDialog'
 import { RestrictedPlaceDialog } from './RestrictedPlaceDialog'
+import { Button } from '@/UI/Button/Button'
+import { Modal } from '@/UI/Modal/Modal'
 
 export function ParkingApiDialogs({ parking }: { parking: ParkingApiController }) {
   const { dialog, selectedPlace, closeDialog } = parking
+  if (parking.arrivalResult) {
+    const dismiss = () => void parking.dismissArrival()
+    return (
+      <Modal
+        title={
+          parking.arrivalResult.status === 'changed' ? 'Место изменилось' : 'Приезд не подтверждён'
+        }
+        onClose={dismiss}
+        compact
+      >
+        <p>{parking.arrivalResult.message}</p>
+        <Button onClick={dismiss}>Понятно</Button>
+      </Modal>
+    )
+  }
   if (!dialog) return null
   const adminPlace =
     !parking.onlineOnlyDisabled &&

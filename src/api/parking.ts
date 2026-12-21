@@ -16,9 +16,12 @@ type SpotStatusDto = 'Free' | 'Booked' | 'Occupied' | 'Unavailable' | 'Mutual' |
 type BookingStatusDto =
   'Active' | 'ExtensionOffered' | 'Assigned' | 'Completed' | 'Cancelled' | 'Expired'
 
+export type BookingSpot = ReturnType<typeof parseSpotReference>
+
 type BookingDto = {
   id: string
   status: BookingStatusDto
+  heldSpot?: BookingSpot
   deadlineAt: number | null
   extensionOffered: boolean
   alternativeAddress?: string
@@ -85,6 +88,8 @@ function parseBooking(value: unknown): BookingDto {
   return {
     id: value.id,
     status: value.status,
+    heldSpot:
+      !value.isVirtual && value.heldSpot != null ? parseSpotReference(value.heldSpot) : undefined,
     deadlineAt: value.deadlineAt == null ? null : Date.parse(value.deadlineAt),
     extensionOffered: value.extensionOffered,
     alternativeAddress: value.alternativeAddress?.trim(),
@@ -262,8 +267,8 @@ export async function getParkingMap(signal: AbortSignal): Promise<ParkingMap> {
   return parseParkingMap(await requestParkingMap(signal))
 }
 
-export async function createBooking(): Promise<void> {
-  parseBooking(await send('/bookings', 'POST'))
+export async function createBooking() {
+  return parseBooking(await send('/bookings', 'POST'))
 }
 
 export async function extendBooking(bookingId: string) {

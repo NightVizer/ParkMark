@@ -40,7 +40,9 @@ export function BookingActions({ parking }: { parking: ParkingApiController }) {
             ? 'Время истекло. Подключитесь к интернету, чтобы проверить бронь.'
             : 'Время истекло. Проверяем статус брони…'
           : parking.offline
-            ? 'Чтобы подтвердить приезд и узнать номер места, подключитесь к интернету.'
+            ? parking.arrivalDisabled
+              ? 'Чтобы подтвердить приезд и узнать номер места, подключитесь к интернету.'
+              : 'Нажмите «Я приехал», чтобы увидеть место по последним сохранённым данным.'
             : 'Номер места появится после нажатия «Я приехал».'}
       </p>
       {seconds !== null && (
@@ -58,7 +60,7 @@ export function BookingActions({ parking }: { parking: ParkingApiController }) {
         <Button
           variant={canExtend ? 'secondary' : 'primary'}
           onClick={parking.arrive}
-          disabled={pending || expired}
+          disabled={parking.arrivalDisabled || expired}
         >
           Я приехал
         </Button>
