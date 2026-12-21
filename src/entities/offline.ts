@@ -54,6 +54,7 @@ export function projectActions(
         return {
           ...spot,
           employee: undefined,
+          heldBookingId: undefined,
           status: mine ? 'occupied' : spot.isActive ? 'free' : 'closed',
           isMine: mine,
           availableForMe: !mine && spot.isActive === true && (spot.availableForMe || spot.isMine),

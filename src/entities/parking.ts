@@ -10,6 +10,7 @@ export type ParkingPlace = {
   kind: PlaceKind
   updatedAt: number
   employee?: Employee
+  heldBookingId?: string
   reason?: string
   isActive?: boolean
   availableForMe?: boolean
@@ -44,7 +45,9 @@ export type ParkingActionDialog =
   | { type: 'releaseAll' }
   | null
 export type ParkingApiDialog =
-  ParkingActionDialog | { type: 'assign' | 'adminRelease' | 'close' | 'reopen'; placeId: string }
+  | ParkingActionDialog
+  | { type: 'adminCancel'; placeId: string; bookingId: string }
+  | { type: 'assign' | 'adminRelease' | 'close' | 'reopen'; placeId: string }
 
 export type AdminParkingAction =
   | { type: 'assign'; targetUserId?: string }

@@ -37,7 +37,7 @@ export async function cacheParking(
   if (!hasIndexedDB || !sessionId) return
   const floors = map.floors.map((floor) => ({
     ...floor,
-    spots: floor.spots.map((spot) => ({ ...spot, employee: undefined })),
+    spots: floor.spots.map((spot) => ({ ...spot, employee: undefined, heldBookingId: undefined })),
   }))
   await db.transaction('rw', db.parkingCache, db.bookingCancellations, async () => {
     const previous = await db.parkingCache.get(userId)

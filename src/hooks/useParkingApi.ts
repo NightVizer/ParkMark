@@ -113,6 +113,14 @@ export function useParkingApi(
       : ownPlace
   const selectedPlace =
     dialog && 'placeId' in dialog ? places.find((place) => place.id === dialog.placeId) : undefined
+  const adminBookingId =
+    isAdmin &&
+    !onlineOnlyDisabled &&
+    selectedPlace?.status === 'reserved' &&
+    isManaged(selectedPlace)
+      ? selectedPlace.heldBookingId
+      : undefined
+  if (dialog?.type === 'adminCancel' && dialog.bookingId !== adminBookingId) setDialog(null)
   const canOccupyManually =
     !!local &&
     local.cancellation?.status !== 'pending' &&
@@ -335,6 +343,13 @@ export function useParkingApi(
     admin.submit({ type: 'releaseAll', reason: reason.trim() })
   }
 
+  function cancelAsAdmin() {
+    if (dialog?.type !== 'adminCancel' || dialog.bookingId !== adminBookingId || admin.pending)
+      return
+    setNotice(null)
+    admin.submit({ type: 'adminCancel', bookingId: dialog.bookingId })
+  }
+
   function changeDialog(next: ParkingApiDialog) {
     if (admin.pending) return
     if (admin.error) admin.reset()
@@ -382,6 +397,16 @@ export function useParkingApi(
     closeDialog: () => changeDialog(null),
     adminPending: admin.pending,
     adminError: admin.error,
+    openAdminCancellation:
+      selectedPlace && adminBookingId
+        ? () =>
+            changeDialog({
+              type: 'adminCancel',
+              placeId: selectedPlace.id,
+              bookingId: adminBookingId,
+            })
+        : undefined,
+    cancelAsAdmin,
     changeSpot,
     selectedPlace,
     highlightedPlace,

@@ -162,6 +162,7 @@ function parseSpot(value: unknown, floor: string, updatedAt: number): ParkingSpo
   }
 
   let employee: Employee | undefined
+  let heldBookingId: string | undefined
   if (value.occupant != null) {
     if (
       !isRecord(value.occupant) ||
@@ -172,6 +173,13 @@ function parseSpot(value: unknown, floor: string, updatedAt: number): ParkingSpo
     )
       throw invalidResponse()
     employee = { id: value.occupant.employeeId, name: value.occupant.fullName }
+  } else if (value.status === 'Booked' && value.heldBooking != null) {
+    const held = value.heldBooking
+    if (isRecord(held) && typeof held.bookingId === 'string' && held.bookingId.trim()) {
+      heldBookingId = held.bookingId
+      if (typeof held.employeeId === 'string' && typeof held.fullName === 'string')
+        employee = { id: held.employeeId, name: held.fullName }
+    }
   }
 
   return {
@@ -183,6 +191,7 @@ function parseSpot(value: unknown, floor: string, updatedAt: number): ParkingSpo
     kind: toPlaceKind(value.status, propertyNames, getPlanNumber(value.number, floor)),
     updatedAt,
     employee,
+    heldBookingId,
     availableForMe: value.availableForMe,
     isMine: value.isMine,
   }
@@ -278,6 +287,10 @@ export async function arriveAtParking(bookingId: string): Promise<void> {
 
 export async function cancelBooking(bookingId: string): Promise<void> {
   await send(`/bookings/${encodeURIComponent(bookingId)}`, 'DELETE')
+}
+
+export async function cancelBookingAsAdmin(bookingId: string): Promise<void> {
+  await send(`/admin/bookings/${encodeURIComponent(bookingId)}`, 'DELETE')
 }
 
 export async function answerMoveRequest(spotId: string, willMove: boolean) {

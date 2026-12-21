@@ -1,13 +1,23 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiErrorMessage } from '@/api/client'
-import { parkingMapKey, releaseAllSpots, updateSpotAsAdmin } from '@/api/parking'
+import {
+  cancelBookingAsAdmin,
+  parkingMapKey,
+  releaseAllSpots,
+  updateSpotAsAdmin,
+} from '@/api/parking'
 import type { AdminParkingAction } from '@/entities/parking'
 
 type Command =
+  | { type: 'adminCancel'; bookingId: string }
   | { type: 'releaseAll'; reason: string }
   | { type: 'spot'; spotId: string; action: AdminParkingAction; reason: string }
 
 async function performAction(command: Command) {
+  if (command.type === 'adminCancel') {
+    await cancelBookingAsAdmin(command.bookingId)
+    return 'Бронь отменена'
+  }
   if (command.type === 'releaseAll') {
     const count = await releaseAllSpots(command.reason)
     return `Освобождено мест: ${count}`
@@ -46,14 +56,31 @@ export function useAdminParkingAction(onFinish: (message: string) => void) {
   const queryClient = useQueryClient()
   const mutation = useMutation({
     mutationFn: performAction,
-    onSuccess: async (message) => {
+    onSuccess: async (message, command) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: parkingMapKey }),
         queryClient.invalidateQueries({ queryKey: ['history'] }),
+        command.type === 'adminCancel' &&
+          queryClient.invalidateQueries({ queryKey: ['notifications'] }),
       ])
       onFinish(message)
     },
     onError: async (error, command) => {
+      if (command.type === 'adminCancel') {
+        if (!(error instanceof ApiError) || error.status >= 500) {
+          onFinish(
+            'Не удалось подтвердить отмену брони. Проверьте карту после восстановления связи.',
+          )
+        } else if (error.code === 'booking_not_found' || error.code === 'booking_not_active') {
+          await queryClient.invalidateQueries({ queryKey: parkingMapKey })
+          onFinish(
+            error.code === 'booking_not_found'
+              ? 'Бронь не найдена. Проверьте карту.'
+              : 'Бронь уже не действует. Если место занято, выберите «Освободить место».',
+          )
+        }
+        return
+      }
       if (
         error instanceof ApiError &&
         (error.code === 'spot_not_found' || error.code === 'transition_not_allowed')

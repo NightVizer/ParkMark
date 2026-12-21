@@ -36,6 +36,7 @@ export function ParkingApiDialogs({ parking }: { parking: ParkingApiController }
           role={parking.role}
           hasBooking={parking.session.state === 'booked'}
           onClose={closeDialog}
+          onCancel={parking.openAdminCancellation}
           onAssign={
             adminPlace
               ? () => parking.setDialog({ type: 'assign', placeId: adminPlace.id })
@@ -98,6 +99,10 @@ export function ParkingApiDialogs({ parking }: { parking: ParkingApiController }
             parking.changeSpot({ type: 'release', doNotAskOwner }, reason)
           }
         />
+      ) : null
+    case 'adminCancel':
+      return adminPlace && adminPlace.heldBookingId === dialog.bookingId ? (
+        <CancelBookingDialog {...adminProps} place={adminPlace} onConfirm={parking.cancelAsAdmin} />
       ) : null
     case 'cancelOwn':
       return (
